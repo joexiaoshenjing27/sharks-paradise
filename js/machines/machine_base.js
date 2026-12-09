@@ -481,6 +481,10 @@ export class MachineBase {
       label: hoverLabelFn,
       onInteract: () => {
         if (this.roundActive) {
+          if (this.onMidRoundAction?.()) {
+            ctrl.press();
+            return;
+          }
           this.sound?.playError?.();
           return;
         }
@@ -562,7 +566,7 @@ export class MachineBase {
     this.registerControlMesh(btnGroup, {
       label: hoverLabelFn,
       onInteract: () => {
-        if (this.roundActive && !['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER'].includes(id)) {
+        if (this.roundActive && !['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER', 'DRAW', 'HOLD_0', 'HOLD_1', 'HOLD_2', 'HOLD_3', 'HOLD_4'].includes(id)) {
           this.sound?.playError?.();
           return;
         }

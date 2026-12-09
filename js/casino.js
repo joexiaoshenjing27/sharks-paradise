@@ -16,6 +16,10 @@ import { CrashController } from './machines/crash/controller.js';
 import { HiLoController } from './machines/hilo/controller.js';
 import { KenoController } from './machines/keno/controller.js';
 import { PlinkoController } from './machines/plinko/controller.js';
+import { BaccaratController } from './machines/baccarat/controller.js';
+import { Poker1PController } from './machines/poker_1p/controller.js';
+import { DragonTowerController } from './machines/dragon_tower/controller.js';
+import { MineSweeperController } from './machines/mine_sweeper/controller.js';
 import { SeededRNG } from './rng.js';
 
 function makeNeonSign(textOrFn, bg = '#0f172a', fg = '#facc15', subOrFn = '') {
@@ -389,6 +393,14 @@ export class CasinoFloorScene {
       machine = new KenoController(commonOpts);
     } else if (gameId === 'plinko') {
       machine = new PlinkoController(commonOpts);
+    } else if (gameId === 'baccarat') {
+      machine = new BaccaratController(commonOpts);
+    } else if (gameId === 'poker_1p') {
+      machine = new Poker1PController(commonOpts);
+    } else if (gameId === 'dragon_tower') {
+      machine = new DragonTowerController(commonOpts);
+    } else if (gameId === 'mine_sweeper') {
+      machine = new MineSweeperController(commonOpts);
     } else {
       machine = new MachineBase(commonOpts);
       const mount = machine.mechanismMount;

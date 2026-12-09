@@ -15,6 +15,10 @@ import { verifyCrash200Rounds } from './machines/crash/logic.js';
 import { verifyHiLo200Rounds } from './machines/hilo/logic.js';
 import { verifyKeno200Rounds } from './machines/keno/logic.js';
 import { verifyPlinko200Rounds } from './machines/plinko/logic.js';
+import { verifyBaccarat200Rounds } from './machines/baccarat/logic.js';
+import { verifyPoker1P200Rounds } from './machines/poker_1p/logic.js';
+import { verifyDragonTower200Rounds } from './machines/dragon_tower/logic.js';
+import { verifyMineSweeper200Rounds } from './machines/mine_sweeper/logic.js';
 
 function formatMoney(n) {
   return i18n.formatMoney(n);
@@ -1046,7 +1050,7 @@ export class HudManager {
           <button id="dbg-bot" class="px-2.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">${i18n.pick('Spawn Co-op Test Bot', '生成联机测试机器人')}</button>
           <button id="dbg-vfx" class="px-2.5 py-1.5 rounded bg-pink-600 hover:bg-pink-500 text-white font-bold">${i18n.t('debug.testFx')}</button>
           <button id="dbg-drink" class="px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold">${i18n.t('debug.testDrinkFx')}</button>
-          <button id="dbg-verify-200" class="px-2.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">${i18n.pick('Verify 200 Rounds (12 Machines)', '200局视觉逻辑核验 (12台机器)')}</button>
+          <button id="dbg-verify-200" class="px-2.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">${i18n.pick('Verify 200 Rounds (16 Machines)', '200局视觉逻辑核验 (16台机器)')}</button>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/90 border border-slate-700 flex flex-wrap items-center gap-2">
           <span class="font-bold text-pink-300">${i18n.pick('Grant Item (1–15):', '发放道具 (1–15)：')}</span>
@@ -1089,7 +1093,7 @@ export class HudManager {
         this.sound.playWin();
       });
       root.querySelector('#dbg-verify-200').addEventListener('click', () => {
-        const res = [verifyRoulette200Rounds(), verifyWof200Rounds(), verifySlots200Rounds(), verifyDuckRace200Rounds(), verifyBlackjack200Rounds(), verifyCraps200Rounds(), verifyMoneyWheel200Rounds(), verifyPenguinCross200Rounds(), verifyCrash200Rounds(), verifyHiLo200Rounds(), verifyKeno200Rounds(), verifyPlinko200Rounds()];
+        const res = [verifyRoulette200Rounds(), verifyWof200Rounds(), verifySlots200Rounds(), verifyDuckRace200Rounds(), verifyBlackjack200Rounds(), verifyCraps200Rounds(), verifyMoneyWheel200Rounds(), verifyPenguinCross200Rounds(), verifyCrash200Rounds(), verifyHiLo200Rounds(), verifyKeno200Rounds(), verifyPlinko200Rounds(), verifyBaccarat200Rounds(), verifyPoker1P200Rounds(), verifyDragonTower200Rounds(), verifyMineSweeper200Rounds()];
         const summary = res.map((r) => `${r.machine}: ${r.mismatches}/${r.rounds} (${r.passed ? 'PASS' : 'FAIL'})`).join(' | ');
         this.toast(summary);
       });
