@@ -1,0 +1,1006 @@
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+import { CONFIG } from './config.js';
+
+/**
+ * Procedural canvas texture helper for signs, court lines, hazard stripes, etc.
+ */
+function makeSignTexture(text, bg = '#1e293b', fg = '#facc15', subtext = '') {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+  ctx.fillStyle = fg;
+  ctx.font = 'bold 46px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, c.width / 2, subtext ? 78 : 96);
+  if (subtext) {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px Inter, system-ui, sans-serif';
+    ctx.fillText(subtext, c.width / 2, 138);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeHazardTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#111827';
+  for (let i = -256; i < 512; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 24, 0);
+    ctx.lineTo(i - 232, 256);
+    ctx.lineTo(i - 256, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeCheckerTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const sz = 32;
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#fef3c7' : '#334155';
+      ctx.fillRect(x * sz, y * sz, sz, sz);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export class LobbyScene {
+  constructor({ scene, physics, interact, state, sound, player, ui }) {
+    this.scene = scene;
+    this.physics = physics;
+    this.interact = interact;
+    this.state = state;
+    this.sound = sound;
+    this.player = player;
+    this.ui = ui;
+
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+
+    this.animTime = 0;
+    this.shelfMeshes = [];
+    this.droppedBoxItems = [];
+    this.plushies = [];
+    this.steamPuffs = [];
+    this.inHotTub = false;
+    this.hoopCooldown = 0;
+
+    this.buildEnvironment();
+    this.buildCardboardBox();
+    this.buildSharkStatueAndPhone();
+    this.buildBodyShredder();
+    this.buildItemTrailer();
+    this.buildClothingShop();
+    this.buildLimo();
+    this.buildHotTub();
+    this.buildBasketballCourt();
+    this.buildBatAndRagdoll();
+    this.buildBoardGameTable();
+    this.buildObstacleCourse();
+    this.buildPlushies();
+
+    this.wirePlayerActions();
+    this.state.on('shopChanged', () => this.rebuildShopShelves());
+  }
+
+  addBoxMesh(w, h, d, color, x, y, z, collide = true, rotY = 0) {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshToonMaterial({ color })
+    );
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = rotY;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.root.add(mesh);
+    if (collide) this.physics.addStaticBox(x, y, z, w, h, d, rotY);
+    return mesh;
+  }
+
+  buildEnvironment() {
+    // Grass yard
+    const grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(110, 110),
+      new THREE.MeshToonMaterial({ color: 0x4ade80 })
+    );
+    grass.rotation.x = -Math.PI / 2;
+    grass.receiveShadow = true;
+    this.root.add(grass);
+
+    // Asphalt street for the limo
+    const road = new THREE.Mesh(
+      new THREE.PlaneGeometry(110, 9),
+      new THREE.MeshToonMaterial({ color: 0x334155 })
+    );
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0.02, -16);
+    road.receiveShadow = true;
+    this.root.add(road);
+
+    // Yellow road dashes
+    for (let x = -40; x <= 40; x += 6) {
+      const dash = new THREE.Mesh(
+        new THREE.PlaneGeometry(3, 0.35),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      dash.rotation.x = -Math.PI / 2;
+      dash.position.set(x, 0.03, -16);
+      this.root.add(dash);
+    }
+
+    // Sidewalk path from spawn to shark statue to limo
+    const walk = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 24),
+      new THREE.MeshToonMaterial({ color: 0xd6d3d1 })
+    );
+    walk.rotation.x = -Math.PI / 2;
+    walk.position.set(0, 0.025, 0);
+    walk.receiveShadow = true;
+    this.root.add(walk);
+
+    // Cartoon neighborhood fence around the yard
+    const fenceColor = 0xfef3c7;
+    this.addBoxMesh(60, 1.8, 0.4, fenceColor, 0, 0.9, 24, true);
+    this.addBoxMesh(0.4, 1.8, 46, fenceColor, -29, 0.9, 1, true);
+    this.addBoxMesh(0.4, 1.8, 46, fenceColor, 29, 0.9, 1, true);
+
+    // Stylized cartoon trees & houses in the background
+    const treePositions = [[-22, 18], [22, 17], [-24, -8], [23, -10], [18, 20], [-18, 20]];
+    for (const [tx, tz] of treePositions) {
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.48, 2.6, 8),
+        new THREE.MeshToonMaterial({ color: 0x92400e })
+      );
+      trunk.position.set(tx, 1.3, tz);
+      trunk.castShadow = true;
+      const leaves = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.0, 0),
+        new THREE.MeshToonMaterial({ color: 0x22c55e })
+      );
+      leaves.position.set(tx, 3.6, tz);
+      leaves.castShadow = true;
+      this.root.add(trunk, leaves);
+      this.physics.addStaticBox(tx, 1.3, tz, 0.9, 2.6, 0.9);
+    }
+
+    // Cheerful cartoon background houses across the street
+    const houseColors = [0xfda4af, 0x93c5fd, 0xfde047];
+    [-18, 0, 18].forEach((hx, i) => {
+      this.addBoxMesh(8, 5, 6, houseColors[i], hx, 2.5, -26, true);
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(6.2, 3.2, 4),
+        new THREE.MeshToonMaterial({ color: 0xdc2626 })
+      );
+      roof.position.set(hx, 6.6, -26);
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      this.root.add(roof);
+    });
+  }
+
+  buildCardboardBox() {
+    const boxGroup = new THREE.Group();
+    boxGroup.position.set(0, 0, 10);
+    const mat = new THREE.MeshToonMaterial({ color: 0xc28e5c, side: THREE.DoubleSide });
+
+    const wallGeo = new THREE.BoxGeometry(1.5, 1.2, 0.08);
+    const front = new THREE.Mesh(wallGeo, mat); front.position.set(0, 0.6, -0.75);
+    const back  = new THREE.Mesh(wallGeo, mat); back.position.set(0, 0.6, 0.75);
+    const sideGeo = new THREE.BoxGeometry(0.08, 1.2, 1.5);
+    const left  = new THREE.Mesh(sideGeo, mat); left.position.set(-0.75, 0.6, 0);
+    const right = new THREE.Mesh(sideGeo, mat); right.position.set(0.75, 0.6, 0);
+
+    // Flaps splayed outward
+    const flapGeo = new THREE.BoxGeometry(1.5, 0.06, 0.45);
+    const flapF = new THREE.Mesh(flapGeo, mat); flapF.position.set(0, 1.28, -0.92); flapF.rotation.x = 0.55;
+    const flapB = new THREE.Mesh(flapGeo, mat); flapB.position.set(0, 1.28, 0.92);  flapB.rotation.x = -0.55;
+
+    boxGroup.add(front, back, left, right, flapF, flapB);
+    this.root.add(boxGroup);
+    this.cardboardBox = boxGroup;
+
+    this.interact.register(boxGroup, {
+      label: () => (this.state.data.inCardboardBox ? '[E] Climb Out of Cardboard Box' : '[E] Hop Back Into Box'),
+      onInteract: () => {
+        if (this.state.data.inCardboardBox) {
+          this.state.exitCardboardBox();
+          this.player.teleport(0, 0.5, 8.2);
+          this.sound.playCardboardOut();
+          this.ui.toast('Climbed out of the cardboard box! Answer the Shark Phone to get your quota.');
+        } else {
+          this.state.data.inCardboardBox = true;
+          this.state.emit('stateChanged', this.state.data);
+          this.sound.playCardboardOut();
+        }
+      },
+    });
+  }
+
+  buildSharkStatueAndPhone() {
+    const group = new THREE.Group();
+    group.position.set(0, 0, 1);
+
+    // Stone pedestal
+    const ped = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.4, 1.7, 1.1, 10),
+      new THREE.MeshToonMaterial({ color: 0x94a3b8 })
+    );
+    ped.position.y = 0.55;
+    ped.castShadow = true;
+    ped.receiveShadow = true;
+    group.add(ped);
+
+    // Stylized cartoon Shark torso rising out of pedestal
+    const sharkMat = new THREE.MeshToonMaterial({ color: 0x0284c7 });
+    const bellyMat = new THREE.MeshToonMaterial({ color: 0xe0f2fe });
+    const sharkBody = new THREE.Mesh(new THREE.ConeGeometry(1.05, 3.2, 10), sharkMat);
+    sharkBody.position.set(0, 2.5, 0);
+    sharkBody.rotation.x = 0.15;
+    sharkBody.castShadow = true;
+    group.add(sharkBody);
+
+    // Dorsal fin
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 4), sharkMat);
+    fin.position.set(0, 2.7, -0.75);
+    fin.rotation.x = -0.65;
+    group.add(fin);
+
+    // Snout & goofy grin
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), bellyMat);
+    belly.position.set(0, 2.2, 0.42);
+    belly.scale.set(0.85, 1.3, 0.65);
+    group.add(belly);
+
+    // Red Loan Shark Phone mounted on pedestal front
+    const phoneBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.78, 0.32),
+      new THREE.MeshToonMaterial({ color: 0xef4444 })
+    );
+    phoneBox.position.set(0, 1.25, 1.25);
+    phoneBox.castShadow = true;
+    group.add(phoneBox);
+
+    this.phoneLight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    this.phoneLight.position.set(0, 1.72, 1.25);
+    group.add(this.phoneLight);
+
+    // Floating sign above statue
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 1.1),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('LOAN SHARK', '#0f172a', '#38bdf8', 'ANSWER PHONE'), side: THREE.DoubleSide })
+    );
+    sign.position.set(0, 4.7, 0);
+    group.add(sign);
+
+    this.root.add(group);
+    this.physics.addStaticBox(0, 1.5, 1, 2.4, 3.0, 2.4);
+
+    this.interact.register(group, {
+      label: () => (this.state.data.phoneAnswered ? '[E] Check Loan Shark Phone' : '[E] Answer Ringing Phone!'),
+      onInteract: () => {
+        this.sound.playLoanSharkVoice();
+        this.state.answerPhone();
+        this.ui.openPhoneModal();
+      },
+    });
+  }
+
+  buildBodyShredder() {
+    const group = new THREE.Group();
+    group.position.set(3.8, 0, 1.2);
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 2.1, 1.4),
+      new THREE.MeshToonMaterial({ map: makeHazardTexture() })
+    );
+    body.position.y = 1.05;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // Dark hopper funnel on top
+    const hopper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.45, 0.65, 8),
+      new THREE.MeshToonMaterial({ color: 0x334155 })
+    );
+    hopper.position.y = 2.38;
+    group.add(hopper);
+
+    // Sign
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 0.85),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('BODY SHREDDER', '#7f1d1d', '#facc15', 'PARTS FOR TICKETS'), side: THREE.DoubleSide })
+    );
+    sign.position.set(0, 3.25, 0);
+    group.add(sign);
+
+    this.root.add(group);
+    this.physics.addStaticBox(3.8, 1.1, 1.2, 1.7, 2.2, 1.4);
+
+    this.interact.register(group, {
+      label: '[E] Use Body Shredder (Sell / Buy Parts)',
+      onInteract: () => {
+        this.sound.playClick();
+        this.ui.openShredderModal();
+      },
+    });
+  }
+
+  buildItemTrailer() {
+    const group = new THREE.Group();
+    group.position.set(-13, 0, -2);
+
+    // Trailer hull
+    const hull = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 3.4, 3.8),
+      new THREE.MeshToonMaterial({ color: 0xf8fafc })
+    );
+    hull.position.set(0, 2.0, 0);
+    hull.castShadow = true;
+    hull.receiveShadow = true;
+    group.add(hull);
+
+    // Red stripe & awning
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(7.3, 0.6, 3.9),
+      new THREE.MeshToonMaterial({ color: 0xef4444 })
+    );
+    stripe.position.set(0, 1.1, 0);
+    group.add(stripe);
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 0.16, 1.8),
+      new THREE.MeshToonMaterial({ color: 0xdc2626 })
+    );
+    awning.position.set(0, 3.35, 2.5);
+    awning.rotation.x = 0.22;
+    awning.castShadow = true;
+    group.add(awning);
+
+    // Counter
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 1.1, 0.9),
+      new THREE.MeshToonMaterial({ color: 0xb45309 })
+    );
+    counter.position.set(0, 0.55, 2.25);
+    counter.castShadow = true;
+    group.add(counter);
+
+    // Goatee Shopkeeper NPC behind the counter
+    const npc = new THREE.Group();
+    npc.position.set(0, 1.1, 1.55);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.85, 0.4), new THREE.MeshToonMaterial({ color: 0x16a34a }));
+    torso.position.y = 0.45;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshToonMaterial({ color: 0xffd6a5 }));
+    head.position.y = 1.12;
+    const goatee = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 6), new THREE.MeshToonMaterial({ color: 0x3f2e21 }));
+    goatee.position.set(0, 0.9, 0.28);
+    goatee.rotation.x = Math.PI;
+    npc.add(torso, head, goatee);
+    group.add(npc);
+
+    // Trailer Sign
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 1.4),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('ITEM TRAILER', '#1e1b4b', '#facc15', 'PICK -> BOX -> BUY'), side: THREE.DoubleSide })
+    );
+    sign.position.set(0, 4.45, 1.95);
+    group.add(sign);
+
+    // Drop Box next to register
+    this.checkoutBoxMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.55, 0.95),
+      new THREE.MeshToonMaterial({ color: 0xd97706 })
+    );
+    this.checkoutBoxMesh.position.set(2.4, 1.38, 2.25);
+    group.add(this.checkoutBoxMesh);
+
+    this.interact.register(this.checkoutBoxMesh, {
+      label: () => {
+        const held = this.state.data.heldItem;
+        return held?.kind === 'shop_item'
+          ? `[E] Drop ${held.name} into Checkout Box`
+          : '[E] Checkout Box (Drop items here before buying)';
+      },
+      onInteract: () => {
+        const held = this.state.data.heldItem;
+        if (held?.kind === 'shop_item') {
+          this.placeShopItemInBox(held.slotIndex);
+        } else {
+          const count = this.state.data.shopStock.filter((s) => s.inBox && !s.purchased).length;
+          this.ui.toast(count > 0 ? `${count} item(s) in the box. Press the green BUY button!` : 'Pick an item off the shelf first!');
+        }
+      },
+    });
+
+    // Green BUY button on counter
+    const buyBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.22, 0.45),
+      new THREE.MeshToonMaterial({ color: 0x22c55e })
+    );
+    buyBtn.position.set(1.3, 1.21, 2.45);
+    group.add(buyBtn);
+    this.interact.register(buyBtn, {
+      label: () => {
+        const queued = this.state.data.shopStock.filter((s) => s.inBox && !s.purchased);
+        const total = queued.reduce((a, b) => a + b.price, 0);
+        return queued.length > 0
+          ? `[E] BUY ${queued.length} Item(s) (${total} Tickets)`
+          : '[E] BUY Button (Put items in box first)';
+      },
+      onInteract: () => this.handleBuyItems(),
+    });
+
+    // Blue REROLL button
+    const rerollBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.22, 0.45),
+      new THREE.MeshToonMaterial({ color: 0x3b82f6 })
+    );
+    rerollBtn.position.set(-2.5, 1.21, 2.45);
+    group.add(rerollBtn);
+    this.interact.register(rerollBtn, {
+      label: `[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`,
+      onInteract: () => {
+        if (this.state.data.tickets < CONFIG.SHOP.REROLL_COST) {
+          this.sound.playError();
+          this.ui.toast(`Need ${CONFIG.SHOP.REROLL_COST} Tickets to reroll!`);
+          return;
+        }
+        this.state.addTickets(-CONFIG.SHOP.REROLL_COST);
+        this.state.data.shopRerolls++;
+        this.state.rollShopStock();
+        this.sound.playCashRegister();
+        this.ui.toast('Shop shelves restocked!');
+      },
+    });
+
+    this.trailerGroup = group;
+    this.root.add(group);
+    this.physics.addStaticBox(-13, 1.8, -2, 7.3, 3.6, 4.0);
+    this.physics.addStaticBox(-13, 0.55, 0.25, 6.4, 1.1, 1.0);
+
+    this.rebuildShopShelves();
+  }
+
+  rebuildShopShelves() {
+    for (const m of this.shelfMeshes) {
+      this.interact.unregister(m);
+      this.trailerGroup.remove(m);
+    }
+    this.shelfMeshes = [];
+
+    const stock = this.state.data.shopStock;
+    stock.forEach((item, i) => {
+      if (item.purchased) return;
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.46, 0.46),
+        new THREE.MeshToonMaterial({ color: item.color })
+      );
+      if (item.inBox) {
+        mesh.position.set(2.15 + (i % 2) * 0.45, 1.75 + Math.floor(i / 2) * 0.35, 2.25);
+      } else {
+        mesh.position.set(-1.6 + i * 0.85, 1.38, 2.25);
+      }
+      mesh.castShadow = true;
+      this.trailerGroup.add(mesh);
+      this.shelfMeshes.push(mesh);
+
+      this.interact.register(mesh, {
+        label: () => `[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`,
+        onInteract: () => {
+          if (item.inBox) {
+            item.inBox = false;
+            this.rebuildShopShelves();
+          }
+          this.state.setHeldItem({ kind: 'shop_item', ...item });
+          mesh.visible = false;
+          this.sound.playClick();
+          this.ui.toast(`Holding ${item.name}. Drop it in the orange Checkout Box or LMB to toss!`);
+        },
+      });
+    });
+  }
+
+  placeShopItemInBox(slotIndex) {
+    const item = this.state.data.shopStock[slotIndex];
+    if (!item || item.purchased) return;
+    item.inBox = true;
+    this.state.setHeldItem(null);
+    this.rebuildShopShelves();
+    this.sound.playClick();
+    this.ui.toast(`${item.name} placed in checkout box! Press the green BUY button.`);
+  }
+
+  handleBuyItems() {
+    const queued = this.state.data.shopStock.filter((s) => s.inBox && !s.purchased);
+    if (queued.length === 0) {
+      this.sound.playError();
+      this.ui.toast('Put at least one item into the checkout box first!');
+      return;
+    }
+    const cost = queued.reduce((sum, s) => sum + s.price, 0);
+    if (this.state.data.tickets < cost) {
+      this.sound.playError();
+      this.ui.toast(`Not enough Tickets! Need ${cost}, have ${this.state.data.tickets}.`);
+      return;
+    }
+    this.state.addTickets(-cost);
+    for (const s of queued) {
+      s.purchased = true;
+      this.state.data.purchasedForElevator.push({ id: s.id, name: s.name, color: s.color });
+    }
+    this.rebuildShopShelves();
+    this.sound.playCashRegister();
+    this.ui.toast(`Bought ${queued.length} item(s)! Sketchy Guy will hand them over in the casino elevator.`);
+  }
+
+  buildClothingShop() {
+    const group = new THREE.Group();
+    group.position.set(14, 0, -3);
+
+    const booth = new THREE.Mesh(
+      new THREE.BoxGeometry(5.5, 3.6, 4.2),
+      new THREE.MeshToonMaterial({ color: 0xf9a8d4 })
+    );
+    booth.position.y = 1.8;
+    booth.castShadow = true;
+    booth.receiveShadow = true;
+    group.add(booth);
+
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 1.3),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('THRIFT & WARDROBE', '#831843', '#fef08a', 'COSMETICS SHOP'), side: THREE.DoubleSide })
+    );
+    sign.position.set(0, 4.3, 2.15);
+    group.add(sign);
+
+    // Wardrobe closet door in front
+    const wardrobe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 2.4, 0.8),
+      new THREE.MeshToonMaterial({ color: 0x92400e })
+    );
+    wardrobe.position.set(0, 1.2, 2.5);
+    wardrobe.castShadow = true;
+    group.add(wardrobe);
+
+    this.root.add(group);
+    this.physics.addStaticBox(14, 1.8, -3, 5.6, 3.6, 4.4);
+    this.physics.addStaticBox(14, 1.2, -0.5, 1.8, 2.4, 0.9);
+
+    this.interact.register(wardrobe, {
+      label: '[E] Open Second-Hand Shop & Wardrobe',
+      onInteract: () => {
+        this.sound.playClick();
+        this.ui.openWardrobeModal();
+      },
+    });
+  }
+
+  buildLimo() {
+    const group = new THREE.Group();
+    group.position.set(0, 0, -14.8);
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(9.2, 1.35, 2.4),
+      new THREE.MeshToonMaterial({ color: 0x0f172a })
+    );
+    body.position.y = 1.05;
+    body.castShadow = true;
+    group.add(body);
+
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.95, 2.1),
+      new THREE.MeshToonMaterial({ color: 0x1e293b })
+    );
+    cabin.position.set(-0.3, 2.1, 0);
+    cabin.castShadow = true;
+    group.add(cabin);
+
+    // Gold trim & headlights
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(9.3, 0.14, 2.46),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    trim.position.y = 0.72;
+    group.add(trim);
+
+    [-3.1, 3.1].forEach((wx) => {
+      [-1.22, 1.22].forEach((wz) => {
+        const wheel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.46, 0.46, 0.3, 12),
+          new THREE.MeshToonMaterial({ color: 0x111827 })
+        );
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(wx, 0.46, wz);
+        group.add(wheel);
+      });
+    });
+
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.6, 1.2),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture("JEFF BOOTH'S LIMO", '#09090b', '#facc15', 'DEPART TO CASINO'), side: THREE.DoubleSide })
+    );
+    sign.position.set(0, 3.6, 0);
+    group.add(sign);
+
+    this.root.add(group);
+    this.physics.addStaticBox(0, 1.2, -14.8, 9.2, 2.4, 2.5);
+
+    this.interact.register(group, {
+      label: () => (this.state.data.phoneAnswered
+        ? "[E] Enter Limo -> Depart to Jeff Booth's Paradise"
+        : '[E] Enter Limo (Answer Shark Phone First!)'),
+      onInteract: () => {
+        if (!this.state.data.phoneAnswered) {
+          this.sound.playError();
+          this.ui.toast('Answer the Loan Shark phone on the shark statue first!');
+          return;
+        }
+        this.sound.playLimoHorn();
+        this.ui.openLimoModal();
+      },
+    });
+  }
+
+  buildHotTub() {
+    const cx = 12, cz = 8;
+    // Wooden deck surround
+    this.addBoxMesh(5.2, 1.35, 0.45, 0x92400e, cx, 0.675, cz - 2.4, true);
+    this.addBoxMesh(5.2, 1.35, 0.45, 0x92400e, cx, 0.675, cz + 2.4, true);
+    this.addBoxMesh(0.45, 1.35, 4.4, 0x92400e, cx - 2.4, 0.675, cz, true);
+    this.addBoxMesh(0.45, 1.35, 4.4, 0x92400e, cx + 2.4, 0.675, cz, true);
+
+    // Water surface
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 4.4),
+      new THREE.MeshToonMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(cx, 1.05, cz);
+    this.root.add(water);
+
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 0.95),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('HOT TUB', '#0e7490', '#fef08a', 'DOUBLE-JUMP IN!'), side: THREE.DoubleSide })
+    );
+    sign.position.set(cx, 2.4, cz - 2.7);
+    this.root.add(sign);
+
+    // Rising steam spheres
+    const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 8; i++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), steamMat);
+      puff.position.set(cx + (Math.random() - 0.5) * 3.2, 1.2 + Math.random() * 1.5, cz + (Math.random() - 0.5) * 3.2);
+      puff.userData.phase = Math.random() * Math.PI * 2;
+      this.root.add(puff);
+      this.steamPuffs.push(puff);
+    }
+    this.hotTubBounds = { cx, cz, half: 2.1 };
+  }
+
+  buildBasketballCourt() {
+    const cx = -13, cz = 12;
+    const court = new THREE.Mesh(
+      new THREE.PlaneGeometry(11, 13),
+      new THREE.MeshToonMaterial({ color: 0x2563eb })
+    );
+    court.rotation.x = -Math.PI / 2;
+    court.position.set(cx, 0.03, cz);
+    court.receiveShadow = true;
+    this.root.add(court);
+
+    // Paint key
+    const key = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 5.0),
+      new THREE.MeshToonMaterial({ color: 0xf97316 })
+    );
+    key.rotation.x = -Math.PI / 2;
+    key.position.set(cx, 0.04, cz + 3.6);
+    this.root.add(key);
+
+    // Pole, backboard, rim at (cx, _, cz + 5.8)
+    this.addBoxMesh(0.26, 4.1, 0.26, 0x334155, cx, 2.05, cz + 6.1, true);
+    this.addBoxMesh(2.4, 1.5, 0.14, 0xf8fafc, cx, 3.85, cz + 5.7, true);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.46, 0.05, 8, 18),
+      new THREE.MeshToonMaterial({ color: 0xea580c })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(cx, 3.35, cz + 5.15);
+    this.root.add(rim);
+    this.hoopSensorPos = new THREE.Vector3(cx, 3.25, cz + 5.15);
+
+    // Physics Basketball
+    this.ballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 18, 18),
+      new THREE.MeshToonMaterial({ color: 0xf97316 })
+    );
+    this.ballMesh.castShadow = true;
+    this.root.add(this.ballMesh);
+    this.ballBody = this.physics.addDynamicSphere(this.ballMesh, 0.24, 0.65, new THREE.Vector3(cx, 0.8, cz + 1.2));
+    this.ballBody.addEventListener('collide', (e) => {
+      const speed = Math.abs(e.contact.getImpactVelocityAlongNormal());
+      if (speed > 2.2) this.sound.playBounce(speed);
+    });
+
+    this.interact.register(this.ballMesh, {
+      label: '[E] Grab Basketball (Hold LMB to Shoot)',
+      onInteract: () => {
+        this.state.setHeldItem({ kind: 'ball', name: 'Basketball' });
+        this.ballBody.collisionResponse = false;
+        this.ballBody.type = CANNON.Body.KINEMATIC;
+        this.ballBody.position.set(0, -20, 0);
+        this.ballBody.velocity.set(0, 0, 0);
+        this.ballMesh.visible = false;
+        this.sound.playClick();
+      },
+    });
+  }
+
+  buildBatAndRagdoll() {
+    // Free Baseball Bat resting on a small rack
+    const batMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.03, 1.15, 10),
+      new THREE.MeshToonMaterial({ color: 0xd97706 })
+    );
+    batMesh.position.set(-5.8, 0.65, 8.8);
+    batMesh.rotation.z = 0.25;
+    batMesh.castShadow = true;
+    this.root.add(batMesh);
+    this.worldBatMesh = batMesh;
+
+    this.interact.register(batMesh, {
+      label: '[E] Pick up Free Baseball Bat (Whacks Ragdolls!)',
+      onInteract: () => {
+        this.state.setHeldItem({ kind: 'bat', name: 'Baseball Bat' });
+        batMesh.visible = false;
+        this.sound.playClick();
+        this.ui.toast('Equipped Baseball Bat! Press Left Click near Test Buddy to whack him into ragdoll.');
+      },
+    });
+
+    // Articulated cannon-es Ragdoll Test Dummy
+    this.testRagdoll = this.physics.createRagdoll(THREE, this.root, new THREE.Vector3(-4.2, 0.05, 8.5), 0xf43f5e);
+  }
+
+  buildBoardGameTable() {
+    const tx = 6.5, tz = 12.5;
+    this.addBoxMesh(2.0, 0.9, 2.0, 0x78350f, tx, 0.45, tz, true);
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.08, 1.4),
+      new THREE.MeshToonMaterial({ map: makeCheckerTexture() })
+    );
+    board.position.set(tx, 0.94, tz);
+    this.root.add(board);
+
+    this.interact.register(board, {
+      label: '[E] Play Checkers / Chess Table',
+      onInteract: () => {
+        this.sound.playClick();
+        this.ui.openBoardGameModal();
+      },
+    });
+  }
+
+  buildObstacleCourse() {
+    const ox = -18, oz = -10;
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.0, 1.1),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture('OBSTACLE COURSE', '#581c87', '#facc15', 'JUMP TO THE BELL!'), side: THREE.DoubleSide })
+    );
+    sign.position.set(ox + 2.5, 2.6, oz + 3.2);
+    this.root.add(sign);
+
+    // Stepping pads
+    this.addBoxMesh(2.6, 0.5, 2.6, 0xec4899, ox, 0.65, oz, true);
+    this.addBoxMesh(2.4, 0.5, 2.4, 0xa855f7, ox - 3.6, 1.55, oz, true);
+
+    // Moving platform (kinematic)
+    this.movingPlatMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.45, 2.6),
+      new THREE.MeshToonMaterial({ color: 0x06b6d4 })
+    );
+    this.movingPlatMesh.castShadow = true;
+    this.root.add(this.movingPlatMesh);
+    this.movingPlatBody = this.physics.addKinematicBox(ox - 7.5, 2.45, oz, 2.6, 0.45, 2.6);
+
+    // Balance beam + summit platform
+    this.addBoxMesh(0.75, 0.35, 5.2, 0xfacc15, ox - 7.5, 3.1, oz - 4.2, true);
+    this.addBoxMesh(3.4, 0.6, 3.4, 0x22c55e, ox - 7.5, 3.55, oz - 8.2, true);
+
+    // Golden finish bell
+    const bell = new THREE.Mesh(
+      new THREE.ConeGeometry(0.45, 0.75, 12),
+      new THREE.MeshToonMaterial({ color: 0xfacc15 })
+    );
+    bell.position.set(ox - 7.5, 4.6, oz - 8.2);
+    bell.castShadow = true;
+    this.root.add(bell);
+
+    this.interact.register(bell, {
+      label: '[E] Ring Obstacle Course Finish Bell!',
+      onInteract: () => {
+        this.sound.playBell();
+        this.ui.toast('DING DING! You conquered the neighborhood obstacle course!');
+      },
+    });
+  }
+
+  buildPlushies() {
+    const defs = [
+      { id: 'sharky',  name: 'Sharky Plush',  color: 0x0ea5e9, pos: [-2.2, 0.32, 3.5] },
+      { id: 'ducky',   name: 'Ducky Plush',   color: 0xfacc15, pos: [14.5, 0.32, 6.2] },
+      { id: 'penguin', name: 'Penguin Plush', color: 0x1e293b, pos: [-9.2, 0.32, 16.5] },
+      { id: 'froggy',  name: 'Froggy Plush',  color: 0x22c55e, pos: [-16.8, 1.15, -10] },
+      { id: 'kitty',   name: 'Kitty Plush',   color: 0xf472b6, pos: [11.2, 0.32, -0.5] },
+    ];
+
+    for (const d of defs) {
+      const g = new THREE.Group();
+      g.position.set(...d.pos);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshToonMaterial({ color: d.color }));
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 6), new THREE.MeshToonMaterial({ color: d.color }));
+      earL.position.set(-0.18, 0.28, 0);
+      const earR = earL.clone();
+      earR.position.x = 0.18;
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+      eyeL.position.set(-0.1, 0.06, 0.28);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.1;
+      g.add(body, earL, earR, eyeL, eyeR);
+      g.userData.baseY = d.pos[1];
+      g.userData.squish = 0;
+      this.root.add(g);
+      this.plushies.push(g);
+
+      this.interact.register(g, {
+        label: `[E] Squeeze ${d.name}`,
+        onInteract: () => {
+          g.userData.squish = 1.0;
+          this.sound.playPlushie(d.id);
+          const isNew = this.state.recordPlushie(d.id);
+          const found = this.state.data.lobbyStats.plushiesFound.length;
+          this.ui.toast(isNew
+            ? `Found ${d.name}! (${found}/5 plushies discovered)`
+            : `Squeezed ${d.name}!`);
+        },
+      });
+    }
+  }
+
+  wirePlayerActions() {
+    this.player.onThrowHeld = (held, spawnPos, dir, speed) => {
+      if (held.kind === 'ball') {
+        this.state.setHeldItem(null);
+        this.ballMesh.visible = true;
+        this.ballBody.type = CANNON.Body.DYNAMIC;
+        this.ballBody.collisionResponse = true;
+        this.ballBody.position.set(spawnPos.x, spawnPos.y, spawnPos.z);
+        this.ballBody.velocity.set(dir.x * speed, dir.y * speed + 2.2, dir.z * speed);
+        this.sound.playJump(false);
+      } else if (held.kind === 'shop_item') {
+        // Check if aiming near the trailer checkout box -> snap it in!
+        const boxWorld = new THREE.Vector3();
+        this.checkoutBoxMesh.getWorldPosition(boxWorld);
+        if (spawnPos.distanceTo(boxWorld) < 6.5) {
+          this.placeShopItemInBox(held.slotIndex);
+        } else {
+          // Return to shelf if tossed elsewhere
+          this.state.setHeldItem(null);
+          this.rebuildShopShelves();
+          this.ui.toast('Tossed item returned to the shelf — aim near the Checkout Box to buy!');
+        }
+      }
+    };
+
+    this.player.onBatSwing = (origin, dir) => {
+      // Whack Test Buddy ragdoll if within 3.8m
+      const torsoPos = this.testRagdoll.parts.torso.body.position;
+      const dist = origin.distanceTo(new THREE.Vector3(torsoPos.x, torsoPos.y, torsoPos.z));
+      if (dist < 4.0) {
+        this.testRagdoll.whack(dir, CONFIG.PLAYER.BAT_IMPULSE * 12);
+        this.ui.toast('HOMERUN! Test Buddy went full ragdoll!');
+      }
+      // Also whack basketball if nearby!
+      const bPos = this.ballBody.position;
+      if (origin.distanceTo(new THREE.Vector3(bPos.x, bPos.y, bPos.z)) < 3.4) {
+        this.ballBody.velocity.set(dir.x * 16, Math.max(5, dir.y * 16 + 4), dir.z * 16);
+      }
+    };
+  }
+
+  resetRagdolls() {
+    this.testRagdoll.reset();
+  }
+
+  update(dt) {
+    this.animTime += dt;
+
+    // Blink phone light until answered
+    if (this.phoneLight) {
+      this.phoneLight.visible = this.state.data.phoneAnswered
+        ? false
+        : Math.sin(this.animTime * 8) > 0;
+    }
+
+    // Moving obstacle course platform
+    if (this.movingPlatBody) {
+      const px = -25.5 + Math.sin(this.animTime * 1.4) * 2.0;
+      this.movingPlatBody.position.set(px, 2.45, -10);
+      this.movingPlatMesh.position.set(px, 2.45, -10);
+    }
+
+    // Hot tub steam & entry detection
+    for (const p of this.steamPuffs) {
+      const t = (this.animTime * 0.7 + p.userData.phase) % 2.0;
+      p.position.y = 1.15 + t * 1.1;
+      p.scale.setScalar(0.7 + t * 0.35);
+    }
+    const pp = this.player.body.position;
+    const ht = this.hotTubBounds;
+    const inside = Math.abs(pp.x - ht.cx) < ht.half && Math.abs(pp.z - ht.cz) < ht.half && pp.y < 1.6;
+    if (inside && !this.inHotTub) {
+      this.inHotTub = true;
+      this.sound.playSplash();
+      this.ui.toast('Splash! Chilling in the hot tub before facing the loan shark.');
+    } else if (!inside) {
+      this.inHotTub = false;
+    }
+
+    // Basketball hoop sensor
+    if (this.hoopCooldown > 0) this.hoopCooldown -= dt;
+    if (this.ballMesh.visible && this.hoopCooldown <= 0) {
+      const bp = this.ballBody.position;
+      const d = Math.hypot(bp.x - this.hoopSensorPos.x, bp.z - this.hoopSensorPos.z);
+      if (d < 0.55 && Math.abs(bp.y - this.hoopSensorPos.y) < 0.4 && this.ballBody.velocity.y < 0) {
+        this.hoopCooldown = 1.5;
+        this.state.data.lobbyStats.hoopsScored++;
+        this.state.emit('stateChanged', this.state.data);
+        this.sound.playSwish();
+        this.ui.toast(`SWISH! Court Score: ${this.state.data.lobbyStats.hoopsScored}`);
+      }
+    }
+
+    // Plushie squish animation
+    for (const g of this.plushies) {
+      if (g.userData.squish > 0) {
+        g.userData.squish = Math.max(0, g.userData.squish - dt * 3.5);
+        const s = Math.sin(g.userData.squish * Math.PI);
+        g.scale.set(1 + s * 0.35, 1 - s * 0.32, 1 + s * 0.35);
+        g.position.y = g.userData.baseY + s * 0.25;
+      } else {
+        g.scale.set(1, 1, 1);
+        g.position.y = g.userData.baseY;
+      }
+    }
+  }
+}
