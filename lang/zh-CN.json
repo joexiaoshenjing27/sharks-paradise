@@ -1,10 +1,10 @@
 {
   "meta": {
     "title": "鲨鱼天堂",
-    "subtitle": "v2.0-U1 · 中英双语 · PBR与后期特效 · 4层赌场 · 16种赌桌 · 15种道具 · 1–6人联机",
+    "subtitle": "v2.0 · 中英双语 3D 赌场",
     "splashDesc": "你们欠了高利贷鲨鱼一笔巨债。爬出纸箱，接听鲨鱼雕像上的电话，在道具拖车里置办装备，打会儿篮球、把测试假人打成布娃娃，坐上加长豪车，在电梯里找可疑家伙领取道具，然后在5分钟内赚够今日指标！",
     "enterBtn": "点击进入社区大厅",
-    "splashTip": "提示：点击画面锁定鼠标视角（也可按住拖动）。随时按 Esc 打开设置、语言切换与画质预设。",
+    "splashTip": "提示：移动鼠标即可环顾四周，点击画面可锁定视角。随时按退出键打开设置、语言与画质。",
     "language": "语言"
   },
   "hud": {
@@ -18,12 +18,12 @@
     "answerPhonePrompt": "接听鲨鱼电话获取今日挑战",
     "challengeLabel": "{title}: {desc}",
     "challengeDone": "✓ {title} (+{reward}🎟️)",
-    "coopBtn": "👥 联机 ({count}/6)",
-    "menuBtn": "菜单 (Esc)",
-    "closeBtn": "关闭 (Esc)",
+    "coopBtn": "联机",
+    "menuBtn": "菜单",
+    "closeBtn": "关闭",
     "handsEmpty": "空手",
     "holding": "手持: {name}",
-    "controlsHint": "WASD 移动 · Shift 冲刺 · Space×2 二段跳 · Ctrl 下蹲 · E 互动 · 左键 使用/蓄力投掷 · G 表情 · Esc 设置",
+    "controlsHint": "方向键移动 · 加速键冲刺 · 空格二段跳 · 下蹲键蹲下 · 互动键交互 · 左键使用/投掷 · 表情键动作 · 退出键设置",
     "missingEye": "👁️ 失去一只眼",
     "missingMouth": "👄 失去嘴巴（静音）",
     "missingBody": "🧍 失去身体（仅滚动）",
@@ -31,7 +31,10 @@
     "buffDrink": "🍺 烈酒利润翻倍 ({sec}秒)",
     "buffMic": "🎤 麦克风 +{pct}% ({sec}秒)",
     "buffHoly": "🗿 圣像光环 ({charges}次)",
-    "buffPassive": "{icon} {name} ×{count}"
+    "buffPassive": "{icon} {name} ×{count}",
+    "clickToContinue": "点击继续",
+    "debugBtn": "调试",
+    "fpsSuffix": "帧"
   },
   "emotes": {
     "wave": "👋 招手",
@@ -61,7 +64,7 @@
     "talkSketchy": "[E] 向可疑家伙领取已购道具",
     "pressFloorBtn": "[E] 按下绿色按钮 — 踏入第 {floor} 层",
     "useKeypad": "[E] 使用 {table} 投注键盘",
-    "payDebtAtm": "[E] 在中央 ATM 还清债务 ($14M)",
+    "payDebtAtm": "[互动] 在中央取款机还清债务 ($14M)",
     "coinFlip": "[E] 翻倍或归零抛硬币",
     "putInBox": "[E] 将道具放入结账箱"
   },
@@ -79,7 +82,7 @@
     "elevatorTitle": "杰夫·布斯天堂赌场",
     "elevatorFloor": "第 {floor} 层 · {theme}",
     "sketchyGuy": "可疑家伙",
-    "atmTitle": "还债 ATM",
+    "atmTitle": "还债取款机",
     "coinFlipTitle": "翻倍或归零",
     "keypadBet": "下注: {amount}",
     "keypadMult": "倍率: {mult}×"
@@ -109,57 +112,156 @@
     "baccarat": "百家乐"
   },
   "items": {
-    "angels_reel": { "name": "天使卷轴", "effect": "旋转后有几率全额退还上一笔输掉的赌注。" },
-    "devils_reel": { "name": "恶魔卷轴", "effect": "旋转后将上一笔盈利翻三倍，或全部输光。" },
-    "taser": { "name": "电击枪", "effect": "在赌桌旁使用，将该桌最高下注额提高约5倍。" },
-    "mystery_box": { "name": "神秘礼盒", "effect": "打开后随机获得一件道具。" },
-    "golden_chip": { "name": "黄金筹码", "effect": "激活一次免费梭哈，输掉也不会扣款。" },
-    "quota_gun": { "name": "指标手枪", "effect": "打掉自身1个身体部位，立即获得当日33%指标资金。" },
-    "drink": { "name": "烈酒", "effect": "30秒内所有盈利翻倍，并伴随醉酒晃动与色差效果。" },
-    "time_machine": { "name": "时光机", "effect": "将共享余额与赌场倒计时回溯约60秒。" },
-    "camera": { "name": "相机", "effect": "赢钱后立刻拍照，额外获得一笔利润奖励。" },
-    "stake_holder": { "name": "大股东", "effect": "被动：提升全队其他道具效果（每层+20%）。" },
-    "microphone": { "name": "麦克风", "effect": "光环：对着麦克风哼唱可提升附近赢钱利润。" },
-    "insurance": { "name": "保险单", "effect": "被动：每次输钱时减少约25%损失。" },
-    "gamblers_confidence": { "name": "赌徒自信", "effect": "被动：每次赢钱时额外提升约50%利润。" },
-    "holy_statue": { "name": "圣像", "effect": "部署光环：范围内输钱不会扣除账户余额。" },
-    "bonus_draw": { "name": "幸运抽奖", "effect": "被动：盈利下注有几率额外掉落+1张奖券。" }
+    "angels_reel": {
+      "name": "天使卷轴",
+      "effect": "旋转后有几率全额退还上一笔输掉的赌注。"
+    },
+    "devils_reel": {
+      "name": "恶魔卷轴",
+      "effect": "旋转后将上一笔盈利翻三倍，或全部输光。"
+    },
+    "taser": {
+      "name": "电击枪",
+      "effect": "在赌桌旁使用，将该桌最高下注额提高约5倍。"
+    },
+    "mystery_box": {
+      "name": "神秘礼盒",
+      "effect": "打开后随机获得一件道具。"
+    },
+    "golden_chip": {
+      "name": "黄金筹码",
+      "effect": "激活一次免费梭哈，输掉也不会扣款。"
+    },
+    "quota_gun": {
+      "name": "指标手枪",
+      "effect": "打掉自身1个身体部位，立即获得当日33%指标资金。"
+    },
+    "drink": {
+      "name": "烈酒",
+      "effect": "30秒内所有盈利翻倍，并伴随醉酒晃动与色差效果。"
+    },
+    "time_machine": {
+      "name": "时光机",
+      "effect": "将共享余额与赌场倒计时回溯约60秒。"
+    },
+    "camera": {
+      "name": "相机",
+      "effect": "赢钱后立刻拍照，额外获得一笔利润奖励。"
+    },
+    "stake_holder": {
+      "name": "大股东",
+      "effect": "被动：提升全队其他道具效果（每层+20%）。"
+    },
+    "microphone": {
+      "name": "麦克风",
+      "effect": "光环：对着麦克风哼唱可提升附近赢钱利润。"
+    },
+    "insurance": {
+      "name": "保险单",
+      "effect": "被动：每次输钱时减少约25%损失。"
+    },
+    "gamblers_confidence": {
+      "name": "赌徒自信",
+      "effect": "被动：每次赢钱时额外提升约50%利润。"
+    },
+    "holy_statue": {
+      "name": "圣像",
+      "effect": "部署光环：范围内输钱不会扣除账户余额。"
+    },
+    "bonus_draw": {
+      "name": "幸运抽奖",
+      "effect": "被动：盈利下注有几率额外掉落+1张奖券。"
+    }
   },
   "bodyParts": {
-    "eye": { "name": "眼睛", "desc": "遮蔽你一半的视野。" },
-    "mouth": { "name": "嘴巴", "desc": "禁用语音聊天和麦克风道具。" },
-    "body": { "name": "身体", "desc": "无法行走，只能在地面滚动。" }
+    "eye": {
+      "name": "眼睛",
+      "desc": "遮蔽你一半的视野。"
+    },
+    "mouth": {
+      "name": "嘴巴",
+      "desc": "禁用语音聊天和麦克风道具。"
+    },
+    "body": {
+      "name": "身体",
+      "desc": "无法行走，只能在地面滚动。"
+    }
   },
   "challenges": {
-    "big_bet": { "title": "豪客一掷", "desc": "单次下注至少 $500。" },
-    "win_streak": { "title": "手气火热", "desc": "在任意赌桌连续赢下3局。" },
-    "duck_winner": { "title": "鸭王争霸", "desc": "在赛鸭游戏中赢下一局。" },
-    "all_in_win": { "title": "钢铁神经", "desc": "在倒计时结束前赢下一次梭哈。" },
-    "item_user": { "title": "道具达人", "desc": "在赌场内使用任意主动道具。" },
-    "plinko_edge": { "title": "边缘大师", "desc": "在弹珠落袋中命中2×或更高倍率槽位。" },
-    "crash_2x": { "title": "火箭骑手", "desc": "在火箭崩盘中达到2.0×或以上时提现。" },
-    "dragon_3": { "title": "屠龙勇士", "desc": "在巨龙高塔中至少攀登3层。" }
+    "big_bet": {
+      "title": "豪客一掷",
+      "desc": "单次下注至少 $500。"
+    },
+    "win_streak": {
+      "title": "手气火热",
+      "desc": "在任意赌桌连续赢下3局。"
+    },
+    "duck_winner": {
+      "title": "鸭王争霸",
+      "desc": "在赛鸭游戏中赢下一局。"
+    },
+    "all_in_win": {
+      "title": "钢铁神经",
+      "desc": "在倒计时结束前赢下一次梭哈。"
+    },
+    "item_user": {
+      "title": "道具达人",
+      "desc": "在赌场内使用任意主动道具。"
+    },
+    "plinko_edge": {
+      "title": "边缘大师",
+      "desc": "在弹珠落袋中命中2×或更高倍率槽位。"
+    },
+    "crash_2x": {
+      "title": "火箭骑手",
+      "desc": "在火箭崩盘中达到2.0×或以上时提现。"
+    },
+    "dragon_3": {
+      "title": "屠龙勇士",
+      "desc": "在巨龙高塔中至少攀登3层。"
+    }
   },
   "settings": {
     "pauseTitle": "⚙️ 暂停、设置与存档槽",
     "resumeBtn": "▶ 继续游戏",
-    "languageLabel": "语言 / Language",
+    "languageLabel": "语言",
     "graphicsPreset": "画质预设",
-    "presetLow": "低（极速流畅）",
-    "presetMedium": "中（推荐 60 FPS）",
-    "presetHigh": "高（SAO + 柔和阴影）",
+    "presetLow": "低（流畅）",
+    "presetMedium": "中（推荐 60 帧）",
+    "presetHigh": "高（柔和阴影与遮蔽）",
     "sensitivity": "鼠标灵敏度",
     "volume": "主音量",
     "music": "程序合成音乐",
     "invertX": "反转 X 轴",
     "invertY": "反转 Y 轴",
     "keybindsTitle": "按键绑定（点击修改）",
-    "saveSlotsTitle": "存档槽 (localStorage)",
+    "saveSlotsTitle": "存档槽",
     "newRunBtn": "+ 新建存档（自定义规则）",
     "loadBtn": "读取",
     "saveBtn": "保存",
     "slotEmpty": "空存档槽",
-    "slotInfo": "第 {day} 天 · 第 {floor} 层 · {balance} · {tickets}🎟️"
+    "slotInfo": "第 {day} 天 · 第 {floor} 层 · {balance} · {tickets}🎟️",
+    "bloom": "泛光强度",
+    "reflections": "反射强度",
+    "headBob": "行走镜头晃动",
+    "presetLowShort": "低",
+    "presetMediumShort": "中",
+    "presetHighShort": "高",
+    "unstuck": "脱离卡死",
+    "debugBtn": "调试面板",
+    "pressKey": "请按键...",
+    "slotLabel": "存档槽 {n}",
+    "tixShort": "奖券",
+    "kbLabels": {
+      "forward": "前进",
+      "backward": "后退",
+      "left": "左移",
+      "right": "右移",
+      "jump": "跳跃",
+      "crouch": "下蹲",
+      "interact": "互动",
+      "emote": "表情"
+    }
   },
   "summary": {
     "title": "🏆 每日结算 — 第 {day} 天",
@@ -184,7 +286,7 @@
     "welcomeLobby": "按 [E] 爬出纸箱，接听鲨鱼电话，乘坐加长豪车前往杰夫·布斯天堂赌场！",
     "arrivedElevator": "抵达杰夫·布斯天堂赌场！先找可疑家伙领道具，再按绿色按钮进入赌场。",
     "enteredFloor": "第 {floor} 层：{theme} — 目标 {quota}！",
-    "enteredDay13": "第 13 天！直走去 ATM 还债，或向左去抛硬币翻倍或归零！",
+    "enteredDay13": "第 13 天！直走去取款机还债，或向左去抛硬币翻倍或归零！",
     "challengeComplete": "挑战完成：{title}！获得 +{reward} 奖券！",
     "langSwitched": "已切换为简体中文",
     "presetSwitched": "画质预设已切换为 {preset}",

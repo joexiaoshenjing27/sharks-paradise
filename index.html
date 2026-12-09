@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shark's Paradise — v2.0-U1 — Bilingual 3D Casino</title>
+  <title>Shark's Paradise — 3D Casino</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet" />
@@ -82,7 +82,7 @@
       <span id="hud-fps" class="px-2 py-1 rounded-lg bg-slate-900/75 text-[11px] font-mono text-slate-300">60 FPS</span>
       <button id="btn-coop" class="px-2.5 py-1.5 rounded-xl bg-indigo-700/90 hover:bg-indigo-600 border border-indigo-400/60 text-xs font-bold">👥 Co-op (1/6)</button>
       <button id="btn-mute" class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-600 text-sm">🔊</button>
-      <button id="btn-debug" class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-600 text-xs font-bold">F2</button>
+      <button id="btn-debug" class="px-2.5 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-600 text-xs font-bold" data-i18n="hud.debugBtn">Debug</button>
       <button id="btn-pause" class="px-3 py-1.5 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-600 text-xs font-bold" data-i18n="hud.menuBtn">Menu (Esc)</button>
     </div>
   </div>
@@ -91,9 +91,9 @@
   <div id="hud-status-badges" class="fixed top-20 left-3 z-20 flex flex-wrap gap-1.5 pointer-events-none"></div>
   <div id="hud-buffs" class="fixed top-20 right-3 z-20 flex flex-wrap justify-end gap-1.5 max-w-md pointer-events-none"></div>
 
-  <!-- Center Interact Prompt & Charge Bar -->
-  <div class="fixed left-1/2 top-[56%] -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none max-w-[90vw]">
-    <div id="hud-prompt" class="hidden px-4 py-1.5 rounded-full bg-slate-950/90 border-2 border-amber-400 text-amber-200 text-sm font-extrabold shadow-xl cjk-safe text-center"></div>
+  <!-- Subtle Bottom Interact Hint & Charge Bar (never blocks machine keypad) -->
+  <div class="fixed left-1/2 bottom-16 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none max-w-[90vw]">
+    <div id="hud-prompt" class="hidden px-3 py-1 rounded-full bg-slate-950/80 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-lg cjk-safe text-center"></div>
     <div id="hud-charge-wrap" class="hidden w-40 h-3 rounded-full bg-slate-900/90 border border-white/40 overflow-hidden">
       <div id="hud-charge-fill" class="h-full bg-gradient-to-r from-yellow-400 to-orange-500" style="width:0%"></div>
     </div>
@@ -144,7 +144,7 @@
   <div id="start-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
     <div class="max-w-lg w-full rounded-3xl bg-slate-900/95 border-2 border-amber-400 p-6 text-center shadow-2xl">
       <div class="flex items-center justify-between gap-2 mb-3">
-        <div class="inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-[11px] font-extrabold tracking-wider cjk-safe" data-i18n="meta.subtitle">v2.0-U1 · Bilingual · PBR & PostFX</div>
+        <div class="inline-block px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 text-[11px] font-extrabold tracking-wider cjk-safe" data-i18n="meta.subtitle">v2.0 · Bilingual 3D Casino</div>
         <div class="flex items-center gap-1 shrink-0">
           <button data-lang-btn="en" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition">EN</button>
           <button data-lang-btn="zh-CN" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition">简体中文</button>

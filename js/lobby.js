@@ -13,7 +13,7 @@ const LOBBY_SIGN_MAP = {
   'OBSTACLE COURSE': 'signs.obstacle',
 };
 
-function makeSignTexture(text, bg = '#1e293b', fg = '#facc15', subtext = '') {
+function makeSignTexture(textOrFn, bg = '#1e293b', fg = '#facc15', subOrFn = '') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 192;
@@ -23,22 +23,24 @@ function makeSignTexture(text, bg = '#1e293b', fg = '#facc15', subtext = '') {
   tex.anisotropy = 4;
 
   const draw = () => {
-    const key = LOBBY_SIGN_MAP[String(text).toUpperCase()];
-    const mainLabel = key ? i18n.t(key) : text;
+    const rawText = typeof textOrFn === 'function' ? textOrFn() : textOrFn;
+    const key = typeof textOrFn === 'string' ? LOBBY_SIGN_MAP[String(rawText).toUpperCase()] : null;
+    const mainLabel = key ? i18n.t(key) : rawText;
+    const subLabel = typeof subOrFn === 'function' ? subOrFn() : subOrFn;
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.strokeStyle = fg;
     ctx.lineWidth = 10;
     ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
     ctx.fillStyle = fg;
-    ctx.font = `900 42px ${FONT_STACK}`;
+    ctx.font = `900 40px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(mainLabel, c.width / 2, subtext ? 78 : 96, c.width - 40);
-    if (subtext) {
+    ctx.fillText(mainLabel, c.width / 2, subLabel ? 76 : 96, c.width - 40);
+    if (subLabel) {
       ctx.fillStyle = '#ffffff';
       ctx.font = `700 24px ${FONT_STACK}`;
-      ctx.fillText(subtext, c.width / 2, 138, c.width - 40);
+      ctx.fillText(subLabel, c.width / 2, 138, c.width - 40);
     }
     tex.needsUpdate = true;
   };
@@ -243,7 +245,7 @@ export class LobbyScene {
     this.addBoxMesh(0.4, 1.8, 46, fenceColor, 29, 0.9, 1, true);
 
     // Stylized cartoon trees & houses in the background
-    const treePositions = [[-22, 18], [22, 17], [-24, -8], [23, -10], [18, 20], [-18, 20]];
+    const treePositions = [[-25, 12], [22, 17], [-24, -8], [23, -10], [18, 20], [-25, 22]];
     for (const [tx, tz] of treePositions) {
       const trunk = new THREE.Mesh(
         new THREE.CylinderGeometry(0.35, 0.48, 2.6, 8),
@@ -298,13 +300,13 @@ export class LobbyScene {
     this.cardboardBox = boxGroup;
 
     this.interact.register(boxGroup, {
-      label: () => (this.state.data.inCardboardBox ? '[E] Climb Out of Cardboard Box' : '[E] Hop Back Into Box'),
+      label: () => (this.state.data.inCardboardBox ? i18n.pick('[E] Climb Out of Cardboard Box', '[E] 爬出纸箱') : i18n.pick('[E] Hop Back Into Box', '[E] 钻回纸箱')),
       onInteract: () => {
         if (this.state.data.inCardboardBox) {
           this.state.exitCardboardBox();
           this.player.teleport(0, 0.5, 8.2);
           this.sound.playCardboardOut();
-          this.ui.toast('Climbed out of the cardboard box! Answer the Shark Phone to get your quota.');
+          this.ui.toast(i18n.pick('Climbed out of the cardboard box! Answer the Shark Phone to get your quota.', '爬出了纸箱！去接听鲨鱼雕像上的电话获取今日指标。'));
         } else {
           this.state.data.inCardboardBox = true;
           this.state.emit('stateChanged', this.state.data);
@@ -368,7 +370,7 @@ export class LobbyScene {
     // Floating sign above statue
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.2, 1.1),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture('LOAN SHARK', '#0f172a', '#38bdf8', 'ANSWER PHONE'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('LOAN SHARK', '高利贷鲨鱼'), '#0f172a', '#38bdf8', () => i18n.pick('ANSWER PHONE', '接听电话')), side: THREE.DoubleSide })
     );
     sign.position.set(0, 4.7, 0);
     group.add(sign);
@@ -377,7 +379,7 @@ export class LobbyScene {
     this.physics.addStaticBox(0, 1.5, 1, 2.4, 3.0, 2.4);
 
     this.interact.register(group, {
-      label: () => (this.state.data.phoneAnswered ? '[E] Check Loan Shark Phone' : '[E] Answer Ringing Phone!'),
+      label: () => (this.state.data.phoneAnswered ? i18n.pick('[E] Check Loan Shark Phone', '[E] 查看高利贷电话') : i18n.pick('[E] Answer Ringing Phone!', '[E] 接听响铃电话！')),
       onInteract: () => {
         this.sound.playLoanSharkVoice();
         this.state.answerPhone();
@@ -410,7 +412,7 @@ export class LobbyScene {
     // Sign
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.2, 0.85),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture('BODY SHREDDER', '#7f1d1d', '#facc15', 'PARTS FOR TICKETS'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('BODY SHREDDER', '身体粉碎机'), '#7f1d1d', '#facc15', () => i18n.pick('PARTS FOR TICKETS', '器官换奖券')), side: THREE.DoubleSide })
     );
     sign.position.set(0, 3.25, 0);
     group.add(sign);
@@ -419,7 +421,7 @@ export class LobbyScene {
     this.physics.addStaticBox(3.8, 1.1, 1.2, 1.7, 2.2, 1.4);
 
     this.interact.register(group, {
-      label: '[E] Use Body Shredder (Sell / Buy Parts)',
+      label: () => i18n.pick('[E] Use Body Shredder (Sell / Buy Parts)', '[E] 使用身体粉碎机（出售 / 赎回部位）'),
       onInteract: () => {
         this.sound.playClick();
         this.ui.openShredderModal();
@@ -483,7 +485,7 @@ export class LobbyScene {
     // Trailer Sign
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(5.2, 1.4),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture('ITEM TRAILER', '#1e1b4b', '#facc15', 'PICK -> BOX -> BUY'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('ITEM TRAILER', '道具拖车店'), '#1e1b4b', '#facc15', () => i18n.pick('PICK -> BOX -> BUY', '拿取 → 装箱 → 购买')), side: THREE.DoubleSide })
     );
     sign.position.set(0, 4.45, 1.95);
     group.add(sign);
@@ -500,8 +502,8 @@ export class LobbyScene {
       label: () => {
         const held = this.state.data.heldItem;
         return held?.kind === 'shop_item'
-          ? `[E] Drop ${held.name} into Checkout Box`
-          : '[E] Checkout Box (Drop items here before buying)';
+          ? i18n.pick(`[E] Drop ${held.name} into Checkout Box`, `[E] 将 ${i18n.itemName(held.id)} 放入结账箱`)
+          : i18n.pick('[E] Checkout Box (Drop items here before buying)', '[E] 结账箱（购买前请将道具放入此箱）');
       },
       onInteract: () => {
         const held = this.state.data.heldItem;
@@ -509,7 +511,7 @@ export class LobbyScene {
           this.placeShopItemInBox(held.slotIndex);
         } else {
           const count = this.state.data.shopStock.filter((s) => s.inBox && !s.purchased).length;
-          this.ui.toast(count > 0 ? `${count} item(s) in the box. Press the green BUY button!` : 'Pick an item off the shelf first!');
+          this.ui.toast(count > 0 ? i18n.pick(`${count} item(s) in the box. Press the green BUY button!`, `结账箱中有 ${count} 件道具，请按绿色购买按钮！`) : i18n.pick('Pick an item off the shelf first!', '请先从货架上拿取道具！'));
         }
       },
     });
@@ -526,8 +528,8 @@ export class LobbyScene {
         const queued = this.state.data.shopStock.filter((s) => s.inBox && !s.purchased);
         const total = queued.reduce((a, b) => a + b.price, 0);
         return queued.length > 0
-          ? `[E] BUY ${queued.length} Item(s) (${total} Tickets)`
-          : '[E] BUY Button (Put items in box first)';
+          ? i18n.pick(`[E] BUY ${queued.length} Item(s) (${total} Tickets)`, `[E] 购买 ${queued.length} 件道具 (${total} 奖券)`)
+          : i18n.pick('[E] BUY Button (Put items in box first)', '[E] 购买按钮（请先将道具放入结账箱）');
       },
       onInteract: () => this.handleBuyItems(),
     });
@@ -540,18 +542,18 @@ export class LobbyScene {
     rerollBtn.position.set(-2.5, 1.21, 2.45);
     group.add(rerollBtn);
     this.interact.register(rerollBtn, {
-      label: `[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`,
+      label: () => i18n.pick(`[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`, `[E] 刷新商店货架 (${CONFIG.SHOP.REROLL_COST} 奖券)`),
       onInteract: () => {
         if (this.state.data.tickets < CONFIG.SHOP.REROLL_COST) {
           this.sound.playError();
-          this.ui.toast(`Need ${CONFIG.SHOP.REROLL_COST} Tickets to reroll!`);
+          this.ui.toast(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets to reroll!`, `刷新需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`));
           return;
         }
         this.state.addTickets(-CONFIG.SHOP.REROLL_COST);
         this.state.data.shopRerolls++;
         this.state.rollShopStock();
         this.sound.playCashRegister();
-        this.ui.toast('Shop shelves restocked!');
+        this.ui.toast(i18n.pick('Shop shelves restocked!', '商店货架已刷新！'));
       },
     });
 
@@ -587,7 +589,7 @@ export class LobbyScene {
       this.shelfMeshes.push(mesh);
 
       this.interact.register(mesh, {
-        label: () => `[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`,
+        label: () => i18n.pick(`[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`, `[E] 拿取 ${i18n.itemName(item.id)} (${item.price} 奖券) — ${i18n.itemEffect(item.id)}`),
         onInteract: () => {
           if (item.inBox) {
             item.inBox = false;
@@ -596,7 +598,7 @@ export class LobbyScene {
           this.state.setHeldItem({ kind: 'shop_item', ...item });
           mesh.visible = false;
           this.sound.playClick();
-          this.ui.toast(`Holding ${item.name}. Drop it in the orange Checkout Box or LMB to toss!`);
+          this.ui.toast(i18n.pick(`Holding ${item.name}. Drop it in the orange Checkout Box or LMB to toss!`, `正拿着 ${i18n.itemName(item.id)}，放进橙色结账箱或按左键投掷！`));
         },
       });
     });
@@ -609,20 +611,20 @@ export class LobbyScene {
     this.state.setHeldItem(null);
     this.rebuildShopShelves();
     this.sound.playClick();
-    this.ui.toast(`${item.name} placed in checkout box! Press the green BUY button.`);
+    this.ui.toast(i18n.pick(`${item.name} placed in checkout box! Press the green BUY button.`, `已将 ${i18n.itemName(item.id)} 放入结账箱！按绿色购买按钮结账。`));
   }
 
   handleBuyItems() {
     const queued = this.state.data.shopStock.filter((s) => s.inBox && !s.purchased);
     if (queued.length === 0) {
       this.sound.playError();
-      this.ui.toast('Put at least one item into the checkout box first!');
+      this.ui.toast(i18n.pick('Put at least one item into the checkout box first!', '请先将至少一件道具放进结账箱！'));
       return;
     }
     const cost = queued.reduce((sum, s) => sum + s.price, 0);
     if (this.state.data.tickets < cost) {
       this.sound.playError();
-      this.ui.toast(`Not enough Tickets! Need ${cost}, have ${this.state.data.tickets}.`);
+      this.ui.toast(i18n.pick(`Not enough Tickets! Need ${cost}, have ${this.state.data.tickets}.`, `奖券不足！需要 ${cost}，当前 ${this.state.data.tickets}。`));
       return;
     }
     this.state.addTickets(-cost);
@@ -632,7 +634,7 @@ export class LobbyScene {
     }
     this.rebuildShopShelves();
     this.sound.playCashRegister();
-    this.ui.toast(`Bought ${queued.length} item(s)! Sketchy Guy will hand them over in the casino elevator.`);
+    this.ui.toast(i18n.pick(`Bought ${queued.length} item(s)! Sketchy Guy will hand them over in the casino elevator.`, `已购买 ${queued.length} 件道具！电梯里的神秘人会交给你。`));
   }
 
   buildClothingShop() {
@@ -650,7 +652,7 @@ export class LobbyScene {
 
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 1.3),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture('THRIFT & WARDROBE', '#831843', '#fef08a', 'COSMETICS SHOP'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('THRIFT & WARDROBE', '二手店与衣柜'), '#831843', '#fef08a', () => i18n.pick('COSMETICS SHOP', '外观商店')), side: THREE.DoubleSide })
     );
     sign.position.set(0, 4.3, 2.15);
     group.add(sign);
@@ -669,7 +671,7 @@ export class LobbyScene {
     this.physics.addStaticBox(14, 1.2, -0.5, 1.8, 2.4, 0.9);
 
     this.interact.register(wardrobe, {
-      label: '[E] Open Second-Hand Shop & Wardrobe',
+      label: () => i18n.pick('[E] Open Second-Hand Shop & Wardrobe', '[E] 打开二手店与衣柜'),
       onInteract: () => {
         this.sound.playClick();
         this.ui.openWardrobeModal();
@@ -719,7 +721,7 @@ export class LobbyScene {
 
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 1.2),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture("JEFF BOOTH'S LIMO", '#09090b', '#facc15', 'DEPART TO CASINO'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick("JEFF BOOTH'S LIMO", '豪华接送轿车'), '#09090b', '#facc15', () => i18n.pick('DEPART TO CASINO', '前往赌场')), side: THREE.DoubleSide })
     );
     sign.position.set(0, 3.6, 0);
     group.add(sign);
@@ -729,12 +731,12 @@ export class LobbyScene {
 
     this.interact.register(group, {
       label: () => (this.state.data.phoneAnswered
-        ? "[E] Enter Limo -> Depart to Jeff Booth's Paradise"
-        : '[E] Enter Limo (Answer Shark Phone First!)'),
+        ? i18n.pick("[E] Enter Limo -> Depart to Jeff Booth's Paradise", '[E] 上车 -> 前往鲨鱼天堂赌场')
+        : i18n.pick('[E] Enter Limo (Answer Shark Phone First!)', '[E] 上车（请先接听鲨鱼电话！）')),
       onInteract: () => {
         if (!this.state.data.phoneAnswered) {
           this.sound.playError();
-          this.ui.toast('Answer the Loan Shark phone on the shark statue first!');
+          this.ui.toast(i18n.pick('Answer the Loan Shark phone on the shark statue first!', '请先接听鲨鱼雕像上的高利贷电话！'));
           return;
         }
         this.sound.playLimoHorn();
@@ -762,7 +764,7 @@ export class LobbyScene {
 
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.2, 0.95),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture('HOT TUB', '#0e7490', '#fef08a', 'DOUBLE-JUMP IN!'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('HOT TUB', '热水浴缸'), '#0e7490', '#fef08a', () => i18n.pick('DOUBLE-JUMP IN!', '二段跳入水！')), side: THREE.DoubleSide })
     );
     sign.position.set(cx, 2.4, cz - 2.7);
     this.root.add(sign);
@@ -824,10 +826,48 @@ export class LobbyScene {
       if (speed > 2.2) this.sound.playBounce(speed);
     });
 
-    this.interact.register(this.ballMesh, {
-      label: '[E] Grab Basketball (Hold LMB to Shoot)',
+    this.ballHomePos = new THREE.Vector3(cx, 1.0, cz + 1.2);
+
+    // 3D Ball Finder Beacon (floating glowing arrow + ground ring hovering over loose basketball)
+    this.ballBeacon = new THREE.Group();
+    const arrowMat = MATS.neon(0xf97316, 1.4);
+    const arrowCone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.36, 16), arrowMat);
+    arrowCone.rotation.x = Math.PI;
+    arrowCone.position.y = 0.85;
+    const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.032, 12, 32), MATS.neon(0xfacc15, 1.2));
+    beaconRing.rotation.x = Math.PI / 2;
+    beaconRing.position.y = 0.05;
+    this.ballBeacon.add(arrowCone, beaconRing);
+    this.root.add(this.ballBeacon);
+
+    // Physical Ball Return Button on the hoop pole
+    const returnBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.36, 0.14),
+      MATS.neon(0xf97316, 1.1)
+    );
+    returnBtn.position.set(cx, 1.35, cz + 5.90);
+    this.root.add(returnBtn);
+    this.interact.register(returnBtn, {
+      label: () => i18n.pick('[E] Return Basketball to Court', '[E] 召回篮球到球场'),
       onInteract: () => {
-        this.state.setHeldItem({ kind: 'ball', name: 'Basketball' });
+        if (this.state.data.heldItem?.kind === 'ball') {
+          this.state.setHeldItem(null);
+        }
+        this.ballMesh.visible = true;
+        this.ballBody.type = CANNON.Body.DYNAMIC;
+        this.ballBody.collisionResponse = true;
+        this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+        this.ballBody.velocity.set(0, 0, 0);
+        this.ballBody.angularVelocity.set(0, 0, 0);
+        this.sound.playClick();
+        this.ui.toast(i18n.pick('Basketball returned to the court!', '篮球已召回至球场！'));
+      },
+    });
+
+    this.interact.register(this.ballMesh, {
+      label: () => i18n.pick('[E] Grab Basketball (Hold LMB to Shoot)', '[E] 捡起篮球（按住左键投篮）'),
+      onInteract: () => {
+        this.state.setHeldItem({ kind: 'ball', name: i18n.pick('Basketball', '篮球') });
         this.ballBody.collisionResponse = false;
         this.ballBody.type = CANNON.Body.KINEMATIC;
         this.ballBody.position.set(0, -20, 0);
@@ -851,12 +891,12 @@ export class LobbyScene {
     this.worldBatMesh = batMesh;
 
     this.interact.register(batMesh, {
-      label: '[E] Pick up Free Baseball Bat (Whacks Ragdolls!)',
+      label: () => i18n.pick('[E] Pick up Free Baseball Bat (Whacks Ragdolls!)', '[E] 捡起免费棒球棍（击飞假人！）'),
       onInteract: () => {
         this.state.setHeldItem({ kind: 'bat', name: 'Baseball Bat' });
         batMesh.visible = false;
         this.sound.playClick();
-        this.ui.toast('Equipped Baseball Bat! Press Left Click near Test Buddy to whack him into ragdoll.');
+        this.ui.toast(i18n.pick('Equipped Baseball Bat! Press Left Click near Test Buddy to whack him into ragdoll.', '已装备棒球棍！靠近假人按左键即可将其击飞。'));
       },
     });
 
@@ -875,7 +915,7 @@ export class LobbyScene {
     this.root.add(board);
 
     this.interact.register(board, {
-      label: '[E] Play Checkers / Chess Table',
+      label: () => i18n.pick('[E] Play Checkers / Chess Table', '[E] 玩公园跳棋桌'),
       onInteract: () => {
         this.sound.playClick();
         this.ui.openBoardGameModal();
@@ -887,7 +927,7 @@ export class LobbyScene {
     const ox = -18, oz = -10;
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.0, 1.1),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture('OBSTACLE COURSE', '#581c87', '#facc15', 'JUMP TO THE BELL!'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('OBSTACLE COURSE', '跑酷障碍赛'), '#581c87', '#facc15', () => i18n.pick('JUMP TO THE BELL!', '跳上终点敲钟！')), side: THREE.DoubleSide })
     );
     sign.position.set(ox + 2.5, 2.6, oz + 3.2);
     this.root.add(sign);
@@ -919,10 +959,10 @@ export class LobbyScene {
     this.root.add(bell);
 
     this.interact.register(bell, {
-      label: '[E] Ring Obstacle Course Finish Bell!',
+      label: () => i18n.pick('[E] Ring Obstacle Course Finish Bell!', '[E] 敲响跑酷终点铃铛！'),
       onInteract: () => {
         this.sound.playBell();
-        this.ui.toast('DING DING! You conquered the neighborhood obstacle course!');
+        this.ui.toast(i18n.pick('DING DING! You conquered the neighborhood obstacle course!', '叮叮！你征服了社区跑酷障碍赛！'));
       },
     });
   }
@@ -955,15 +995,15 @@ export class LobbyScene {
       this.plushies.push(g);
 
       this.interact.register(g, {
-        label: `[E] Squeeze ${d.name}`,
+        label: () => i18n.pick(`[E] Squeeze ${d.name}`, `[E] 捏一下玩偶`),
         onInteract: () => {
           g.userData.squish = 1.0;
           this.sound.playPlushie(d.id);
           const isNew = this.state.recordPlushie(d.id);
           const found = this.state.data.lobbyStats.plushiesFound.length;
           this.ui.toast(isNew
-            ? `Found ${d.name}! (${found}/5 plushies discovered)`
-            : `Squeezed ${d.name}!`);
+            ? i18n.pick(`Found ${d.name}! (${found}/5 plushies discovered)`, `发现了隐藏玩偶！（已找到 ${found}/5）`)
+            : i18n.pick(`Squeezed ${d.name}!`, `捏了一下玩偶！`));
         },
       });
     }
@@ -989,7 +1029,7 @@ export class LobbyScene {
           // Return to shelf if tossed elsewhere
           this.state.setHeldItem(null);
           this.rebuildShopShelves();
-          this.ui.toast('Tossed item returned to the shelf — aim near the Checkout Box to buy!');
+          this.ui.toast(i18n.pick('Tossed item returned to the shelf — aim near the Checkout Box to buy!', '道具已弹回货架——请对准结账箱投掷以购买！'));
         }
       }
     };
@@ -1000,7 +1040,7 @@ export class LobbyScene {
       const dist = origin.distanceTo(new THREE.Vector3(torsoPos.x, torsoPos.y, torsoPos.z));
       if (dist < 4.0) {
         this.testRagdoll.whack(dir, CONFIG.PLAYER.BAT_IMPULSE * 12);
-        this.ui.toast('HOMERUN! Test Buddy went full ragdoll!');
+        this.ui.toast(i18n.pick('HOMERUN! Test Buddy went full ragdoll!', '全垒打！测试假人飞出去了！'));
       }
       // Also whack basketball if nearby!
       const bPos = this.ballBody.position;
@@ -1044,9 +1084,23 @@ export class LobbyScene {
       this.inHotTub = true;
       this.sound.playSplash();
       this.particles?.emitSplash(new THREE.Vector3(pp.x, 0.8, pp.z), 22);
-      this.ui.toast('Splash! Chilling in the hot tub before facing the loan shark.');
+      this.ui.toast(i18n.pick('Splash! Chilling in the hot tub before facing the loan shark.', '扑通！在见高利贷前先泡个热水澡。'));
     } else if (!inside) {
       this.inHotTub = false;
+    }
+
+    // 3D Ball Finder Beacon tracks loose basketball + auto-returns if out of bounds
+    if (this.ballBeacon && this.ballMesh) {
+      this.ballBeacon.visible = this.ballMesh.visible;
+      if (this.ballMesh.visible) {
+        const bp = this.ballMesh.position;
+        this.ballBeacon.position.set(bp.x, Math.max(0.06, bp.y) + Math.sin(this.animTime * 4.5) * 0.14, bp.z);
+        this.ballBeacon.rotation.y += dt * 2.2;
+        if (bp.y < -4 || Math.abs(bp.x) > 32 || Math.abs(bp.z) > 28) {
+          this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+          this.ballBody.velocity.set(0, 0, 0);
+        }
+      }
     }
 
     // Basketball hoop sensor

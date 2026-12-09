@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Shark's Paradise",
-    "subtitle": "v2.0-U1 · Bilingual · PBR & PostFX · 4 Floors · 16 Games · 15 Items · 1–6P Co-op",
+    "subtitle": "v2.0 · Bilingual 3D Casino",
     "splashDesc": "You owe a massive debt to the Loan Shark. Climb out of your cardboard box, answer the Shark Phone, gear up at the Item Trailer, shoot hoops, whack Test Buddy into ragdoll, board the Limo, collect items from Sketchy Guy in the elevator, and beat the 5-minute casino quota!",
     "enterBtn": "Click to Enter Neighborhood",
     "splashTip": "Tip: Click the canvas for Pointer Lock mouse look (or drag to look). Press Esc anytime for Settings, Language & Graphics Presets.",
@@ -18,7 +18,7 @@
     "answerPhonePrompt": "Answer Shark Phone for Challenge",
     "challengeLabel": "{title}: {desc}",
     "challengeDone": "✓ {title} (+{reward}🎟️)",
-    "coopBtn": "👥 Co-op ({count}/6)",
+    "coopBtn": "Co-op",
     "menuBtn": "Menu (Esc)",
     "closeBtn": "Close (Esc)",
     "handsEmpty": "Hands Empty",
@@ -31,7 +31,10 @@
     "buffDrink": "🍺 Drink 2× ({sec}s)",
     "buffMic": "🎤 Mic +{pct}% ({sec}s)",
     "buffHoly": "🗿 Holy Aura ({charges})",
-    "buffPassive": "{icon} {name} ×{count}"
+    "buffPassive": "{icon} {name} ×{count}",
+    "clickToContinue": "Click to continue",
+    "debugBtn": "Debug",
+    "fpsSuffix": "FPS"
   },
   "emotes": {
     "wave": "👋 Wave",
@@ -109,36 +112,114 @@
     "baccarat": "Baccarat"
   },
   "items": {
-    "angels_reel": { "name": "Angel's Reel", "effect": "Spin for a chance to fully refund your last loss." },
-    "devils_reel": { "name": "Devil's Reel", "effect": "Spin to triple your last win or lose it all." },
-    "taser": { "name": "Taser", "effect": "Use near a table to raise its max bet ~5×." },
-    "mystery_box": { "name": "Mystery Box", "effect": "Opens into one random item." },
-    "golden_chip": { "name": "Golden Chip", "effect": "Arms one free All-In; nothing deducted on loss." },
-    "quota_gun": { "name": "Quota Gun", "effect": "Shoots off 1 body part; pays 33% of quota instantly." },
-    "drink": { "name": "Drink", "effect": "Doubles profit for 30s with drunk screen wobble." },
-    "time_machine": { "name": "Time Machine", "effect": "Rewinds ~60s of balance & casino timer." },
-    "camera": { "name": "Camera", "effect": "Snap right after a win to earn bonus profit." },
-    "stake_holder": { "name": "Stake Holder", "effect": "Passive: boosts all other team items (+20%/stack)." },
-    "microphone": { "name": "Microphone", "effect": "Aura: singing into mic boosts nearby win profit." },
-    "insurance": { "name": "Insurance", "effect": "Passive: reduces every bet loss by ~25%." },
-    "gamblers_confidence": { "name": "Gambler's Confidence", "effect": "Passive: increases every win profit by ~50%." },
-    "holy_statue": { "name": "Holy Statue", "effect": "Deploy aura: prevents loss deductions inside radius." },
-    "bonus_draw": { "name": "Bonus Draw", "effect": "Passive: profitable bets can drop +1 Ticket." }
+    "angels_reel": {
+      "name": "Angel's Reel",
+      "effect": "Spin for a chance to fully refund your last loss."
+    },
+    "devils_reel": {
+      "name": "Devil's Reel",
+      "effect": "Spin to triple your last win or lose it all."
+    },
+    "taser": {
+      "name": "Taser",
+      "effect": "Use near a table to raise its max bet ~5×."
+    },
+    "mystery_box": {
+      "name": "Mystery Box",
+      "effect": "Opens into one random item."
+    },
+    "golden_chip": {
+      "name": "Golden Chip",
+      "effect": "Arms one free All-In; nothing deducted on loss."
+    },
+    "quota_gun": {
+      "name": "Quota Gun",
+      "effect": "Shoots off 1 body part; pays 33% of quota instantly."
+    },
+    "drink": {
+      "name": "Drink",
+      "effect": "Doubles profit for 30s with drunk screen wobble."
+    },
+    "time_machine": {
+      "name": "Time Machine",
+      "effect": "Rewinds ~60s of balance & casino timer."
+    },
+    "camera": {
+      "name": "Camera",
+      "effect": "Snap right after a win to earn bonus profit."
+    },
+    "stake_holder": {
+      "name": "Stake Holder",
+      "effect": "Passive: boosts all other team items (+20%/stack)."
+    },
+    "microphone": {
+      "name": "Microphone",
+      "effect": "Aura: singing into mic boosts nearby win profit."
+    },
+    "insurance": {
+      "name": "Insurance",
+      "effect": "Passive: reduces every bet loss by ~25%."
+    },
+    "gamblers_confidence": {
+      "name": "Gambler's Confidence",
+      "effect": "Passive: increases every win profit by ~50%."
+    },
+    "holy_statue": {
+      "name": "Holy Statue",
+      "effect": "Deploy aura: prevents loss deductions inside radius."
+    },
+    "bonus_draw": {
+      "name": "Bonus Draw",
+      "effect": "Passive: profitable bets can drop +1 Ticket."
+    }
   },
   "bodyParts": {
-    "eye": { "name": "Eye", "desc": "Blacks out half of your vision." },
-    "mouth": { "name": "Mouth", "desc": "Disables voice chat & Microphone item." },
-    "body": { "name": "Body", "desc": "Cannot walk — roll along the ground only." }
+    "eye": {
+      "name": "Eye",
+      "desc": "Blacks out half of your vision."
+    },
+    "mouth": {
+      "name": "Mouth",
+      "desc": "Disables voice chat & Microphone item."
+    },
+    "body": {
+      "name": "Body",
+      "desc": "Cannot walk — roll along the ground only."
+    }
   },
   "challenges": {
-    "big_bet": { "title": "High Roller", "desc": "Wager at least $500 in a single bet." },
-    "win_streak": { "title": "Hot Hands", "desc": "Win 3 bets in a row on any table." },
-    "duck_winner": { "title": "Quack Attack", "desc": "Win a round of Duck Race." },
-    "all_in_win": { "title": "Nerves of Steel", "desc": "Win an All-In bet before the timer ends." },
-    "item_user": { "title": "Gadget Freak", "desc": "Use any active item inside the casino." },
-    "plinko_edge": { "title": "Edge Lord", "desc": "Hit a 2× or higher slot on Plinko." },
-    "crash_2x": { "title": "Rocket Rider", "desc": "Cash out at 2.0× or higher on Crash." },
-    "dragon_3": { "title": "Dragon Slayer", "desc": "Climb at least 3 levels on Dragon Tower." }
+    "big_bet": {
+      "title": "High Roller",
+      "desc": "Wager at least $500 in a single bet."
+    },
+    "win_streak": {
+      "title": "Hot Hands",
+      "desc": "Win 3 bets in a row on any table."
+    },
+    "duck_winner": {
+      "title": "Quack Attack",
+      "desc": "Win a round of Duck Race."
+    },
+    "all_in_win": {
+      "title": "Nerves of Steel",
+      "desc": "Win an All-In bet before the timer ends."
+    },
+    "item_user": {
+      "title": "Gadget Freak",
+      "desc": "Use any active item inside the casino."
+    },
+    "plinko_edge": {
+      "title": "Edge Lord",
+      "desc": "Hit a 2× or higher slot on Plinko."
+    },
+    "crash_2x": {
+      "title": "Rocket Rider",
+      "desc": "Cash out at 2.0× or higher on Crash."
+    },
+    "dragon_3": {
+      "title": "Dragon Slayer",
+      "desc": "Climb at least 3 levels on Dragon Tower."
+    }
   },
   "settings": {
     "pauseTitle": "⚙️ Pause, Settings & Save Slots",
@@ -159,7 +240,28 @@
     "loadBtn": "Load",
     "saveBtn": "Save",
     "slotEmpty": "Empty Slot",
-    "slotInfo": "Day {day} · Floor {floor} · {balance} · {tickets}🎟️"
+    "slotInfo": "Day {day} · Floor {floor} · {balance} · {tickets}🎟️",
+    "bloom": "Bloom",
+    "reflections": "Reflections",
+    "headBob": "Head Bob",
+    "presetLowShort": "Low",
+    "presetMediumShort": "Medium",
+    "presetHighShort": "High",
+    "unstuck": "Unstuck",
+    "debugBtn": "F2 Debug",
+    "pressKey": "Press key...",
+    "slotLabel": "Slot {n}",
+    "tixShort": "Tix",
+    "kbLabels": {
+      "forward": "Forward",
+      "backward": "Backward",
+      "left": "Left",
+      "right": "Right",
+      "jump": "Jump",
+      "crouch": "Crouch",
+      "interact": "Interact",
+      "emote": "Emote"
+    }
   },
   "summary": {
     "title": "🏆 End-of-Day Summary — Day {day}",

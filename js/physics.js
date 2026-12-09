@@ -42,10 +42,11 @@ export class PhysicsWorld {
 
     this.syncedPairs = []; // { mesh, body }
     this.ragdolls = [];
-    this.lobbyStaticBodies = [];
+    this.staticGroups = { lobby: [], elevator: [], casino: [], day13: [] };
+    this.activeSceneGroup = 'lobby';
   }
 
-  addStaticBox(x, y, z, w, h, d, rotY = 0) {
+  addStaticBox(x, y, z, w, h, d, rotY = 0, group = 'lobby') {
     const body = new CANNON.Body({
       type: CANNON.Body.STATIC,
       shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)),
@@ -53,15 +54,37 @@ export class PhysicsWorld {
       material: this.defaultMat,
     });
     if (rotY) body.quaternion.setFromEuler(0, rotY, 0);
+    const active = group === this.activeSceneGroup;
+    body.collisionResponse = active;
+    body.collisionFilterMask = active ? -1 : 0;
     this.world.addBody(body);
-    this.lobbyStaticBodies.push(body);
+    if (!this.staticGroups[group]) this.staticGroups[group] = [];
+    this.staticGroups[group].push(body);
     return body;
   }
 
-  setLobbyCollisions(enabled) {
-    for (const b of this.lobbyStaticBodies) {
-      b.collisionResponse = enabled;
+  clearGroup(group) {
+    const list = this.staticGroups[group];
+    if (!list) return;
+    for (const b of list) {
+      this.world.removeBody(b);
     }
+    this.staticGroups[group] = [];
+  }
+
+  setActiveSceneGroup(activeGroup) {
+    this.activeSceneGroup = activeGroup;
+    for (const [g, bodies] of Object.entries(this.staticGroups)) {
+      const enabled = g === activeGroup;
+      for (const b of bodies) {
+        b.collisionResponse = enabled;
+        b.collisionFilterMask = enabled ? -1 : 0;
+      }
+    }
+  }
+
+  setLobbyCollisions(enabled) {
+    this.setActiveSceneGroup(enabled ? 'lobby' : this.activeSceneGroup);
   }
 
   addKinematicBox(x, y, z, w, h, d) {

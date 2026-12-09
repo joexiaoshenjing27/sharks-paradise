@@ -7,7 +7,6 @@ import { GameState } from './state.js';
 import { SoundEngine } from './audio.js';
 import { PhysicsWorld } from './physics.js';
 import { InteractionSystem } from './interact.js';
-import { FocusModeController } from './focus_mode.js';
 import { PlayerController } from './player.js';
 import { LobbyScene } from './lobby.js';
 import { ElevatorScene, CasinoFloorScene, Day13Scene } from './casino.js';
@@ -32,10 +31,10 @@ async function boot() {
   const camera = new THREE.PerspectiveCamera(CONFIG.PLAYER.BASE_FOV, container.clientWidth / container.clientHeight, 0.1, 160);
   scene.add(camera);
 
-  const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x4ade80, 0.9);
+  const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x475569, CONFIG.RENDER.HEMI_INTENSITY);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfffbeb, 1.35);
+  const sun = new THREE.DirectionalLight(0xfff7ed, CONFIG.RENDER.SUN_INTENSITY);
   sun.position.set(22, 36, 18);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -50,12 +49,14 @@ async function boot() {
   const state = new GameState();
   const sound = new SoundEngine(state);
   const physics = new PhysicsWorld();
-  const interact = new InteractionSystem(camera, sound);
+  const interact = new InteractionSystem(camera, sound, scene);
   const postfx = new PostFXManager({ renderer, scene, camera, sunLight: sun });
   const particles = new ParticleSystem(scene);
 
   const initialPreset = state.settings.graphicsPreset || 'medium';
   postfx.applyPreset(initialPreset);
+  postfx.setBloomScale(state.settings.bloomStrength ?? 1.0);
+  postfx.setReflectionsScale(state.settings.reflectionsIntensity ?? 1.0);
   particles.setPreset(initialPreset);
 
   let lobby = null;
@@ -74,11 +75,10 @@ async function boot() {
     state,
     sound,
     onInteract: () => interact.trigger(),
-    onTogglePause: () => hud?.togglePause(),
+    onTogglePause: (viaEsc) => hud?.togglePause(viaEsc),
     onEmoteWheel: (open) => hud?.setEmoteWheel(open),
   });
   player.setPaused(true);
-  const focusMode = new FocusModeController({ camera, domElement: renderer.domElement, player, sound });
 
   const applyPhaseScene = (phase) => {
     const isLobby = phase === 'lobby';
@@ -87,7 +87,7 @@ async function boot() {
     const isDay13 = phase === 'day13';
 
     lobby.root.visible = isLobby;
-    physics.setLobbyCollisions(isLobby);
+    physics.setActiveSceneGroup(phase);
     elevator.setActive(isElev);
     casino.setActive(isCasino);
     day13.setActive(isDay13);
@@ -150,14 +150,15 @@ async function boot() {
   lobby = new LobbyScene({ scene, physics, interact, state, sound, player, ui: hud, particles });
   elevator = new ElevatorScene({
     scene,
+    physics,
     interact,
     state,
     sound,
     ui: hud,
     onStepOntoFloor: () => state.enterCasino(),
   });
-  casino = new CasinoFloorScene({ scene, interact, state, sound, ui: hud, particles, focusMode, player, postfx, getNet: () => net });
-  day13 = new Day13Scene({ scene, interact, state, sound, ui: hud, particles });
+  casino = new CasinoFloorScene({ scene, physics, interact, state, sound, ui: hud, particles, player, postfx, getNet: () => net, getItems: () => items });
+  day13 = new Day13Scene({ scene, physics, interact, state, sound, ui: hud, particles });
   items = new ItemSystem({ scene, state, sound, player, ui: hud, getCasino: () => casino });
   net = new MultiplayerManager({ scene, state, sound, player, ui: hud, getCasino: () => casino });
   net.onChange((st) => hud.updateCoopBadge(st));
@@ -168,6 +169,11 @@ async function boot() {
     net.tryWhackRemotePlayer(origin, dir);
   };
   player.onUseHeldItem = () => items.useHeldItem();
+  player.onPrimaryWorldInteract = () => (interact.isHoveringMachineControl() ? interact.trigger() : false);
+  player.onSecondaryWorldInteract = () => interact.triggerSecondary();
+  player.onPrimaryDragStart = () => interact.tryStartDrag();
+  player.onPrimaryDragMove = (dx, dy) => interact.updateDrag(dx, dy);
+  player.onPrimaryDragEnd = () => interact.endDrag();
   player.onHotbarKey = (idx) => hud.equipHotbarSlot(idx);
   player.onMicHum = () => {
     if (items.micTimer > 0 && state.data.bodyParts.mouth) {
@@ -235,14 +241,12 @@ async function boot() {
       net.update(dt, camera);
       const label = interact.update(dt);
       hud.setPrompt(label);
-      if (crosshairEl) crosshairEl.classList.toggle('hovering', !!label);
+      if (crosshairEl) crosshairEl.classList.toggle('hovering', !!label || interact.isHoveringMachineControl());
     } else {
       hud.setPrompt(null);
       if (crosshairEl) crosshairEl.classList.remove('hovering');
     }
 
-    focusMode.update(dt);
-    if (focusMode.isActive() && state.data.phase === 'casino') casino.update(dt);
     particles.update(dt);
     hud.update(dt, fpsSmooth);
     postfx.render(dt);

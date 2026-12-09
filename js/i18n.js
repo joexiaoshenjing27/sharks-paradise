@@ -113,25 +113,24 @@ class I18nManager {
   /**
    * Table name: English-only in en ("Roulette"), bilingual in zh-CN ("Roulette 轮盘").
    */
-  tableName(tableId) {
-    const enName = this.lookup(this.dicts.en, `tables.${tableId}`) || tableId;
-    if (this.lang === 'zh-CN') {
-      const zhName = this.lookup(this.dicts['zh-CN'], `tables.${tableId}`);
-      if (zhName && zhName !== enName) return `${enName} ${zhName}`;
-    }
-    return enName;
+  pick(enStr, zhStr) {
+    return this.lang === 'zh-CN' ? zhStr : enStr;
   }
 
-  /**
-   * Item name: English-only in en ("Angel's Reel"), bilingual in zh-CN ("Angel's Reel 天使卷轴").
-   */
+  tableName(tableId) {
+    if (this.lang === 'zh-CN') {
+      const zhName = this.lookup(this.dicts['zh-CN'], `tables.${tableId}`);
+      if (zhName) return zhName;
+    }
+    return this.lookup(this.dicts.en, `tables.${tableId}`) || tableId;
+  }
+
   itemName(itemId) {
-    const enName = this.lookup(this.dicts.en, `items.${itemId}.name`) || itemId;
     if (this.lang === 'zh-CN') {
       const zhName = this.lookup(this.dicts['zh-CN'], `items.${itemId}.name`);
-      if (zhName && zhName !== enName) return `${enName} ${zhName}`;
+      if (zhName) return zhName;
     }
-    return enName;
+    return this.lookup(this.dicts.en, `items.${itemId}.name`) || itemId;
   }
 
   itemEffect(itemId) {
@@ -170,6 +169,7 @@ class I18nManager {
   applyDom() {
     if (typeof document === 'undefined') return;
     document.documentElement.lang = this.lang;
+    document.title = this.lang === 'zh-CN' ? '鲨鱼天堂 — 3D 赌场' : "Shark's Paradise — 3D Casino";
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       const key = el.getAttribute('data-i18n');
       if (key) el.textContent = this.t(key);

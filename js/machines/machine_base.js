@@ -1,101 +1,233 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { i18n } from '../i18n.js';
-import { MATS, createChipTexture, FONT_STACK } from '../materials.js';
+import { MATS, createChipTexture, createRoundedBoxGeometry, createHighResLathe, FONT_STACK } from '../materials.js';
 
 /**
- * Shared 3D Gambling Machine Base + Physical 3D Keypad Stand (Phase U2)
- * Every machine inherits or wraps this base:
- * - Multi-part bevelled/trimmed PBR cabinet (lacquered wood, brushed chrome, gold trim, rivets, chip stacks)
- * - Lit bilingual marquee sign framed by instanced chasing bulbs + idle attract animation
- * - Physical 3D Keypad Stand next to the machine with pressable buttons (0-9, CLR, MIN, 1/2, x2, MAX, 2-step ALL-IN, PLAY),
- *   a live canvas display (Bet / Mult / Balance / All-In confirm prompt), and a win/loss LED strip
- * - Eased celebration/letdown FX (green/red LED flash, coin burst, payout count-up, 10x+ big win confetti + camera shake + flash)
+ * Shared Diegetic 3D Machine Base (Step 2 Spec)
+ * - 7-state machine: IDLE -> BETTING -> LOCKED -> PLAYING -> RESOLVING -> PAYOUT -> IDLE
+ * - 4.0 m walk-away reservation release during BETTING
+ * - Slanted 0.52 m bet panel at ~1.0 m height with physical buttons (−, +, MIN, ½, ×2, MAX, ALL-IN, round lit Action)
+ * - 7 mm press-in (~80 ms) & spring-back, click sound, flash, dimmed bet buttons when LOCKED/PLAYING
+ * - 2-press ALL-IN within 3.0 s (red blink + screen confirm)
+ * - Taser-aware floor min/max limit warnings in red on the 3D screen
+ * - Positional idle / playing / win / big-win / loss audio + teammate round sync hook
  */
 export class MachineBase {
-  constructor({ gameId, accentHex = 0xfacc15, floorCfg, state, sound, particles, player, postfx, onPlayRound, onOpenOptions }) {
+  constructor({
+    gameId,
+    accentHex = 0xfacc15,
+    actionLabelEn = 'SPIN',
+    actionLabelZh = '开始',
+    floorCfg,
+    state,
+    sound,
+    particles,
+    player,
+    postfx,
+    interact,
+    isRoomVisible,
+    rng,
+    getNet,
+    getItems,
+    customBody = false,
+    betPanelOffset = null,
+    marqueeY = 2.28,
+    marqueeZ = -0.82,
+  }) {
     this.gameId = gameId;
     this.accentHex = accentHex;
+    this.actionLabelEn = actionLabelEn;
+    this.actionLabelZh = actionLabelZh;
     this.floorCfg = floorCfg;
     this.state = state;
     this.sound = sound;
     this.particles = particles;
     this.player = player;
     this.postfx = postfx;
-    this.onPlayRound = onPlayRound;
-    this.onOpenOptions = onOpenOptions;
+    this.interact = interact;
+    this.isRoomVisible = isRoomVisible || (() => true);
+    this.rng = rng;
+    this.getNet = getNet;
+    this.getItems = getItems;
+    this.customBody = customBody;
+    this.marqueeY = marqueeY;
+    this.marqueeZ = marqueeZ;
 
     this.root = new THREE.Group();
     this.controls = [];
     this.buttonMap = new Map();
+    this.registeredMeshes = [];
 
-    // Keypad state
+    // 7-State Machine: IDLE | BETTING | LOCKED | PLAYING | RESOLVING | PAYOUT
+    this.machineState = 'IDLE';
+    this.reservedPlayerName = '';
+    this.stateTimer = 0;
+    this.pendingOutcome = null;
+
+    // Betting state
     this.betAmount = floorCfg?.minBet || 50;
+    this.betStep = Math.max(10, Math.round((floorCfg?.minBet || 50) / 2));
     this.lastMult = 0;
     this.displayedPayout = 0;
     this.targetPayout = 0;
+    this.resultBanner = ''; // '' | 'WIN' | 'LOSE' | 'PUSH'
+    this.resultDelta = 0;
+    this.limitWarningText = '';
+    this.limitWarningTimer = 0;
+
+    // 2-press ALL-IN within 3.0 s
     this.allInArmed = false;
-    this.statusBanner = '';
-    this.ledMode = 'idle'; // 'idle' | 'win' | 'loss' | 'bigwin'
+    this.allInTimer = 0;
+
+    // Visual & Audio timers
+    this.ledMode = 'idle'; // 'idle' | 'playing' | 'win' | 'loss' | 'bigwin'
     this.ledTimer = 0;
     this.attractTime = Math.random() * 10;
+    this.idleSoundTimer = 2.5 + Math.random() * 4;
+    this._worldPos = new THREE.Vector3();
 
-    this.buildCabinet();
-    this.buildMarqueeWithChasingBulbs();
-    this.buildPhysicalKeypadStand();
-    this.buildChipStacks();
+    // LOD wrapper for default cabinet shell
+    this.lod = new THREE.LOD();
+    this.hiShell = new THREE.Group();
+    this.loShell = new THREE.Group();
+    this.lod.addLevel(this.hiShell, 0);
+    this.lod.addLevel(this.loShell, 18);
+    this.root.add(this.lod);
 
-    i18n.registerCanvasSign(() => this.redrawKeypadScreen());
+    this.mechanismMount = new THREE.Group();
+    this.mechanismMount.position.set(0, customBody ? 0 : 0.90, 0);
+    this.root.add(this.mechanismMount);
+
+    if (!customBody) {
+      this.buildCabinet();
+      this.buildChipStacks();
+    }
+    this.buildFloorMat();
+    this.buildMarqueeWithChasingBulbs(marqueeY, marqueeZ);
+    this.buildPhysicalBettingPanel(betPanelOffset);
+
+    i18n.registerCanvasSign(() => this.redrawBetScreen());
+  }
+
+  get roundActive() {
+    return this.machineState === 'LOCKED' || this.machineState === 'PLAYING' || this.machineState === 'RESOLVING' || this.machineState === 'PAYOUT';
+  }
+
+  getEffectiveMaxBet() {
+    const baseMax = this.floorCfg?.maxBet || 1000;
+    return this.getItems?.()?.getTableMaxBet?.(this.gameId, baseMax) ?? baseMax;
+  }
+
+  getWorldPos() {
+    this.root.getWorldPosition(this._worldPos);
+    return this._worldPos;
+  }
+
+  getListenerPos() {
+    return this.player?.camera?.position || null;
+  }
+
+  playMachineTone(freq, dur = 0.08, type = 'triangle', vol = 0.12, endFreq = null, delay = 0) {
+    this.sound?.playPositionalTone?.(this.getWorldPos(), this.getListenerPos(), freq, dur, type, vol, endFreq, delay);
+  }
+
+  disposeInteractions() {
+    if (!this.interact) return;
+    for (const m of this.registeredMeshes) {
+      this.interact.unregister(m);
+    }
+    this.registeredMeshes = [];
+  }
+
+  registerControlMesh(mesh, opts) {
+    if (!this.interact) return;
+    const entry = this.interact.register(mesh, {
+      ...opts,
+      isMachineControl: true,
+      isEnabled: () => this.isRoomVisible() && (opts.isEnabled ? opts.isEnabled() : true),
+    });
+    this.registeredMeshes.push(mesh);
+    return entry;
+  }
+
+  buildFloorMat() {
+    const matGeo = createRoundedBoxGeometry(3.85, 0.02, 2.75, 0.008, 2);
+    const floorMat = new THREE.Mesh(matGeo, MATS.carpet(this.floorCfg?.floor || 1));
+    floorMat.position.set(0, 0.01, 0.15);
+    floorMat.receiveShadow = true;
+    this.root.add(floorMat);
   }
 
   buildCabinet() {
-    // Stepped bevelled mahogany base + brushed chrome plinth + gold molding
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.22, 2.3), MATS.brushedSteel());
-    plinth.position.y = 0.11;
-    plinth.castShadow = true;
-    plinth.receiveShadow = true;
+    const loBody = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.84, 2.05), MATS.lacqueredWood('mahogany'));
+    loBody.position.y = 0.44;
+    const loTop = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.06, 1.85), MATS.felt('#0f6a3b'));
+    loTop.position.y = 0.88;
+    const loMarquee = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.78, 0.2), MATS.lacqueredWood('walnut'));
+    loMarquee.position.set(0, this.marqueeY, this.marqueeZ);
+    this.loShell.add(loBody, loTop, loMarquee);
 
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.88, 2.0), MATS.lacqueredWood('mahogany'));
-    body.position.y = 0.66;
-    body.castShadow = true;
-    body.receiveShadow = true;
-
-    const goldRim = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.09, 2.12), MATS.gold());
-    goldRim.position.y = 1.12;
-
-    const feltTop = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.04, 1.82), MATS.felt('#0f6a3b'));
-    feltTop.position.y = 1.16;
-    feltTop.receiveShadow = true;
-
-    // Corner brass rivets
-    const rivetGeo = new THREE.SphereGeometry(0.038, 8, 8);
-    for (const sx of [-1.52, 1.52]) {
-      for (const sz of [-0.94, 0.94]) {
-        const rv = new THREE.Mesh(rivetGeo, MATS.gold());
-        rv.position.set(sx, 1.13, sz);
-        this.root.add(rv);
+    const footProfile = [
+      [0.14, 0.0], [0.15, 0.03], [0.11, 0.06], [0.12, 0.11], [0.10, 0.14],
+    ];
+    const footGeo = createHighResLathe(footProfile, 48);
+    const footRingGeo = new THREE.TorusGeometry(0.118, 0.014, 12, 48);
+    for (const sx of [-1.42, 1.42]) {
+      for (const sz of [-0.88, 0.88]) {
+        const foot = new THREE.Mesh(footGeo, MATS.brushedSteel());
+        foot.position.set(sx, 0, sz);
+        const ring = new THREE.Mesh(footRingGeo, MATS.gold());
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(sx, 0.08, sz);
+        this.hiShell.add(foot, ring);
       }
     }
 
-    // Back vertical riser pillars supporting marquee
-    const pillarGeo = new THREE.CylinderGeometry(0.08, 0.1, 2.0, 12);
+    const plinth = new THREE.Mesh(createRoundedBoxGeometry(3.48, 0.14, 2.28, 0.03, 4), MATS.brushedSteel());
+    plinth.position.y = 0.14;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+
+    const body = new THREE.Mesh(createRoundedBoxGeometry(3.22, 0.60, 2.02, 0.048, 4), MATS.lacqueredWood('mahogany'));
+    body.position.y = 0.51;
+    body.castShadow = true;
+    body.receiveShadow = true;
+
+    const goldRim = new THREE.Mesh(createRoundedBoxGeometry(3.34, 0.075, 2.14, 0.022, 4), MATS.gold());
+    goldRim.position.y = 0.84;
+
+    const leatherMat = MATS.leather('#2b1610');
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 3.16, 48), leatherMat);
+    rail.rotation.z = Math.PI / 2;
+    rail.position.set(0, 0.87, 1.05);
+    const capGeo = new THREE.SphereGeometry(0.062, 32, 20);
+    const capL = new THREE.Mesh(capGeo, MATS.gold()); capL.position.set(-1.58, 0.87, 1.05);
+    const capR = new THREE.Mesh(capGeo, MATS.gold()); capR.position.set(1.58, 0.87, 1.05);
+
+    const feltTop = new THREE.Mesh(createRoundedBoxGeometry(3.04, 0.045, 1.84, 0.016, 3), MATS.felt('#0f6a3b'));
+    feltTop.position.y = 0.88;
+    feltTop.receiveShadow = true;
+
+    const pillarProfile = [
+      [0.13, 0.0], [0.12, 0.06], [0.085, 0.12], [0.078, 0.68],
+      [0.095, 0.74], [0.078, 0.80], [0.078, 1.34], [0.11, 1.42], [0.12, 1.48],
+    ];
+    const pillarGeo = createHighResLathe(pillarProfile, 56);
     const pL = new THREE.Mesh(pillarGeo, MATS.chrome());
-    pL.position.set(-1.35, 2.1, -0.82);
+    pL.position.set(-1.35, 0.84, -0.82);
     const pR = new THREE.Mesh(pillarGeo, MATS.chrome());
-    pR.position.set(1.35, 2.1, -0.82);
+    pR.position.set(1.35, 0.84, -0.82);
 
-    this.root.add(plinth, body, goldRim, feltTop, pL, pR);
-
-    // Mount point for game-specific 3D mechanism (Phases U3a-U5)
-    this.mechanismMount = new THREE.Group();
-    this.mechanismMount.position.set(0, 1.18, 0);
-    this.root.add(this.mechanismMount);
+    this.hiShell.add(plinth, body, goldRim, rail, capL, capR, feltTop, pL, pR);
   }
 
-  buildMarqueeWithChasingBulbs() {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.96, 0.18), MATS.lacqueredWood('walnut'));
-    frame.position.set(0, 3.05, -0.82);
-    this.root.add(frame);
+  buildMarqueeWithChasingBulbs(my = 2.28, mz = -0.82) {
+    const frame = new THREE.Mesh(createRoundedBoxGeometry(2.68, 0.76, 0.20, 0.036, 4), MATS.lacqueredWood('walnut'));
+    frame.position.set(0, my, mz);
+    const goldBezel = new THREE.Mesh(createRoundedBoxGeometry(2.56, 0.66, 0.06, 0.02, 3), MATS.gold());
+    goldBezel.position.set(0, my, mz + 0.10);
+    this.root.add(frame, goldBezel);
 
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -108,7 +240,7 @@ export class MachineBase {
     const accentStr = '#' + this.accentHex.toString(16).padStart(6, '0');
     i18n.registerCanvasSign(() => {
       const title = i18n.tableName(this.gameId);
-      const sub = `${i18n.formatMoney(this.floorCfg.minBet)} – ${i18n.formatMoney(this.floorCfg.maxBet)}`;
+      const sub = `${i18n.formatMoney(this.floorCfg.minBet)} – ${i18n.formatMoney(this.getEffectiveMaxBet())}`;
       ctx.fillStyle = '#090d1a';
       ctx.fillRect(0, 0, 512, 160);
       ctx.strokeStyle = accentStr;
@@ -120,36 +252,41 @@ export class MachineBase {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(title, 256, 62, 464);
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = '#e2e8f0';
       ctx.font = `700 22px ${FONT_STACK}`;
       ctx.fillText(sub, 256, 118, 464);
       tex.needsUpdate = true;
     });
 
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.94, 0.8),
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        emissiveMap: tex,
-        emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.72,
-        roughness: 0.25,
-      })
-    );
-    face.position.set(0, 3.05, -0.72);
+    const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xe2e8f0),
+      emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_SIGN,
+      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+      metalness: 0.0,
+    }), false);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.44, 0.58), faceMat);
+    face.position.set(0, my, mz + 0.135);
     this.root.add(face);
 
-    // Instanced chasing marquee bulbs around the sign frame
     const bulbPositions = [];
-    for (let i = 0; i < 10; i++) bulbPositions.push([-1.45 + i * (2.9 / 9), 3.49, -0.71]);
-    for (let i = 0; i < 10; i++) bulbPositions.push([1.45 - i * (2.9 / 9), 2.61, -0.71]);
-    for (let i = 1; i < 4; i++) bulbPositions.push([-1.45, 2.61 + i * (0.88 / 4), -0.71]);
-    for (let i = 1; i < 4; i++) bulbPositions.push([1.45, 3.49 - i * (0.88 / 4), -0.71]);
+    const bw = 1.24, bh = 0.32, bz = mz + 0.13;
+    for (let i = 0; i < 9; i++) bulbPositions.push([-bw + i * (bw * 2 / 8), my + bh, bz]);
+    for (let i = 0; i < 9; i++) bulbPositions.push([bw - i * (bw * 2 / 8), my - bh, bz]);
+    for (let i = 1; i < 3; i++) bulbPositions.push([-bw, my - bh + i * (bh * 2 / 3), bz]);
+    for (let i = 1; i < 3; i++) bulbPositions.push([bw, my + bh - i * (bh * 2 / 3), bz]);
 
     this.bulbPositions = bulbPositions;
     this.bulbMesh = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.042, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      new THREE.SphereGeometry(0.032, 16, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xffffff,
+        emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_BULB,
+        roughness: 0.35,
+        metalness: 0.0,
+      }),
       bulbPositions.length
     );
     const dummy = new THREE.Object3D();
@@ -164,283 +301,673 @@ export class MachineBase {
   }
 
   buildChipStacks() {
-    const chipGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.022, 14);
-    const colors = [
-      ['#ef4444', '#ffffff'],
-      ['#3b82f6', '#facc15'],
-      ['#22c55e', '#ffffff'],
-    ];
+    const chipGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.02, 36);
+    const colors = [['#dc2626', '#f8fafc'], ['#2563eb', '#facc15'], ['#16a34a', '#f8fafc']];
     colors.forEach(([c1, c2], idx) => {
-      const mat = new THREE.MeshStandardMaterial({ map: createChipTexture(c1, c2), roughness: 0.35, metalness: 0.15 });
+      const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+        map: createChipTexture(c1, c2),
+        roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+        metalness: 0.0,
+      }), false);
       const count = 4 + (idx % 3);
       for (let h = 0; h < count; h++) {
         const chip = new THREE.Mesh(chipGeo, mat);
-        chip.position.set(-1.26 + idx * 0.19, 1.19 + h * 0.024, 0.72 + (idx % 2) * 0.14);
-        this.root.add(chip);
+        chip.position.set(-1.32 + idx * 0.17, 0.91 + h * 0.021, 0.78);
+        this.hiShell.add(chip);
       }
     });
   }
 
-  buildPhysicalKeypadStand() {
+  /**
+   * Standard Slanted Physical Bet Panel (~0.56 m wide at ~0.98 m height)
+   * Buttons: −, +, MIN, ½, ×2, MAX, ALL-IN, and a larger round lit main action button.
+   */
+  buildPhysicalBettingPanel(offset = null) {
+    const px = offset ? offset.x : 1.72;
+    const pz = offset ? offset.z : 0.68;
+    const rotY = offset?.rotY !== undefined ? offset.rotY : -0.32;
+
     this.keypadGroup = new THREE.Group();
-    this.keypadGroup.position.set(1.92, 0, 0.75);
-    this.keypadGroup.rotation.y = -0.28;
+    this.keypadGroup.position.set(px, 0, pz);
+    this.keypadGroup.rotation.y = rotY;
     this.root.add(this.keypadGroup);
 
-    // Brushed steel base & post
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.08, 16), MATS.brushedSteel());
-    base.position.y = 0.04;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 1.05, 12), MATS.chrome());
-    post.position.y = 0.56;
+    const standBaseProfile = [
+      [0.30, 0.0], [0.29, 0.035], [0.22, 0.07], [0.12, 0.10], [0.065, 0.15],
+    ];
+    const base = new THREE.Mesh(createHighResLathe(standBaseProfile, 48), MATS.brushedSteel());
+    const baseTrim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.013, 12, 48), MATS.gold());
+    baseTrim.rotation.x = Math.PI / 2;
+    baseTrim.position.y = 0.05;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.80, 36), MATS.chrome());
+    post.position.y = 0.52;
+    const neckCollar = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 12, 36), MATS.gold());
+    neckCollar.rotation.x = Math.PI / 2;
+    neckCollar.position.y = 0.88;
 
-    // Angled console head
     this.consoleHead = new THREE.Group();
-    this.consoleHead.position.set(0, 1.12, 0.04);
-    this.consoleHead.rotation.x = -0.45;
-    this.keypadGroup.add(base, post, this.consoleHead);
+    this.consoleHead.position.set(0, 0.98, 0.04);
+    this.consoleHead.rotation.x = -0.62;
+    this.keypadGroup.add(base, baseTrim, post, neckCollar, this.consoleHead);
 
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.86, 0.14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.55 }));
+    const housing = new THREE.Mesh(createRoundedBoxGeometry(0.62, 0.72, 0.11, 0.025, 4), MATS.painted(0x111827));
     housing.castShadow = true;
-    this.consoleHead.add(housing);
+    const bezelTrim = new THREE.Mesh(createRoundedBoxGeometry(0.645, 0.745, 0.035, 0.018, 3), MATS.brushedSteel());
+    bezelTrim.position.z = -0.018;
+    this.consoleHead.add(housing, bezelTrim);
 
-    // Win/Loss LED strip framing top of keypad
-    this.ledMat = new THREE.MeshStandardMaterial({
+    // Status LED strip
+    this.ledMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
       color: this.accentHex,
       emissive: this.accentHex,
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
-    });
-    const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.04, 0.04), this.ledMat);
-    ledStrip.position.set(0, 0.40, 0.07);
+      emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_NEON,
+      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+      metalness: 0.0,
+    }), false);
+    const ledStrip = new THREE.Mesh(createRoundedBoxGeometry(0.54, 0.03, 0.03, 0.01, 3), this.ledMat);
+    ledStrip.position.set(0, 0.325, 0.06);
     this.consoleHead.add(ledStrip);
 
-    // Live keypad screen canvas (Bet / Mult / All-In confirm)
+    // 3D Status Screen
     this.kpCanvas = document.createElement('canvas');
-    this.kpCanvas.width = 384;
-    this.kpCanvas.height = 160;
+    this.kpCanvas.width = 420;
+    this.kpCanvas.height = 180;
     this.kpCtx = this.kpCanvas.getContext('2d');
     this.kpTex = new THREE.CanvasTexture(this.kpCanvas);
     this.kpTex.colorSpace = THREE.SRGBColorSpace;
-    const screenMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.66, 0.26),
-      new THREE.MeshStandardMaterial({ map: this.kpTex, emissiveMap: this.kpTex, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.15 })
-    );
-    screenMesh.position.set(0, 0.22, 0.075);
+    const screenMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      map: this.kpTex,
+      emissiveMap: this.kpTex,
+      emissive: new THREE.Color(0xe2e8f0),
+      emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_SIGN,
+      roughness: 0.35,
+      metalness: 0.0,
+    }), false);
+    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.23), screenMat);
+    screenMesh.position.set(0, 0.18, 0.06);
     this.consoleHead.add(screenMesh);
 
-    // Physical 3D pressable buttons grid
-    const btnRows = [
-      [{ id: 'MIN', label: 'MIN', col: 0x334155 }, { id: 'HALF', label: '½', col: 0x334155 }, { id: 'DBL', label: '×2', col: 0x334155 }, { id: 'MAX', label: 'MAX', col: 0x334155 }],
-      [{ id: '7', label: '7', col: 0x1e293b }, { id: '8', label: '8', col: 0x1e293b }, { id: '9', label: '9', col: 0x1e293b }, { id: 'CLR', label: 'C', col: 0x991b1b }],
-      [{ id: '4', label: '4', col: 0x1e293b }, { id: '5', label: '5', col: 0x1e293b }, { id: '6', label: '6', col: 0x1e293b }, { id: 'ALLIN', label: 'ALL-IN', col: 0xd97706 }],
-      [{ id: '1', label: '1', col: 0x1e293b }, { id: '2', label: '2', col: 0x1e293b }, { id: '3', label: '3', col: 0x1e293b }, { id: '0', label: '0', col: 0x1e293b }],
-    ];
+    // Row 1: − , + , ½ , ×2
+    this.addPanelButton('MINUS', () => `-${i18n.formatMoney(this.betStep)}`, '−', '−', -0.20, -0.01, 0.118, 0.072, 0x334155, this.consoleHead, null, true);
+    this.addPanelButton('PLUS',  () => `+${i18n.formatMoney(this.betStep)}`, '+', '+', -0.067, -0.01, 0.118, 0.072, 0x334155, this.consoleHead, null, true);
+    this.addPanelButton('HALF',  () => i18n.pick('½ Bet', '减半'), '½', '½', 0.067, -0.01, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
+    this.addPanelButton('DBL',   () => i18n.pick('×2 Bet', '翻倍'), '×2', '×2', 0.20, -0.01, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
 
-    btnRows.forEach((row, rIdx) => {
-      row.forEach((b, cIdx) => {
-        const bx = -0.24 + cIdx * 0.16;
-        const by = 0.01 - rIdx * 0.095;
-        this.addKeypadButton(b.id, b.label, bx, by, 0.14, 0.078, b.col);
-      });
-    });
-    // Wide Green PLAY / BET button at bottom
-    this.addKeypadButton('PLAY', 'BET', 0, -0.365, 0.64, 0.085, 0x16a34a);
+    // Row 2: MIN , MAX , ALL-IN
+    this.addPanelButton('MIN',   () => i18n.pick('Min Bet', '最小'), 'MIN', '最小', -0.20, -0.102, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
+    this.addPanelButton('MAX',   () => i18n.pick('Max Bet', '最大'), 'MAX', '最大', -0.067, -0.102, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
+    this.addPanelButton('ALLIN', () => (this.allInArmed ? i18n.pick('Confirm All-in', '确认梭哈') : i18n.pick('All-in', '梭哈')), 'ALL-IN', '梭哈', 0.133, -0.102, 0.252, 0.072, 0xd97706, this.consoleHead, null, true);
+
+    // Row 3: Larger Round Lit Main Action Button
+    this.addRoundActionButton(
+      'PLAY',
+      () => i18n.pick(this.actionLabelEn, this.actionLabelZh),
+      this.actionLabelEn,
+      this.actionLabelZh,
+      0, -0.245, 0.088, 0x16a34a
+    );
   }
 
-  addKeypadButton(id, label, x, y, w, h, hex) {
+  addRoundActionButton(id, hoverLabelFn, enCap, zhCap, x, y, radius, hex, parentGroup = this.consoleHead, onClickOverride = null) {
     const c = document.createElement('canvas');
-    c.width = 128; c.height = 64;
+    c.width = 160; c.height = 160;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#' + hex.toString(16).padStart(6, '0');
-    ctx.fillRect(0, 0, 128, 64);
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 124, 60);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${label.length > 4 ? 22 : 28}px ${FONT_STACK}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 64, 34);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    const drawCap = () => {
+      const txt = i18n.getLang() === 'zh-CN' ? zhCap : enCap;
+      ctx.clearRect(0, 0, 160, 160);
+      ctx.beginPath();
+      ctx.arc(80, 80, 74, 0, Math.PI * 2);
+      ctx.fillStyle = '#' + hex.toString(16).padStart(6, '0');
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${txt.length > 4 ? 26 : 34}px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, 80, 82, 128);
+      tex.needsUpdate = true;
+    };
+    i18n.registerCanvasSign(drawCap);
 
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.15, emissive: new THREE.Color(0x000000), emissiveIntensity: 0 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.045), mat);
-    mesh.position.set(x, y, 0.085);
-    this.consoleHead.add(mesh);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.014, radius + 0.018, 0.022, 36), MATS.gold());
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(x, y, 0.058);
+    parentGroup.add(rim);
+
+    const capMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      color: hex,
+      emissive: new THREE.Color(hex),
+      emissiveIntensity: 0.45,
+      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+      metalness: 0.0,
+    }), false);
+    const labelMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.35,
+      transparent: true,
+      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+      metalness: 0.0,
+    }), false);
+
+    const btnGroup = new THREE.Group();
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.03, 0.032, 36), capMat);
+    cyl.rotation.x = Math.PI / 2;
+    const face = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.92, 36), labelMat);
+    face.position.z = 0.017;
+    btnGroup.add(cyl, face);
+    btnGroup.position.set(x, y, 0.072);
+    parentGroup.add(btnGroup);
 
     const ctrl = {
       id,
-      mesh,
-      baseZ: 0.085,
+      mesh: btnGroup,
+      capMat,
+      labelMat,
+      baseZ: 0.072,
+      baseEmissive: 0.45,
       pressAnim: 0,
-      hovered: false,
-      setHover: (flag) => {
-        ctrl.hovered = flag;
-        mat.emissive.setHex(flag ? 0x38bdf8 : 0x000000);
-        mat.emissiveIntensity = flag ? 0.55 : 0;
-      },
-      press: () => {
-        ctrl.pressAnim = 1.0;
-      },
-      onClick: () => this.handleKeypadInput(id),
+      flashAnim: 0,
+      selected: false,
+      isBetButton: false,
+      press: () => { ctrl.pressAnim = 1.0; ctrl.flashAnim = 1.0; },
     };
-    mesh.userData.machineControl = ctrl;
+    this.registerControlMesh(btnGroup, {
+      label: hoverLabelFn,
+      onInteract: () => {
+        if (this.roundActive) {
+          this.sound?.playError?.();
+          return;
+        }
+        ctrl.press();
+        if (onClickOverride) onClickOverride(ctrl);
+        else this.handleBetPanelInput(id);
+      },
+    });
     this.controls.push(ctrl);
     this.buttonMap.set(id, ctrl);
+    return ctrl;
   }
 
-  pressKeypadKey(id) {
-    const ctrl = this.buttonMap.get(id);
-    if (ctrl) {
-      this.sound?.playClick();
-      ctrl.press();
-      ctrl.onClick();
+  addPanelButton(id, hoverLabelFn, enCap, zhCap, x, y, w, h, hex, parentGroup = this.consoleHead, onClickOverride = null, isBetButton = false) {
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 72;
+    const ctx = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+
+    const drawCap = () => {
+      const txt = i18n.getLang() === 'zh-CN' ? zhCap : enCap;
+      ctx.fillStyle = '#' + hex.toString(16).padStart(6, '0');
+      ctx.fillRect(0, 0, 160, 72);
+      ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 156, 68);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `900 ${txt.length > 5 ? 24 : 32}px ${FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, 80, 38, 140);
+      tex.needsUpdate = true;
+    };
+    i18n.registerCanvasSign(drawCap);
+
+    const rim = new THREE.Mesh(createRoundedBoxGeometry(w + 0.014, h + 0.014, 0.02, 0.006, 2), MATS.brushedSteel());
+    rim.position.set(x, y, 0.056);
+    parentGroup.add(rim);
+
+    const capMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      color: hex,
+      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+      metalness: 0.0,
+      emissive: new THREE.Color(0x000000),
+      emissiveIntensity: 0,
+    }), false);
+    const labelMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xe2e8f0),
+      emissiveIntensity: 0.22,
+      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
+      metalness: 0.0,
+    }), false);
+
+    const btnGroup = new THREE.Group();
+    const capMesh = new THREE.Mesh(createRoundedBoxGeometry(w, h, 0.032, 0.009, 3), capMat);
+    const facePlane = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.88, h * 0.84), labelMat);
+    facePlane.position.z = 0.017;
+    btnGroup.add(capMesh, facePlane);
+    btnGroup.position.set(x, y, 0.068);
+    parentGroup.add(btnGroup);
+
+    const ctrl = {
+      id,
+      mesh: btnGroup,
+      capMat,
+      labelMat,
+      baseZ: 0.068,
+      baseEmissive: 0,
+      pressAnim: 0,
+      flashAnim: 0,
+      selected: false,
+      isBetButton,
+      press: () => { ctrl.pressAnim = 1.0; ctrl.flashAnim = 1.0; },
+    };
+
+    this.registerControlMesh(btnGroup, {
+      label: hoverLabelFn,
+      onInteract: () => {
+        if (this.roundActive && !['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER'].includes(id)) {
+          this.sound?.playError?.();
+          return;
+        }
+        ctrl.press();
+        if (onClickOverride) onClickOverride(ctrl);
+        else this.handleBetPanelInput(id);
+      },
+    });
+
+    this.controls.push(ctrl);
+    this.buttonMap.set(id, ctrl);
+    return ctrl;
+  }
+
+  enterBettingState() {
+    if (this.machineState === 'IDLE') {
+      this.machineState = 'BETTING';
+      this.reservedPlayerName = this.getNet?.()?.localName || i18n.pick('You', '你');
+      this.redrawBetScreen();
     }
+  }
+
+  showLimitWarning(msg) {
+    this.limitWarningText = msg;
+    this.limitWarningTimer = 1.8;
+    this.sound?.playError?.();
+    this.redrawBetScreen();
+  }
+
+  clampBetWithWarning(raw) {
+    const bal = this.state.data.balance;
+    const minB = Math.min(this.floorCfg.minBet, bal);
+    const maxB = Math.min(this.getEffectiveMaxBet(), bal);
+    const v = Math.round(raw);
+    if (v < minB) {
+      this.showLimitWarning(i18n.pick(`Min bet ${i18n.formatMoney(minB)}`, `最小下注 ${i18n.formatMoney(minB)}`));
+      return minB;
+    }
+    if (v > maxB) {
+      this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(maxB)}`, `最大下注 ${i18n.formatMoney(maxB)}`));
+      return maxB;
+    }
+    return v;
   }
 
   clampBet(v) {
     const bal = this.state.data.balance;
-    const hi = Math.min(this.floorCfg.maxBet, bal);
+    const hi = Math.min(this.getEffectiveMaxBet(), bal);
     const lo = Math.min(this.floorCfg.minBet, bal);
     return Math.max(lo, Math.min(hi, Math.round(v)));
   }
 
-  handleKeypadInput(id) {
+  handleBetPanelInput(id) {
+    this.enterBettingState();
     const bal = this.state.data.balance;
-    if (id !== 'ALLIN') this.allInArmed = false;
-
-    if (id >= '0' && id <= '9') {
-      const next = Number(`${this.betAmount === this.floorCfg.minBet ? '' : this.betAmount}${id}`);
-      this.betAmount = Math.min(bal, Math.max(0, next));
-    } else if (id === 'CLR') {
-      this.betAmount = Math.min(this.floorCfg.minBet, bal);
+    if (id !== 'ALLIN') {
+      this.allInArmed = false;
+      this.allInTimer = 0;
+    }
+    if (id === 'MINUS') {
+      this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
+    } else if (id === 'PLUS') {
+      this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
     } else if (id === 'MIN') {
       this.betAmount = this.clampBet(this.floorCfg.minBet);
     } else if (id === 'HALF') {
-      this.betAmount = this.clampBet(this.betAmount / 2);
+      this.betAmount = this.clampBetWithWarning(this.betAmount / 2);
     } else if (id === 'DBL') {
-      this.betAmount = this.clampBet(this.betAmount * 2);
+      this.betAmount = this.clampBetWithWarning(this.betAmount * 2);
     } else if (id === 'MAX') {
-      this.betAmount = this.clampBet(this.floorCfg.maxBet);
+      this.betAmount = this.clampBet(this.getEffectiveMaxBet());
     } else if (id === 'ALLIN') {
+      if (bal <= 0) {
+        this.showLimitWarning(i18n.pick('No funds!', '余额不足！'));
+        return;
+      }
       if (!this.allInArmed) {
         this.allInArmed = true;
+        this.allInTimer = 3.0;
         this.betAmount = bal;
-        this.sound?.tone(660, 0.08, 'triangle', 0.12);
+        this.playMachineTone(660, 0.08, 'triangle', 0.14);
       } else {
         this.allInArmed = false;
+        this.allInTimer = 0;
         this.betAmount = bal;
-        this.onPlayRound?.(this.betAmount, true);
+        this.tryStartRound(this.betAmount, true);
       }
     } else if (id === 'PLAY') {
-      if (this.betAmount > 0 && this.betAmount <= bal) {
-        this.onPlayRound?.(this.betAmount, this.betAmount >= bal);
-      } else {
-        this.sound?.playError?.();
-      }
+      this.tryStartRound(this.betAmount, this.betAmount >= bal);
     }
-    this.redrawKeypadScreen();
+    this.redrawBetScreen();
   }
 
-  redrawKeypadScreen() {
-    const ctx = this.kpCtx;
-    ctx.fillStyle = '#020617';
-    ctx.fillRect(0, 0, 384, 160);
-    ctx.strokeStyle = this.allInArmed ? '#f59e0b' : (this.ledMode === 'win' || this.ledMode === 'bigwin' ? '#22c55e' : (this.ledMode === 'loss' ? '#ef4444' : '#38bdf8'));
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, 376, 152);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = `700 20px ${FONT_STACK}`;
-    ctx.fillText(i18n.t('signs.keypadBet', { amount: i18n.formatMoney(this.betAmount) }), 18, 38);
-
-    ctx.fillStyle = '#facc15';
-    ctx.font = `900 28px ${FONT_STACK}`;
-    const multTxt = this.displayedPayout > 0
-      ? `+${i18n.formatMoney(this.displayedPayout)} (${this.lastMult.toFixed(1)}×)`
-      : i18n.t('signs.keypadMult', { mult: this.lastMult.toFixed(1) });
-    ctx.fillText(multTxt, 18, 82, 348);
-
-    if (this.allInArmed) {
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = `900 20px ${FONT_STACK}`;
-      ctx.fillText(i18n.getLang() === 'zh-CN' ? '⚠ 再次点击 ALL-IN 确认梭哈' : '⚠ PRESS ALL-IN AGAIN TO CONFIRM', 18, 130, 348);
-    } else {
-      ctx.fillStyle = '#34d399';
-      ctx.font = `700 18px ${FONT_STACK}`;
-      ctx.fillText(`BAL: ${i18n.formatMoney(this.state?.data?.balance ?? 0)}`, 18, 130, 348);
+  tryStartRound(bet, isAllIn = false) {
+    if (this.roundActive) {
+      this.sound?.playError?.();
+      return false;
     }
-    this.kpTex.needsUpdate = true;
-  }
+    const bal = this.state.data.balance;
+    const wager = Math.round(bet);
+    if (wager < Math.min(this.floorCfg.minBet, bal)) {
+      this.showLimitWarning(i18n.pick(`Min bet ${i18n.formatMoney(this.floorCfg.minBet)}`, `最小下注 ${i18n.formatMoney(this.floorCfg.minBet)}`));
+      return false;
+    }
+    if (wager > bal || wager <= 0) {
+      this.showLimitWarning(i18n.pick('Insufficient funds', '余额不足'));
+      return false;
+    }
+    if (!isAllIn && wager > this.getEffectiveMaxBet()) {
+      this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(this.getEffectiveMaxBet())}`, `最大下注 ${i18n.formatMoney(this.getEffectiveMaxBet())}`));
+      return false;
+    }
 
-  triggerResultFX({ bet, payout, won }) {
-    const mult = bet > 0 ? payout / bet : 0;
-    this.lastMult = mult;
+    // LOCKED state: immediately deduct bet & reserve
+    this.machineState = 'LOCKED';
+    this.reservedPlayerName = this.getNet?.()?.localName || i18n.pick('You', '你');
+    this.resultBanner = '';
+    this.resultDelta = 0;
     this.displayedPayout = 0;
-    this.targetPayout = payout;
-    const worldPos = new THREE.Vector3();
-    this.root.getWorldPosition(worldPos);
-    worldPos.y += 1.65;
+    this.targetPayout = 0;
+    this.ledMode = 'playing';
+    this.ledTimer = 0;
+    this.state.addBalance(-wager);
+    this.redrawBetScreen();
 
-    if (mult >= 10) {
+    this.machineState = 'PLAYING';
+    this.startPhysicalRound(wager, isAllIn);
+    return true;
+  }
+
+  /** Subclasses call this when physical motion settles -> holds RESOLVING for 1.0 s before PAYOUT */
+  enterResolvingPhase(outcome) {
+    this.machineState = 'RESOLVING';
+    this.stateTimer = 1.0;
+    this.pendingOutcome = outcome;
+    this.redrawBetScreen();
+  }
+
+  /** Subclasses override this to run their physical 3D round */
+  startPhysicalRound(wager, isAllIn) {
+    this._fallbackTimer = 1.6;
+    this._fallbackWager = wager;
+    this._fallbackAllIn = isAllIn;
+  }
+
+  /** Remote co-op teammate spectator replay hook */
+  triggerRemoteMachineFX(payload) {
+    if (!payload) return;
+    const worldPos = this.getWorldPos().clone();
+    worldPos.y += 1.4;
+    this.ledMode = payload.won ? 'win' : 'loss';
+    this.ledTimer = payload.won ? 2.0 : 1.4;
+    if (payload.won) {
+      this.particles?.emitCoins(worldPos, 18);
+      this.sound?.playPositionalWin?.(worldPos, this.getListenerPos(), false);
+    } else {
+      this.sound?.playPositionalLose?.(worldPos, this.getListenerPos());
+    }
+  }
+
+  /** Executes PAYOUT state: bank + HUD update, win/big-win/loss FX, then transitions back to IDLE */
+  finishPhysicalRound({ bet, payout, won, isAllIn = false, mult = null }) {
+    this.machineState = 'PAYOUT';
+    this.stateTimer = 1.6;
+
+    const mod = this.getItems?.()?.applyBetModifiers?.({ bet, payout, won }) || { finalPayout: payout };
+    const finalPayout = Math.round(mod.finalPayout);
+    const finalMult = mult !== null ? (bet > 0 ? finalPayout / bet : mult) : (bet > 0 ? finalPayout / bet : 0);
+    const finalWon = finalPayout > bet;
+
+    this.lastMult = finalMult;
+    this.displayedPayout = 0;
+    this.targetPayout = finalPayout;
+    this.resultDelta = finalPayout - bet;
+    this.resultBanner = finalWon ? 'WIN' : (finalPayout > 0 ? 'PUSH' : 'LOSE');
+
+    if (finalPayout > 0) {
+      this.state.addBalance(finalPayout, i18n.tableName(this.gameId));
+    }
+    this.state.recordBetOutcome({
+      gameId: this.gameId,
+      bet,
+      payout: finalPayout,
+      won: finalWon,
+      isAllIn,
+    });
+    this.getNet?.()?.sendMachinePlay?.({ gameId: this.gameId, bet, payout: finalPayout, won: finalWon });
+
+    const worldPos = this.getWorldPos().clone();
+    worldPos.y += 1.45;
+    const listener = this.getListenerPos();
+    const dist = listener ? worldPos.distanceTo(listener) : 99;
+
+    if (finalMult >= 10) {
       this.ledMode = 'bigwin';
       this.ledTimer = 3.2;
-      this.particles?.emitCoins(worldPos, 40);
-      this.particles?.emitConfetti(worldPos, 70);
-      this.player?.addShake?.(0.24, 0.58);
-      this.postfx?.triggerFlash?.(0.65);
-    } else if (won) {
+      this.sound?.playPositionalWin?.(worldPos, listener, true);
+      this.particles?.emitCoins(worldPos, 44);
+      this.particles?.emitConfetti(worldPos, 76);
+      if (dist < 8.5) this.player?.addShake?.(0.24, 0.58);
+      this.postfx?.triggerFlash?.(0.55);
+    } else if (finalWon) {
       this.ledMode = 'win';
-      this.ledTimer = 2.0;
-      this.particles?.emitCoins(worldPos, 22);
+      this.ledTimer = 2.2;
+      this.sound?.playPositionalWin?.(worldPos, listener, false);
+      this.particles?.emitCoins(worldPos, 24);
     } else {
       this.ledMode = 'loss';
       this.ledTimer = 1.4;
+      this.sound?.playPositionalLose?.(worldPos, listener);
     }
-    this.redrawKeypadScreen();
+    this.redrawBetScreen();
+    if (this.state.data.balance <= 0) {
+      setTimeout(() => {
+        if (this.state.data.balance <= 0 && this.state.data.phase === 'casino') {
+          this.state.settleDay('bankrupt');
+        }
+      }, 900);
+    }
   }
 
-  getInteractiveControls() {
-    return this.controls;
+  getExtraScreenLine() {
+    return '';
   }
 
-  getFocusCameraPose() {
-    this.root.updateMatrixWorld(true);
-    const camLocal = new THREE.Vector3(0.58, 1.92, 2.55);
-    const lookLocal = new THREE.Vector3(0.42, 1.38, 0.15);
-    return {
-      position: camLocal.applyMatrix4(this.root.matrixWorld),
-      lookAt: lookLocal.applyMatrix4(this.root.matrixWorld),
-    };
+  redrawBetScreen() {
+    const ctx = this.kpCtx;
+    const w = this.kpCanvas.width;
+    const h = this.kpCanvas.height;
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(0, 0, w, h);
+
+    const borderCol = (this.allInArmed || this.limitWarningTimer > 0)
+      ? '#ef4444'
+      : (this.ledMode === 'win' || this.ledMode === 'bigwin'
+        ? '#facc15'
+        : (this.ledMode === 'loss' ? '#ef4444' : '#38bdf8'));
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `700 22px ${FONT_STACK}`;
+    const betLbl = i18n.pick('BET', '下注');
+    const nameTag = this.reservedPlayerName ? ` · ${this.reservedPlayerName}` : '';
+    ctx.fillText(`${betLbl}: ${i18n.formatMoney(this.betAmount)}${nameTag}`, 18, 36, w - 36);
+
+    if (this.limitWarningTimer > 0) {
+      ctx.fillStyle = '#f87171';
+      ctx.font = `900 26px ${FONT_STACK}`;
+      ctx.fillText(`⚠ ${this.limitWarningText}`, 18, 92, w - 36);
+    } else if (this.allInArmed) {
+      ctx.fillStyle = '#f87171';
+      ctx.font = `900 25px ${FONT_STACK}`;
+      ctx.fillText(
+        i18n.pick(`⚠ PRESS AGAIN (${Math.ceil(this.allInTimer)}s)`, `⚠ 再次按压确认 (${Math.ceil(this.allInTimer)}秒)`),
+        18, 92, w - 36
+      );
+    } else if (this.machineState === 'IDLE' && !this.resultBanner) {
+      ctx.fillStyle = '#facc15';
+      ctx.font = `900 32px ${FONT_STACK}`;
+      ctx.fillText(i18n.pick('PLAY ME', '来玩'), 18, 94, w - 36);
+    } else if (this.machineState === 'LOCKED' || this.machineState === 'PLAYING') {
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = `900 26px ${FONT_STACK}`;
+      ctx.fillText(i18n.pick(`PLAYING: ${this.reservedPlayerName}`, `进行中：${this.reservedPlayerName}`), 18, 92, w - 36);
+    } else if (this.machineState === 'RESOLVING') {
+      ctx.fillStyle = '#fde047';
+      ctx.font = `900 28px ${FONT_STACK}`;
+      ctx.fillText(i18n.pick('RESULT...', '结算中...'), 18, 92, w - 36);
+    } else if (this.resultBanner === 'WIN') {
+      ctx.fillStyle = '#4ade80';
+      ctx.font = `900 30px ${FONT_STACK}`;
+      ctx.fillText(`${i18n.pick('WIN', '赢')} +${i18n.formatMoney(this.displayedPayout || this.targetPayout)} (${this.lastMult.toFixed(1)}×)`, 18, 94, w - 36);
+    } else if (this.resultBanner === 'PUSH') {
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = `900 28px ${FONT_STACK}`;
+      ctx.fillText(`${i18n.pick('RETURN', '返还')} ${i18n.formatMoney(this.displayedPayout || this.targetPayout)}`, 18, 94, w - 36);
+    } else if (this.resultBanner === 'LOSE') {
+      ctx.fillStyle = '#f87171';
+      ctx.font = `900 30px ${FONT_STACK}`;
+      ctx.fillText(`${i18n.pick('LOSE', '输')} -${i18n.formatMoney(Math.abs(this.resultDelta))}`, 18, 94, w - 36);
+    } else {
+      ctx.fillStyle = '#facc15';
+      ctx.font = `900 26px ${FONT_STACK}`;
+      ctx.fillText(i18n.t('signs.keypadMult', { mult: this.lastMult.toFixed(1) }), 18, 92, w - 36);
+    }
+
+    const extra = this.getExtraScreenLine();
+    ctx.fillStyle = extra ? '#fde047' : '#34d399';
+    ctx.font = `700 20px ${FONT_STACK}`;
+    ctx.fillText(
+      extra || `${i18n.pick('BAL', '余额')}: ${i18n.formatMoney(this.state?.data?.balance ?? 0)}`,
+      18, 148, w - 36
+    );
+    this.kpTex.needsUpdate = true;
+  }
+
+  updatePhysicalRound(dt) {
+    if (this._fallbackTimer > 0) {
+      this._fallbackTimer -= dt;
+      if (this._fallbackTimer <= 0) {
+        const won = this.rng ? this.rng.next() < 0.48 : Math.random() < 0.48;
+        const payout = won ? Math.round(this._fallbackWager * 2) : 0;
+        this.enterResolvingPhase({ bet: this._fallbackWager, payout, won, isAllIn: this._fallbackAllIn });
+      }
+    }
   }
 
   update(dt) {
     this.attractTime += dt;
 
-    // Chasing bulbs around marquee
+    // 4.0 m walk-away reservation release during BETTING
+    if (this.machineState === 'BETTING') {
+      const lp = this.getListenerPos();
+      if (lp && this.getWorldPos().distanceTo(lp) > 4.0) {
+        this.machineState = 'IDLE';
+        this.reservedPlayerName = '';
+        this.allInArmed = false;
+        this.allInTimer = 0;
+        this.redrawBetScreen();
+      }
+    }
+
+    // Subtle positional idle attract sound
+    if (this.machineState === 'IDLE') {
+      this.idleSoundTimer -= dt;
+      if (this.idleSoundTimer <= 0) {
+        this.idleSoundTimer = 4.5 + Math.random() * 4.5;
+        this.sound?.playPositionalIdle?.(this.getWorldPos(), this.getListenerPos());
+      }
+    }
+
+    // RESOLVING -> PAYOUT -> IDLE transitions
+    if (this.machineState === 'RESOLVING') {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0 && this.pendingOutcome) {
+        const out = this.pendingOutcome;
+        this.pendingOutcome = null;
+        this.finishPhysicalRound(out);
+      }
+    } else if (this.machineState === 'PAYOUT') {
+      this.stateTimer -= dt;
+      if (this.stateTimer <= 0) {
+        this.machineState = 'IDLE';
+        this.reservedPlayerName = '';
+        this.redrawBetScreen();
+      }
+    }
+
+    if (this.limitWarningTimer > 0) {
+      this.limitWarningTimer -= dt;
+      if (this.limitWarningTimer <= 0) {
+        this.limitWarningText = '';
+        this.redrawBetScreen();
+      }
+    }
+
+    // 3-second ALL-IN confirmation timeout + red blink
+    if (this.allInArmed) {
+      const prevSec = Math.ceil(this.allInTimer);
+      this.allInTimer -= dt;
+      const allInCtrl = this.buttonMap.get('ALLIN');
+      if (allInCtrl) {
+        const blink = Math.sin(this.attractTime * 16) > 0;
+        allInCtrl.capMat.emissive.setHex(blink ? 0xef4444 : 0x7f1d1d);
+        allInCtrl.capMat.emissiveIntensity = blink ? 1.5 : 0.4;
+      }
+      if (this.allInTimer <= 0) {
+        this.allInArmed = false;
+        this.allInTimer = 0;
+        if (allInCtrl) {
+          allInCtrl.capMat.emissive.setHex(0x000000);
+          allInCtrl.capMat.emissiveIntensity = 0;
+        }
+        this.redrawBetScreen();
+      } else if (Math.ceil(this.allInTimer) !== prevSec) {
+        this.redrawBetScreen();
+      }
+    }
+
+    // Chasing marquee bulbs (slow on IDLE, fast gold on WIN)
     const col = new THREE.Color();
     const n = this.bulbPositions.length;
-    const chaseIdx = Math.floor(this.attractTime * 10) % n;
+    const speed = (this.ledMode === 'win' || this.ledMode === 'bigwin') ? 22 : (this.roundActive ? 14 : 6);
+    const chaseIdx = Math.floor(this.attractTime * speed) % n;
     for (let i = 0; i < n; i++) {
-      const lit = (i === chaseIdx) || ((i + Math.floor(n / 2)) % n === chaseIdx) || (this.ledMode === 'bigwin' && Math.floor(this.attractTime * 16) % 2 === 0);
+      const lit = (i === chaseIdx) || ((i + Math.floor(n / 2)) % n === chaseIdx) || (this.ledMode === 'bigwin' && Math.floor(this.attractTime * 18) % 2 === 0);
       if (this.ledMode === 'win' || this.ledMode === 'bigwin') {
-        col.setHex(lit ? 0x4ade80 : 0xfacc15);
+        col.setHex(lit ? 0xfef08a : 0xeab308);
       } else if (this.ledMode === 'loss') {
         col.setHex(lit ? 0xef4444 : 0x7f1d1d);
       } else {
-        col.setHex(lit ? 0xffffff : this.accentHex);
+        col.setHex(lit ? 0xfde047 : this.accentHex);
       }
       this.bulbMesh.setColorAt(i, col);
     }
     if (this.bulbMesh.instanceColor) this.bulbMesh.instanceColor.needsUpdate = true;
 
-    // LED strip win/loss flash
+    // LED strip state
     if (this.ledTimer > 0) {
       this.ledTimer -= dt;
-      const pulse = 0.9 + Math.abs(Math.sin(this.attractTime * 14)) * 1.8;
-      const hex = this.ledMode === 'loss' ? 0xef4444 : 0x22c55e;
+      const pulse = 1.0 + Math.abs(Math.sin(this.attractTime * 14)) * 0.9;
+      const hex = this.ledMode === 'loss' ? 0xef4444 : 0xfacc15;
       this.ledMat.color.setHex(hex);
       this.ledMat.emissive.setHex(hex);
       this.ledMat.emissiveIntensity = pulse;
@@ -448,22 +975,43 @@ export class MachineBase {
         this.ledMode = 'idle';
         this.ledMat.color.setHex(this.accentHex);
         this.ledMat.emissive.setHex(this.accentHex);
-        this.ledMat.emissiveIntensity = 1.2;
-        this.redrawKeypadScreen();
+        this.ledMat.emissiveIntensity = CONFIG.RENDER.EMISSIVE_INTENSITY_NEON;
       }
     }
 
-    // Payout count-up on keypad screen
+    // Payout count-up on 3D screen
     if (this.displayedPayout < this.targetPayout) {
-      this.displayedPayout = Math.min(this.targetPayout, this.displayedPayout + Math.max(10, this.targetPayout * dt * 2.2));
-      this.redrawKeypadScreen();
+      this.displayedPayout = Math.min(this.targetPayout, this.displayedPayout + Math.max(10, this.targetPayout * dt * 2.6));
+      this.redrawBetScreen();
     }
 
-    // Physical button press-down & hover lift
+    // Button 7mm press-in (~80ms) & spring-back + dim bet buttons while LOCKED/PLAYING
+    const lockedDim = this.roundActive;
     for (const c of this.controls) {
-      if (c.pressAnim > 0) c.pressAnim = Math.max(0, c.pressAnim - dt * 8);
-      const targetZ = c.baseZ + (c.hovered ? 0.012 : 0) - Math.sin(c.pressAnim * Math.PI) * 0.022;
-      c.mesh.position.z += (targetZ - c.mesh.position.z) * Math.min(1, dt * 24);
+      if (c.pressAnim > 0) c.pressAnim = Math.max(0, c.pressAnim - dt * 12.5);
+      if (c.flashAnim > 0) c.flashAnim = Math.max(0, c.flashAnim - dt * 6.0);
+
+      if (!(c.id === 'ALLIN' && this.allInArmed)) {
+        if (lockedDim && c.isBetButton) {
+          c.capMat.emissiveIntensity = 0;
+          c.labelMat.emissiveIntensity = 0.04;
+        } else if (c.flashAnim > 0) {
+          c.capMat.emissive.setHex(c.selected ? 0x38bdf8 : 0xfde047);
+          c.capMat.emissiveIntensity = Math.max(c.baseEmissive, c.flashAnim * 1.15);
+          c.labelMat.emissiveIntensity = 0.35;
+        } else if (c.selected) {
+          c.capMat.emissive.setHex(0x38bdf8);
+          c.capMat.emissiveIntensity = 0.65;
+          c.labelMat.emissiveIntensity = 0.35;
+        } else {
+          c.capMat.emissiveIntensity = c.baseEmissive;
+          c.labelMat.emissiveIntensity = c.baseEmissive > 0 ? 0.35 : 0.22;
+        }
+      }
+      const targetZ = c.baseZ - Math.sin(c.pressAnim * Math.PI) * 0.008;
+      c.mesh.position.z += (targetZ - c.mesh.position.z) * Math.min(1, dt * 32);
     }
+
+    this.updatePhysicalRound(dt);
   }
 }

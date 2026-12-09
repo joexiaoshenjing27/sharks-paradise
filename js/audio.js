@@ -1,6 +1,7 @@
 /**
- * Procedural Web Audio Synthesizer (Phase 2).
- * Adds casino win/loss jingles, 30s warning tick, elevator ding, dice/slot SFX, and punishment alarm.
+ * Procedural Web Audio Synthesizer
+ * Includes casino win/loss jingles, 30s warning tick, elevator ding, dice/slot SFX,
+ * punishment alarm, and 5-surface procedural footsteps + jump landing sounds.
  */
 export class SoundEngine {
   constructor(state) {
@@ -42,7 +43,7 @@ export class SoundEngine {
     osc.frequency.setValueAtTime(freq, t0);
     if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(gain);
     gain.connect(this.master);
@@ -50,10 +51,10 @@ export class SoundEngine {
     osc.stop(t0 + dur + 0.02);
   }
 
-  noise(dur = 0.12, vol = 0.15, bandpassFreq = 1200) {
+  noise(dur = 0.12, vol = 0.15, bandpassFreq = 1200, q = 1.0) {
     const ctx = this.ensure();
     if (!ctx) return;
-    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const bufferSize = Math.max(16, Math.floor(ctx.sampleRate * dur));
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
@@ -62,14 +63,57 @@ export class SoundEngine {
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = bandpassFreq;
+    filter.Q.value = q;
     const gain = ctx.createGain();
     const t0 = ctx.currentTime;
-    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.setValueAtTime(Math.max(0.0001, vol), t0);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.master);
     src.start(t0);
+  }
+
+  /**
+   * 5-surface procedural footstep synthesizer (carpet, wood, tile, grass, metal).
+   */
+  playFootstep(surface = 'carpet', isSprinting = false, isCrouching = false) {
+    const ctx = this.ensure();
+    if (!ctx || ctx.state !== 'running') return;
+    const jitter = 0.90 + Math.random() * 0.20;
+    const v = isSprinting ? 1.25 : (isCrouching ? 0.52 : 0.90);
+
+    switch (surface) {
+      case 'wood':
+        this.tone(158 * jitter, 0.065, 'triangle', 0.11 * v, 82 * jitter);
+        this.noise(0.045, 0.065 * v, 920 * jitter, 1.4);
+        break;
+      case 'tile':
+        this.noise(0.032, 0.085 * v, 2450 * jitter, 2.0);
+        this.tone(390 * jitter, 0.032, 'triangle', 0.06 * v, 190 * jitter);
+        break;
+      case 'grass':
+        this.noise(0.095, 0.075 * v, 1450 * jitter, 0.8);
+        this.tone(95 * jitter, 0.055, 'sine', 0.05 * v, 58 * jitter);
+        break;
+      case 'metal':
+        this.noise(0.055, 0.07 * v, 1950 * jitter, 2.2);
+        this.tone(540 * jitter, 0.075, 'triangle', 0.06 * v, 380 * jitter);
+        this.tone(1120 * jitter, 0.05, 'sine', 0.032 * v, 940 * jitter);
+        break;
+      case 'carpet':
+      default:
+        this.noise(0.068, 0.065 * v, 420 * jitter, 1.0);
+        this.tone(86 * jitter, 0.06, 'sine', 0.075 * v, 48 * jitter);
+        break;
+    }
+  }
+
+  playLand(surface = 'carpet', impact = 0.6) {
+    const k = Math.max(0.25, Math.min(1.4, impact));
+    this.playFootstep(surface, true, false);
+    this.tone(115, 0.11, 'sine', 0.14 * k, 44);
+    this.noise(0.09, 0.09 * k, surface === 'metal' ? 1400 : 520);
   }
 
   playJump(isDouble = false) { this.tone(isDouble ? 360 : 210, 0.16, 'triangle', 0.22, isDouble ? 740 : 480); }
@@ -86,7 +130,6 @@ export class SoundEngine {
   playLimoHorn() { this.tone(277, 0.35, 'sawtooth', 0.16, 277, 0); this.tone(349, 0.35, 'sawtooth', 0.16, 349, 0); }
   playBell() { this.tone(1046, 0.45, 'sine', 0.26, 1040, 0); this.tone(1568, 0.35, 'sine', 0.14, 1560, 0.02); }
 
-  // Phase 2 Casino Audio
   playElevatorDing() { this.tone(987, 0.18, 'sine', 0.22, 987, 0); this.tone(1318, 0.35, 'sine', 0.24, 1318, 0.15); }
   playWin() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.22, f, i * 0.07)); }
   playLose() { this.tone(310, 0.18, 'sawtooth', 0.16, 240, 0); this.tone(220, 0.28, 'sawtooth', 0.18, 150, 0.16); }
@@ -98,7 +141,6 @@ export class SoundEngine {
     this.tone(130, 0.55, 'sawtooth', 0.28, 55, 0.35);
     this.noise(0.3, 0.25, 420);
   }
-
 
   setMusicTrack(track) {
     this.bgmTrack = track;
@@ -141,5 +183,44 @@ export class SoundEngine {
       case 'froggy':  this.tone(140, 0.1, 'square', 0.16, 290); this.tone(150, 0.12, 'square', 0.16, 330, 0.13); break;
       default:        this.tone(680, 0.24, 'sine', 0.22, 460); break;
     }
+  }
+
+  /**
+   * Distance-attenuated positional sound for 3D machines (idle, playing, win, loss).
+   */
+  _atten(worldPos, listenerPos) {
+    if (!worldPos || !listenerPos) return 1.0;
+    const d = Math.hypot(worldPos.x - listenerPos.x, (worldPos.y || 0) - (listenerPos.y || 0), worldPos.z - listenerPos.z);
+    if (d > 22) return 0;
+    return Math.max(0.06, 1 / (1 + d * 0.18));
+  }
+
+  playPositionalTone(worldPos, listenerPos, freq, dur = 0.08, type = 'triangle', vol = 0.12, endFreq = null, delay = 0) {
+    const att = this._atten(worldPos, listenerPos);
+    if (att <= 0.01) return;
+    this.tone(freq, dur, type, vol * att, endFreq, delay);
+  }
+
+  playPositionalWin(worldPos, listenerPos, isBig = false) {
+    const att = this._atten(worldPos, listenerPos);
+    if (att <= 0.01) return;
+    const notes = isBig ? [523, 659, 784, 1046, 1318, 1568] : [523, 659, 784, 1046];
+    notes.forEach((f, i) => {
+      this.tone(f, isBig ? 0.16 : 0.11, 'triangle', (isBig ? 0.22 : 0.16) * att, f * 1.01, i * 0.085);
+    });
+  }
+
+  playPositionalLose(worldPos, listenerPos) {
+    const att = this._atten(worldPos, listenerPos);
+    if (att <= 0.01) return;
+    // Short "wah" sound
+    this.tone(310, 0.22, 'sawtooth', 0.14 * att, 185, 0);
+    this.tone(195, 0.28, 'triangle', 0.12 * att, 120, 0.18);
+  }
+
+  playPositionalIdle(worldPos, listenerPos) {
+    const att = this._atten(worldPos, listenerPos);
+    if (att <= 0.08) return;
+    this.tone(880 + Math.random() * 120, 0.03, 'sine', 0.018 * att);
   }
 }

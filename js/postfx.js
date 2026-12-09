@@ -7,6 +7,7 @@ import { SAOPass } from 'three/addons/postprocessing/SAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CONFIG } from './config.js';
+import { MATS } from './materials.js';
 
 /**
  * Custom Cinematic Grade, Vignette, Big-Win Flash, and Drink Wobble + Chromatic Aberration Shader.
@@ -15,9 +16,9 @@ const GradeAndDrinkShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
-    uVignette: { value: 0.32 },
+    uVignette: { value: 0.28 },
     uTint: { value: new THREE.Color(1, 1, 1) },
-    uSaturation: { value: 1.08 },
+    uSaturation: { value: 1.04 },
     uDrunk: { value: 0.0 },
     uFlash: { value: 0.0 },
   },
@@ -64,11 +65,11 @@ const GradeAndDrinkShader = {
 
       // Subtle vignette
       vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * uVignette * 2.1;
-      col *= clamp(vig, 0.45, 1.0);
+      float vig = 1.0 - dot(d, d) * uVignette * 2.0;
+      col *= clamp(vig, 0.48, 1.0);
 
       // Big win screen flash
-      col = mix(col, vec3(1.0, 0.96, 0.82), clamp(uFlash, 0.0, 0.75));
+      col = mix(col, vec3(1.0, 0.95, 0.80), clamp(uFlash, 0.0, 0.65));
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -76,7 +77,10 @@ const GradeAndDrinkShader = {
 };
 
 /**
- * Post-Processing, PMREM IBL Environment & Graphics Preset Manager (Phase U1)
+ * Post-Processing, PMREM IBL Environment & Graphics Preset Manager
+ * - Warm, readable exposure (CONFIG.RENDER.TONE_MAPPING_EXPOSURE) with ACES Filmic
+ * - High bloom threshold (> 1.0) so normal lit surfaces never bloom; only true emissives glow
+ * - Live Bloom and Reflections sliders synced to scene materials & environmentIntensity
  */
 export class PostFXManager {
   constructor({ renderer, scene, camera, sunLight }) {
@@ -89,16 +93,20 @@ export class PostFXManager {
     this.drunkLevel = 0;
     this.time = 0;
 
-    // ACES Filmic + sRGB output
+    this.bloomScale = 1.0;
+    this.reflectionsScale = 1.0;
+    this.baseFloorBloom = CONFIG.RENDER.BLOOM_STRENGTH;
+
+    // ACES Filmic + sRGB output at warm, readable exposure (0.8-0.9)
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = CONFIG.RENDER.TONE_MAPPING_EXPOSURE;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // Procedural PMREM environment map for chrome, gold, glass, and lacquered wood reflections
+    // Procedural PMREM environment map with toned-down intensity
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.72;
+    this.scene.environmentIntensity = CONFIG.RENDER.SCENE_ENV_INTENSITY;
 
     // EffectComposer stack
     this.composer = new EffectComposer(this.renderer);
@@ -107,16 +115,21 @@ export class PostFXManager {
 
     this.saoPass = new SAOPass(this.scene, this.camera);
     this.saoPass.params.saoBias = 0.5;
-    this.saoPass.params.saoIntensity = 0.018;
+    this.saoPass.params.saoIntensity = 0.016;
     this.saoPass.params.saoScale = 24;
-    this.saoPass.params.saoKernelRadius = 22;
+    this.saoPass.params.saoKernelRadius = 20;
     this.saoPass.params.saoBlur = true;
     this.saoPass.enabled = false;
     this.composer.addPass(this.saoPass);
 
     const w = this.renderer.domElement.clientWidth || window.innerWidth;
     const h = this.renderer.domElement.clientHeight || window.innerHeight;
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.36, 0.45, 0.82);
+    this.bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(w, h),
+      CONFIG.RENDER.BLOOM_STRENGTH,
+      CONFIG.RENDER.BLOOM_RADIUS,
+      CONFIG.RENDER.BLOOM_THRESHOLD
+    );
     this.composer.addPass(this.bloomPass);
 
     this.gradePass = new ShaderPass(GradeAndDrinkShader);
@@ -146,45 +159,86 @@ export class PostFXManager {
     }
 
     this.usePostFX = cfg.postfx;
-    this.bloomPass.enabled = cfg.bloom;
+    this.bloomPass.enabled = cfg.bloom && this.bloomScale > 0.001;
     this.saoPass.enabled = cfg.sao;
     this.resize(this.renderer.domElement.clientWidth || window.innerWidth, this.renderer.domElement.clientHeight || window.innerHeight);
   }
 
+  setBloomScale(scale = 1.0) {
+    this.bloomScale = Math.max(0, Math.min(2.0, Number(scale) || 0));
+    this.bloomPass.strength = this.baseFloorBloom * this.bloomScale;
+    const cfg = CONFIG.GRAPHICS_PRESETS[this.preset] || CONFIG.GRAPHICS_PRESETS.medium;
+    this.bloomPass.enabled = cfg.bloom && this.bloomScale > 0.001;
+  }
+
+  setReflectionsScale(scale = 1.0) {
+    this.reflectionsScale = Math.max(0, Math.min(2.0, Number(scale) || 0));
+    this.scene.environmentIntensity = CONFIG.RENDER.SCENE_ENV_INTENSITY * this.reflectionsScale;
+    MATS.applyReflectionsScale(this.reflectionsScale);
+    // Also calibrate any standalone scene materials so nothing stays glaring
+    this.calibrateSceneMaterials();
+  }
+
+  /**
+   * Ensures every standard/physical material in the scene obeys calibrated envMapIntensity
+   * and non-metal roughness floors so no surface ever blows out to white.
+   */
+  calibrateSceneMaterials() {
+    const defEnv = CONFIG.RENDER.ENV_MAP_INTENSITY_DEFAULT * this.reflectionsScale;
+    const metEnv = CONFIG.RENDER.ENV_MAP_INTENSITY_METAL * this.reflectionsScale;
+    this.scene.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m || (!m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial)) continue;
+        const isMetal = (m.metalness || 0) >= 0.5;
+        if (!isMetal) {
+          m.metalness = 0.0;
+          if (!m.transmission && m.roughness < 0.42) m.roughness = 0.48;
+          m.envMapIntensity = defEnv;
+        } else {
+          m.envMapIntensity = metEnv;
+        }
+      }
+    });
+  }
+
   setFloorGrade(phase, floorNum = 1) {
     const u = this.gradePass.uniforms;
+    const baseB = CONFIG.RENDER.BLOOM_STRENGTH;
     if (phase === 'lobby') {
-      u.uTint.value.setRGB(1.02, 1.01, 0.98);
-      u.uSaturation.value = 1.08;
-      u.uVignette.value = 0.22;
-      this.bloomPass.strength = 0.28;
+      u.uTint.value.setRGB(1.01, 1.00, 0.97);
+      u.uSaturation.value = 1.04;
+      u.uVignette.value = 0.20;
+      this.baseFloorBloom = baseB * 0.78;
     } else if (phase === 'elevator') {
-      u.uTint.value.setRGB(0.95, 0.94, 1.06);
-      u.uSaturation.value = 1.05;
-      u.uVignette.value = 0.38;
-      this.bloomPass.strength = 0.42;
+      u.uTint.value.setRGB(0.96, 0.96, 1.03);
+      u.uSaturation.value = 1.03;
+      u.uVignette.value = 0.34;
+      this.baseFloorBloom = baseB * 0.95;
     } else if (phase === 'day13') {
-      u.uTint.value.setRGB(1.06, 0.98, 0.90);
-      u.uSaturation.value = 1.12;
-      u.uVignette.value = 0.44;
-      this.bloomPass.strength = 0.52;
+      u.uTint.value.setRGB(1.04, 0.98, 0.92);
+      u.uSaturation.value = 1.06;
+      u.uVignette.value = 0.38;
+      this.baseFloorBloom = baseB * 1.1;
     } else {
-      // Distinct per-floor color grading
       const grades = {
-        1: { tint: [1.04, 0.96, 1.06], sat: 1.15, bloom: 0.46 }, // Neon Boardwalk
-        2: { tint: [0.92, 1.01, 1.08], sat: 1.08, bloom: 0.44 }, // Frostbite Lounge
-        3: { tint: [1.08, 0.96, 0.90], sat: 1.12, bloom: 0.48 }, // Imperial Vault
-        4: { tint: [1.05, 1.01, 0.93], sat: 1.10, bloom: 0.50 }, // Apex Penthouse
+        1: { tint: [1.03, 0.97, 1.04], sat: 1.08, bloom: baseB * 1.05 },
+        2: { tint: [0.94, 1.00, 1.05], sat: 1.05, bloom: baseB * 1.00 },
+        3: { tint: [1.05, 0.97, 0.92], sat: 1.07, bloom: baseB * 1.08 },
+        4: { tint: [1.03, 1.00, 0.95], sat: 1.06, bloom: baseB * 1.12 },
       };
       const g = grades[floorNum] || grades[1];
       u.uTint.value.setRGB(g.tint[0], g.tint[1], g.tint[2]);
       u.uSaturation.value = g.sat;
-      u.uVignette.value = 0.34;
-      this.bloomPass.strength = g.bloom;
+      u.uVignette.value = 0.30;
+      this.baseFloorBloom = g.bloom;
     }
+    this.bloomPass.strength = this.baseFloorBloom * this.bloomScale;
+    this.calibrateSceneMaterials();
   }
 
-  triggerFlash(intensity = 0.6) {
+  triggerFlash(intensity = 0.55) {
     this.flashIntensity = Math.max(this.flashIntensity, intensity);
   }
 

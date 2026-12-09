@@ -340,37 +340,33 @@ export class MultiplayerManager {
     });
   }
 
-  // ---- 3D Remote Cartoon Avatars (with Cosmetics & Missing Body Parts) ----
+  // ---- High-Detail 3D Stylized Remote Avatars (Cosmetics, Missing Body Parts & Speed-Matched Walk/Run) ----
   upsertRemoteAvatar(id, info) {
     let av = this.remoteAvatars.get(id);
     if (!av) {
       const group = new THREE.Group();
-      const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.88, 0.38), new THREE.MeshToonMaterial({ color: 0x14b8a6 }));
-      bodyMesh.position.y = 0.85;
-      const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), new THREE.MeshToonMaterial({ color: 0xffd6a5 }));
-      headMesh.position.y = 1.56;
-      const hatMesh = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.42, 8), new THREE.MeshToonMaterial({ color: 0xfacc15 }));
-      hatMesh.position.y = 1.98;
-      hatMesh.visible = false;
-      const eyePatch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.08), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
-      eyePatch.position.set(-0.1, 1.6, 0.28);
-      eyePatch.visible = false;
-      const mouthTape = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.08), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-      mouthTape.position.set(0, 1.44, 0.29);
-      mouthTape.visible = false;
+      const character = new StylizedCharacter({
+        outfitColor: 0x14b8a6,
+        hatId: info.cosmetics?.equippedHat || 'none',
+        accessoryId: info.cosmetics?.equippedAccessory || 'none',
+        bodyParts: info.bodyParts || { eye: true, mouth: true, body: true },
+      });
+      group.add(character.root);
 
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeNameTagTexture(info.name || 'Friend'), transparent: true }));
       tag.position.y = 2.45;
       tag.scale.set(1.8, 0.68, 1);
+      group.add(tag);
 
-      group.add(bodyMesh, headMesh, hatMesh, eyePatch, mouthTape, tag);
+      group.position.set(info.x || 2, info.y || 0, info.z || 6);
       this.scene.add(group);
       av = {
-        id, group, bodyMesh, headMesh, hatMesh, eyePatch, mouthTape, tag,
+        id, group, character, tag,
         name: info.name || 'Friend',
         isHost: !!info.isHost,
         isBot: !!info.isBot,
         targetPos: new THREE.Vector3(info.x || 2, info.y || 0, info.z || 6),
+        prevPos: new THREE.Vector3(info.x || 2, info.y || 0, info.z || 6),
         targetYaw: info.yaw || 0,
         ragdollT: 0,
         emote: '',
@@ -382,20 +378,15 @@ export class MultiplayerManager {
 
     if (typeof info.x === 'number') av.targetPos.set(info.x, info.y, info.z);
     if (typeof info.yaw === 'number') av.targetYaw = info.yaw;
+    const appearance = {};
     if (info.cosmetics) {
       const out = CONFIG.COSMETICS.outfits.find((o) => o.id === info.cosmetics.equippedOutfit);
-      if (out) av.bodyMesh.material.color.setHex(out.color);
-      const hat = CONFIG.COSMETICS.hats.find((h) => h.id === info.cosmetics.equippedHat);
-      av.hatMesh.visible = !!(hat && hat.color);
-      if (hat?.color) av.hatMesh.material.color.setHex(hat.color);
+      if (out) appearance.outfitColor = out.color;
+      if (info.cosmetics.equippedHat) appearance.hatId = info.cosmetics.equippedHat;
+      if (info.cosmetics.equippedAccessory) appearance.accessoryId = info.cosmetics.equippedAccessory;
     }
-    if (info.bodyParts) {
-      av.eyePatch.visible = !info.bodyParts.eye;
-      av.mouthTape.visible = !info.bodyParts.mouth;
-      av.bodyMesh.visible = !!info.bodyParts.body;
-      av.headMesh.position.y = info.bodyParts.body ? 1.56 : 0.34;
-      av.hatMesh.position.y = info.bodyParts.body ? 1.98 : 0.72;
-    }
+    if (info.bodyParts) appearance.bodyParts = info.bodyParts;
+    if (Object.keys(appearance).length) av.character.applyAppearance(appearance);
   }
 
   removeRemoteAvatar(id) {
@@ -431,6 +422,7 @@ export class MultiplayerManager {
     const av = this.remoteAvatars.get(id);
     if (!av) return;
     av.ragdollT = 2.6;
+    av.character?.triggerKnockdown?.();
   }
 
   tryWhackRemotePlayer(origin, dir) {
@@ -506,19 +498,28 @@ export class MultiplayerManager {
 
     // 3. Interpolate remote avatars, ragdoll tumbles, and proximity panners
     for (const [id, av] of this.remoteAvatars) {
+      av.prevPos.copy(av.group.position);
       if (av.isBot) {
-        av.botPhase += dt * 1.4;
-        av.targetPos.x += Math.cos(av.botPhase) * dt * 0.9;
-        av.targetPos.z += Math.sin(av.botPhase) * dt * 0.9;
+        av.botPhase += dt * 1.3;
+        const vx = Math.cos(av.botPhase) * 2.2;
+        const vz = Math.sin(av.botPhase) * 2.2;
+        av.targetPos.x += vx * dt;
+        av.targetPos.z += vz * dt;
+        av.targetYaw = Math.atan2(vx, vz);
       }
       av.group.position.lerp(av.targetPos, Math.min(1, dt * 12));
+      const dx = av.group.position.x - av.prevPos.x;
+      const dz = av.group.position.z - av.prevPos.z;
+      const horizDist = Math.hypot(dx, dz);
+      const actualSpeed = horizDist / Math.max(dt, 0.001);
+      const airborne = av.group.position.y > 0.25;
+
       if (av.ragdollT > 0) {
         av.ragdollT = Math.max(0, av.ragdollT - dt);
-        av.group.rotation.x = Math.sin(av.ragdollT * 8) * 1.4;
-        av.group.rotation.z = Math.cos(av.ragdollT * 7) * 1.2;
-        av.group.position.y = Math.sin(Math.min(1, av.ragdollT / 2.6) * Math.PI) * 2.2;
+        av.character.update(dt, 0, true, 0);
       } else {
         av.group.rotation.set(0, av.targetYaw, 0);
+        av.character.update(dt, actualSpeed, airborne, horizDist);
       }
       if (av.emoteT > 0) {
         av.emoteT -= dt;

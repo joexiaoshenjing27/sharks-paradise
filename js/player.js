@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config.js';
-import { MATS } from './materials.js';
+import { i18n } from './i18n.js';
+import { MATS, createRoundedBoxGeometry, createHighResLathe } from './materials.js';
 
 /**
- * First-Person Player Controller (Phase U1)
- * Supports Pointer Lock + drag look, WASD + Shift sprint, double-jump, crouch, gamepad,
- * head bob, smooth FOV transitions, camera shake, floating held-object sway + charged physics throws.
+ * First-Person Player Controller
+ * - Robust Pointer Lock state machine (auto-return on exit, Esc "Click to continue" hint without misfiring actions, pointerlockerror recovery)
+ * - Natural walking feel: smooth accel/decel, distance-locked vertical + half-frequency horizontal head bob,
+ *   sprint/crouch scaling, strafe camera roll, jump landing spring dip, 5-surface footsteps on bob troughs,
+ *   held-object walk sway + mouse-turn lag, and Settings Head Bob toggle.
  */
 export class PlayerController {
   constructor({ camera, domElement, physics, state, sound, onInteract, onTogglePause, onEmoteWheel }) {
@@ -24,16 +27,40 @@ export class PlayerController {
     this.keys = new Set();
     this.isLocked = false;
     this.isDragging = false;
+    this.draggingWorldControl = false;
     this.paused = false;
+
+    // Pointer lock recovery state
+    this.wantsPointerLock = false;
+    this.suppressNextClickAction = false;
+    this.pointerLockUnsupported = false;
+    this.lastMouseX = 0;
+    this.lastMouseY = 0;
+    this.hasMousePos = false;
+    this.hoverNormX = 0.5;
+    this.cursorInView = false;
 
     this.jumpsRemaining = CONFIG.PLAYER.MAX_JUMPS;
     this.grounded = false;
+    this.wasGrounded = true;
+    this.peakAirY = 0;
     this.currentHeight = CONFIG.PLAYER.EYE_HEIGHT;
     this.rollAngle = 0;
     this.drunkRoll = 0;
 
-    // Phase U1 Camera Feel: head bob, smooth FOV, camera shake, held sway
-    this.bobTimer = 0;
+    // Natural movement & head-bob state
+    this.velX = 0;
+    this.velZ = 0;
+    this.bobPhase = 0;
+    this.bobWeight = 0;
+    this.smoothBobY = 0;
+    this.smoothBobX = 0;
+    this.smoothBobPitch = 0;
+    this.lastStepHalf = 0;
+    this.strafeRoll = 0;
+    this.landDipPos = 0;
+    this.landDipVel = 0;
+
     this.currentFov = CONFIG.PLAYER.BASE_FOV;
     this.overrideFov = null;
     this.shakeIntensity = 0;
@@ -41,6 +68,8 @@ export class PlayerController {
     this.shakeElapsed = 0;
     this.swayX = 0;
     this.swayY = 0;
+    this.swayTargetX = 0;
+    this.swayTargetY = 0;
     this.floatTime = 0;
 
     // Throw / Bat state
@@ -68,9 +97,91 @@ export class PlayerController {
     this.viewModel = new THREE.Group();
     this.camera.add(this.viewModel);
     this.buildViewModels();
+    this.createResumeHint();
 
     this.state.on('heldItemChanged', () => this.refreshViewModel());
+    i18n.onChange(() => this.updateResumeHintText());
     this.bindEvents();
+  }
+
+  createResumeHint() {
+    this.resumeHint = document.createElement('div');
+    this.resumeHint.id = 'pointer-resume-hint';
+    this.resumeHint.className = 'hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 px-5 py-2.5 rounded-2xl bg-slate-950/90 border-2 border-amber-400/90 text-amber-300 font-black text-sm shadow-2xl backdrop-blur cursor-pointer select-none';
+    this.updateResumeHintText();
+    document.body.appendChild(this.resumeHint);
+
+    this.resumeHint.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.sound.ensure();
+      this.suppressNextClickAction = false;
+      this.requestLockNow();
+    });
+  }
+
+  updateResumeHintText() {
+    if (!this.resumeHint) return;
+    this.resumeHint.textContent = `🖱️ ${i18n.t('hud.clickToContinue')}`;
+  }
+
+  syncResumeHint() {
+    if (!this.resumeHint) return;
+    const locked = this.isLocked || document.pointerLockElement === this.domElement;
+    const shouldShow = !this.pointerLockUnsupported && this.wantsPointerLock && !locked && !this.paused && this.suppressNextClickAction;
+    this.resumeHint.classList.toggle('hidden', !shouldShow);
+  }
+
+  /**
+   * Requests pointer lock synchronously inside a user gesture.
+   * Handles both legacy void return and modern Promise return cleanly,
+   * and gracefully falls back to drag-look if pointer lock is blocked by an iframe sandbox.
+   */
+  requestLockNow() {
+    if (document.pointerLockElement === this.domElement) {
+      this.isLocked = true;
+      this.suppressNextClickAction = false;
+      this.syncResumeHint();
+      return;
+    }
+    if (this.pointerLockUnsupported || !this.domElement?.requestPointerLock) {
+      this.pointerLockUnsupported = true;
+      this.suppressNextClickAction = false;
+      this.syncResumeHint();
+      return;
+    }
+    try {
+      const res = this.domElement.requestPointerLock();
+      if (res && typeof res.then === 'function') {
+        res.then(() => {
+          this.isLocked = document.pointerLockElement === this.domElement;
+          this.suppressNextClickAction = false;
+          this.syncResumeHint();
+        }).catch((err) => {
+          if (document.pointerLockElement === this.domElement) {
+            this.isLocked = true;
+            this.suppressNextClickAction = false;
+          } else if (err && (err.name === 'SecurityError' || err.name === 'NotSupportedError')) {
+            this.pointerLockUnsupported = true;
+            this.isLocked = false;
+            this.suppressNextClickAction = false;
+          } else {
+            this.isLocked = false;
+            this.suppressNextClickAction = true;
+          }
+          this.syncResumeHint();
+        });
+      }
+    } catch (err) {
+      if (err && (err.name === 'SecurityError' || err.name === 'NotSupportedError')) {
+        this.pointerLockUnsupported = true;
+        this.suppressNextClickAction = false;
+      } else {
+        this.suppressNextClickAction = true;
+      }
+      this.isLocked = false;
+      this.syncResumeHint();
+    }
   }
 
   addShake(intensity = 0.14, duration = 0.35) {
@@ -84,52 +195,54 @@ export class PlayerController {
   }
 
   buildViewModels() {
-    // PBR Basketball with seam bands
+    // High-segment PBR Basketball with smooth seam rings
     const ballGroup = new THREE.Group();
     const ballMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.17, 20, 20),
-      new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.65, metalness: 0.05 })
+      new THREE.SphereGeometry(0.17, 48, 36),
+      MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xd9531e, roughness: 0.72, metalness: 0.0 }), false)
     );
-    const seam1 = new THREE.Mesh(
-      new THREE.TorusGeometry(0.171, 0.008, 8, 28),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
-    );
+    const seamMat = MATS.painted(0x1e293b);
+    const seam1 = new THREE.Mesh(new THREE.TorusGeometry(0.171, 0.006, 16, 56), seamMat);
     const seam2 = seam1.clone();
     seam2.rotation.y = Math.PI / 2;
-    ballGroup.add(ballMesh, seam1, seam2);
+    const seam3 = seam1.clone();
+    seam3.rotation.x = Math.PI / 2;
+    ballGroup.add(ballMesh, seam1, seam2, seam3);
     ballGroup.position.set(0.32, -0.28, -0.52);
     ballGroup.visible = false;
     this.vmBall = ballGroup;
     this.viewModel.add(this.vmBall);
 
-    // Lacquered Baseball Bat viewmodel
+    // Lathe-turned Baseball Bat (56 radial segments, taped grip + brass pommel)
     const batGroup = new THREE.Group();
-    const grip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.024, 0.28, 12),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
-    );
-    const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.048, 0.024, 0.54, 14),
-      MATS.lacqueredWood('mahogany')
-    );
-    barrel.position.y = 0.4;
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), MATS.gold());
-    knob.position.y = -0.15;
-    batGroup.add(grip, barrel, knob);
+    const batProfile = [
+      [0.002, -0.18], [0.032, -0.17], [0.030, -0.13], [0.019, -0.11],
+      [0.020,  0.10], [0.028,  0.24], [0.044,  0.46], [0.047,  0.62],
+      [0.040,  0.68], [0.020,  0.71], [0.002,  0.72],
+    ];
+    const batMesh = new THREE.Mesh(createHighResLathe(batProfile, 56), MATS.lacqueredWood('mahogany'));
+    const gripTape = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.22, 48), MATS.leather('#18181b'));
+    gripTape.position.y = -0.01;
+    const pommel = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.006, 14, 48), MATS.gold());
+    pommel.rotation.x = Math.PI / 2;
+    pommel.position.y = -0.15;
+    batGroup.add(batMesh, gripTape, pommel);
     batGroup.position.set(0.36, -0.35, -0.52);
     batGroup.rotation.set(0.3, 0, -0.25);
     batGroup.visible = false;
     this.vmBat = batGroup;
     this.viewModel.add(this.vmBat);
 
-    // Glossy Held Item crate with metallic trim
+    // Bevelled Held Item crate with brushed gold straps & clasp
     const itemGroup = new THREE.Group();
     this.vmItemCore = new THREE.Mesh(
-      new THREE.BoxGeometry(0.21, 0.21, 0.21),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.25 })
+      createRoundedBoxGeometry(0.21, 0.21, 0.21, 0.028, 4),
+      MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.48, metalness: 0.0 }), false)
     );
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.04, 0.225), MATS.gold());
-    itemGroup.add(this.vmItemCore, strap);
+    const strap = new THREE.Mesh(createRoundedBoxGeometry(0.224, 0.042, 0.224, 0.008, 3), MATS.gold());
+    const clasp = new THREE.Mesh(createRoundedBoxGeometry(0.05, 0.06, 0.024, 0.006, 3), MATS.chrome());
+    clasp.position.set(0, 0, 0.112);
+    itemGroup.add(this.vmItemCore, strap, clasp);
     itemGroup.position.set(0.34, -0.28, -0.52);
     itemGroup.visible = false;
     this.vmItem = itemGroup;
@@ -148,45 +261,147 @@ export class PlayerController {
 
   bindEvents() {
     document.addEventListener('pointerlockchange', () => {
-      this.isLocked = document.pointerLockElement === this.domElement;
+      const nowLocked = document.pointerLockElement === this.domElement;
+      this.isLocked = nowLocked;
+      if (nowLocked) {
+        this.suppressNextClickAction = false;
+      } else if (this.wantsPointerLock && !this.paused) {
+        // Browser released pointer lock (e.g. Esc) — show hint and eat next click for re-lock
+        this.suppressNextClickAction = true;
+      }
+      this.syncResumeHint();
+    });
+
+    document.addEventListener('pointerlockerror', () => {
+      if (document.pointerLockElement === this.domElement) return;
+      this.isLocked = false;
+      if (this.wantsPointerLock && !this.paused && !this.pointerLockUnsupported) {
+        this.suppressNextClickAction = true;
+      }
+      this.syncResumeHint();
     });
 
     this.domElement.addEventListener('mousedown', (e) => {
       if (this.paused) return;
       this.sound.ensure();
-      if (!this.isLocked) {
-        this.domElement.requestPointerLock?.();
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      const locked = this.isLocked || document.pointerLockElement === this.domElement;
+      if (!locked) {
         this.isDragging = true;
+        if (!this.pointerLockUnsupported) this.requestLockNow();
+        if (this.suppressNextClickAction) {
+          this.suppressNextClickAction = false;
+          this.syncResumeHint();
+          return; // Re-locking click must NOT trigger an in-game action, but drag-look works immediately
+        }
+      }
+      if (e.button === 2) {
+        e.preventDefault();
+        this.onSecondaryWorldInteract?.();
+        return;
       }
       if (e.button === 0) {
+        if (this.onPrimaryDragStart?.()) {
+          this.draggingWorldControl = true;
+          this.dragMoved = false;
+          return;
+        }
+        if (this.onPrimaryWorldInteract?.()) {
+          return;
+        }
         this.handlePrimaryDown();
       }
     });
 
+    this.domElement.addEventListener('contextmenu', (e) => {
+      if (!this.paused) e.preventDefault();
+    });
+
     window.addEventListener('mouseup', (e) => {
       this.isDragging = false;
+      if (e.button === 0 && this.draggingWorldControl) {
+        this.draggingWorldControl = false;
+        const didMove = this.dragMoved;
+        this.dragMoved = false;
+        this.onPrimaryDragEnd?.(didMove);
+        if (!didMove) {
+          this.onPrimaryWorldInteract?.();
+        }
+        return;
+      }
       if (e.button === 0 && this.chargingThrow) {
         this.handlePrimaryUp();
       }
     });
 
+    this.domElement.addEventListener('mouseenter', (e) => {
+      this.cursorInView = true;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      this.hasMousePos = true;
+    });
+
+    this.domElement.addEventListener('mouseleave', () => {
+      this.cursorInView = false;
+      this.hasMousePos = false;
+      this.hoverNormX = 0.5;
+    });
+
     window.addEventListener('mousemove', (e) => {
-      if (this.paused) return;
-      if (!this.isLocked && !this.isDragging) return;
-      const sens = 0.0022 * this.state.settings.sensitivity;
-      const dx = e.movementX * (this.state.settings.invertX ? -1 : 1);
-      const dy = e.movementY * (this.state.settings.invertY ? -1 : 1);
+      if (this.paused) {
+        this.hasMousePos = false;
+        return;
+      }
+      const locked = this.isLocked || document.pointerLockElement === this.domElement;
+      // Allow free-look mouse movement WITHOUT holding LMB whenever gameplay is active
+      if (!locked && !this.wantsPointerLock && !this.isDragging) return;
+
+      const rect = this.domElement.getBoundingClientRect();
+      if (rect.width > 0) {
+        this.hoverNormX = THREE.MathUtils.clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      }
+
+      let rawDx = 0;
+      let rawDy = 0;
+      if (locked) {
+        rawDx = e.movementX || 0;
+        rawDy = e.movementY || 0;
+      } else {
+        if (!this.hasMousePos) {
+          this.lastMouseX = e.clientX;
+          this.lastMouseY = e.clientY;
+          this.hasMousePos = true;
+          this.cursorInView = true;
+          return;
+        }
+        rawDx = THREE.MathUtils.clamp(e.clientX - this.lastMouseX, -110, 110);
+        rawDy = THREE.MathUtils.clamp(e.clientY - this.lastMouseY, -110, 110);
+        this.lastMouseX = e.clientX;
+        this.lastMouseY = e.clientY;
+        this.cursorInView = true;
+      }
+
+      if (this.draggingWorldControl) {
+        if (Math.abs(rawDx) > 1.5 || Math.abs(rawDy) > 1.5) this.dragMoved = true;
+        this.onPrimaryDragMove?.(rawDx, rawDy);
+        return;
+      }
+
+      const sens = (locked ? 0.0022 : 0.0032) * this.state.settings.sensitivity;
+      const dx = rawDx * (this.state.settings.invertX ? -1 : 1);
+      const dy = rawDy * (this.state.settings.invertY ? -1 : 1);
       this.yaw -= dx * sens;
       this.pitch = Math.max(-Math.PI / 2 + 0.08, Math.min(Math.PI / 2 - 0.08, this.pitch - dy * sens));
-      // Held-object inertia sway
-      this.swayX = THREE.MathUtils.clamp(this.swayX - dx * 0.00055, -0.06, 0.06);
-      this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.00055, -0.05, 0.05);
+      // Held-object mouse-turn lag target
+      this.swayTargetX = THREE.MathUtils.clamp(this.swayTargetX - dx * 0.00075, -0.075, 0.075);
+      this.swayTargetY = THREE.MathUtils.clamp(this.swayTargetY + dy * 0.00075, -0.06, 0.06);
     });
 
     window.addEventListener('keydown', (e) => {
       if (this.awaitingRebind) return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        this.onTogglePause();
+        this.onTogglePause(e.code === 'Escape');
         return;
       }
       if (this.paused) return;
@@ -261,6 +476,7 @@ export class PlayerController {
       if (this.grounded) {
         this.body.velocity.y = 3.8;
         this.grounded = false;
+        this.peakAirY = this.body.position.y;
         this.sound.playJump(false);
       }
       return;
@@ -270,6 +486,7 @@ export class PlayerController {
       this.body.velocity.y = isDouble ? CONFIG.PLAYER.DOUBLE_JUMP_SPEED : CONFIG.PLAYER.JUMP_SPEED;
       this.jumpsRemaining--;
       this.grounded = false;
+      this.peakAirY = Math.max(this.peakAirY, this.body.position.y);
       this.sound.playJump(isDouble);
     }
   }
@@ -277,23 +494,81 @@ export class PlayerController {
   teleport(x, y, z) {
     this.body.position.set(x, y, z);
     this.body.velocity.set(0, 0, 0);
+    this.velX = 0;
+    this.velZ = 0;
+    this.peakAirY = y;
   }
 
-  setPaused(flag) {
+  /**
+   * Determines ground surface material for 5-surface footstep synthesis.
+   */
+  detectSurface() {
+    const phase = this.state.data.phase;
+    const x = this.body.position.x;
+    const z = this.body.position.z;
+    if (phase === 'elevator') return 'metal';
+    if (phase === 'day13') return 'tile';
+    if (phase === 'casino') {
+      return z > 11.2 ? 'tile' : 'carpet';
+    }
+    // Outdoor Lobby: marble plaza center, wooden shop porches, grass lawns
+    if (Math.abs(x) < 4.8 && z > -18 && z < 11.5) return 'tile';
+    if (Math.abs(x) > 9.5 && Math.abs(z) < 9.5) return 'wood';
+    return 'grass';
+  }
+
+  setPaused(flag, opts = {}) {
+    const { relock = false, viaEsc = false } = opts;
     this.paused = flag;
+    this.hasMousePos = false;
     if (flag) {
+      this.wantsPointerLock = false;
       this.keys.clear();
       this.chargingThrow = false;
       this.throwCharge = 0;
       if (document.pointerLockElement === this.domElement) {
         document.exitPointerLock?.();
       }
+      this.syncResumeHint();
+    } else {
+      this.wantsPointerLock = true;
+      const alreadyLocked = document.pointerLockElement === this.domElement;
+      this.isLocked = alreadyLocked;
+      if (alreadyLocked) {
+        this.suppressNextClickAction = false;
+      } else if (relock && !viaEsc) {
+        this.suppressNextClickAction = false;
+        this.requestLockNow();
+      } else if (!this.pointerLockUnsupported) {
+        this.suppressNextClickAction = true;
+      }
+      this.syncResumeHint();
     }
   }
 
   update(dt) {
     if (this.paused) return;
 
+    const mv = CONFIG.MOVEMENT;
+    // Arrow-key camera look fallback
+    const keyLookSens = 2.1 * this.state.settings.sensitivity * dt;
+    if (this.keys.has('ArrowLeft'))  this.yaw += keyLookSens * (this.state.settings.invertX ? -1 : 1);
+    if (this.keys.has('ArrowRight')) this.yaw -= keyLookSens * (this.state.settings.invertX ? -1 : 1);
+    if (this.keys.has('ArrowUp'))    this.pitch = Math.min(Math.PI / 2 - 0.08, this.pitch + keyLookSens * (this.state.settings.invertY ? -1 : 1));
+    if (this.keys.has('ArrowDown'))  this.pitch = Math.max(-Math.PI / 2 + 0.08, this.pitch - keyLookSens * (this.state.settings.invertY ? -1 : 1));
+    // Smooth 360-degree screen-edge turning when pointer lock is unavailable in preview
+    const isLockedNow = this.isLocked || document.pointerLockElement === this.domElement;
+    if (!isLockedNow && this.wantsPointerLock && this.cursorInView) {
+      const edgeZone = 0.12;
+      const invX = this.state.settings.invertX ? -1 : 1;
+      if (this.hoverNormX < edgeZone) {
+        const t = (edgeZone - this.hoverNormX) / edgeZone;
+        this.yaw += t * 2.2 * this.state.settings.sensitivity * dt * invX;
+      } else if (this.hoverNormX > 1 - edgeZone) {
+        const t = (this.hoverNormX - (1 - edgeZone)) / edgeZone;
+        this.yaw -= t * 2.2 * this.state.settings.sensitivity * dt * invX;
+      }
+    }
     let gpMoveX = 0, gpMoveZ = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads[0];
@@ -312,14 +587,18 @@ export class PlayerController {
       this._gpUseHeld = !!gp.buttons[2]?.pressed;
     }
 
-    let isMoving = false;
+    const hasBody = this.state.data.bodyParts.body;
+    const kb = this.state.settings.keybinds;
+    const crouching = this.keys.has(kb.crouch);
+    let strafeInput = 0;
     let isSprinting = false;
 
     if (this.state.data.inCardboardBox) {
       this.body.position.set(this.spawnBoxPos.x, this.spawnBoxPos.y, this.spawnBoxPos.z);
       this.body.velocity.set(0, 0, 0);
+      this.velX = 0;
+      this.velZ = 0;
     } else {
-      const kb = this.state.settings.keybinds;
       let moveX = gpMoveX;
       let moveZ = gpMoveZ;
       if (this.keys.has(kb.forward)) moveZ -= 1;
@@ -327,53 +606,114 @@ export class PlayerController {
       if (this.keys.has(kb.left)) moveX -= 1;
       if (this.keys.has(kb.right)) moveX += 1;
 
-      const hasBody = this.state.data.bodyParts.body;
-      const crouching = this.keys.has(kb.crouch);
+      strafeInput = THREE.MathUtils.clamp(moveX, -1, 1);
+      const inputLen = Math.hypot(moveX, moveZ);
       const wantsSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      isSprinting = hasBody && !crouching && wantsSprint && Math.hypot(moveX, moveZ) > 0.1;
+      isSprinting = hasBody && !crouching && wantsSprint && inputLen > 0.1;
 
-      const speed = !hasBody
+      const maxSpeed = !hasBody
         ? CONFIG.PLAYER.ROLL_SPEED
         : (crouching ? CONFIG.PLAYER.CROUCH_SPEED : (isSprinting ? CONFIG.PLAYER.SPRINT_SPEED : CONFIG.PLAYER.MOVE_SPEED));
 
-      const len = Math.hypot(moveX, moveZ);
-      if (len > 0.01) {
-        isMoving = true;
-        moveX /= len;
-        moveZ /= len;
+      let targetVX = 0;
+      let targetVZ = 0;
+      if (inputLen > 0.01) {
+        const nx = moveX / inputLen;
+        const nz = moveZ / inputLen;
         const sin = Math.sin(this.yaw);
         const cos = Math.cos(this.yaw);
-        this.body.velocity.x = (moveX * cos + moveZ * sin) * speed;
-        this.body.velocity.z = (-moveX * sin + moveZ * cos) * speed;
+        targetVX = (nx * cos + nz * sin) * maxSpeed;
+        targetVZ = (-nx * sin + nz * cos) * maxSpeed;
         if (!hasBody) this.rollAngle += dt * 7.5;
-      } else {
-        this.body.velocity.x *= 0.78;
-        this.body.velocity.z *= 0.78;
       }
 
-      if (this.body.position.y <= 0.15 && Math.abs(this.body.velocity.y) < 0.2) {
+      // Smooth acceleration & deceleration
+      const accelRate = this.grounded
+        ? (inputLen > 0.01 ? mv.ACCEL_GROUND : mv.DECEL_GROUND)
+        : mv.ACCEL_AIR;
+      const step = Math.min(1, accelRate * dt / Math.max(1, maxSpeed));
+      this.velX = THREE.MathUtils.lerp(this.velX, targetVX, Math.min(1, accelRate * dt * 0.28 + step * 0.4));
+      this.velZ = THREE.MathUtils.lerp(this.velZ, targetVZ, Math.min(1, accelRate * dt * 0.28 + step * 0.4));
+      if (inputLen <= 0.01 && Math.hypot(this.velX, this.velZ) < 0.08) {
+        this.velX = 0;
+        this.velZ = 0;
+      }
+
+      this.body.velocity.x = this.velX;
+      this.body.velocity.z = this.velZ;
+
+      if (this.body.position.y <= 0.15 && Math.abs(this.body.velocity.y) < 0.25) {
         this.grounded = true;
         this.jumpsRemaining = CONFIG.PLAYER.MAX_JUMPS;
       }
     }
 
-    // Smooth camera height + subtle head bob
-    const hasBody = this.state.data.bodyParts.body;
-    const crouching = this.keys.has(this.state.settings.keybinds.crouch);
+    // Track peak height while airborne & trigger spring landing dip on touchdown
+    if (!this.grounded) {
+      this.peakAirY = Math.max(this.peakAirY, this.body.position.y);
+    } else if (!this.wasGrounded) {
+      const fallHeight = Math.max(0, this.peakAirY - this.body.position.y);
+      if (fallHeight > 0.22) {
+        const impact = Math.min(1.0, fallHeight / 2.6);
+        this.landDipVel -= impact * 1.95;
+        this.sound.playLand(this.detectSurface(), impact);
+      }
+      this.peakAirY = this.body.position.y;
+    }
+    this.wasGrounded = this.grounded;
+
+    // Damped spring for landing camera dip
+    const springForce = -mv.LAND_SPRING_STIFFNESS * this.landDipPos - mv.LAND_SPRING_DAMPING * this.landDipVel;
+    this.landDipVel += springForce * dt;
+    this.landDipPos = THREE.MathUtils.clamp(this.landDipPos + this.landDipVel * dt, -mv.LAND_DIP_MAX, 0.04);
+
+    // Smooth camera height
     const targetH = this.state.data.inCardboardBox
       ? 1.05
       : (!hasBody ? CONFIG.PLAYER.ROLL_HEIGHT : (crouching ? CONFIG.PLAYER.CROUCH_HEIGHT : CONFIG.PLAYER.EYE_HEIGHT));
     this.currentHeight += (targetH - this.currentHeight) * Math.min(1, dt * 12);
 
-    let bobY = 0;
-    let bobX = 0;
-    if (isMoving && this.grounded && hasBody) {
-      this.bobTimer += dt * (isSprinting ? CONFIG.PLAYER.HEAD_BOB_FREQ * 1.25 : CONFIG.PLAYER.HEAD_BOB_FREQ);
-      bobY = Math.sin(this.bobTimer) * CONFIG.PLAYER.HEAD_BOB_AMP * (isSprinting ? 1.35 : 1.0);
-      bobX = Math.cos(this.bobTimer * 0.5) * CONFIG.PLAYER.HEAD_BOB_AMP * 0.45;
-    } else {
-      this.bobTimer = 0;
+    // Distance-based Head Bob + Half-Frequency Horizontal Sway + Footsteps on Bob Low Points
+    const horizSpeed = Math.hypot(this.velX, this.velZ);
+    const movingGrounded = this.grounded && hasBody && horizSpeed > 0.35 && !this.state.data.inCardboardBox;
+    const targetBobWeight = movingGrounded ? Math.min(1, horizSpeed / 2.4) : 0;
+    this.bobWeight += (targetBobWeight - this.bobWeight) * Math.min(1, dt * mv.BOB_FADE_SPEED);
+
+    const stride = isSprinting ? mv.BOB_STRIDE_SPRINT : (crouching ? mv.BOB_STRIDE_CROUCH : mv.BOB_STRIDE_WALK);
+    const ampY = isSprinting ? mv.BOB_AMP_Y_SPRINT : (crouching ? mv.BOB_AMP_Y_CROUCH : mv.BOB_AMP_Y_WALK);
+    const ampX = isSprinting ? mv.BOB_AMP_X_SPRINT : (crouching ? mv.BOB_AMP_X_CROUCH : mv.BOB_AMP_X_WALK);
+
+    if (movingGrounded) {
+      const dist = horizSpeed * dt;
+      this.bobPhase += (dist / stride) * Math.PI * 2;
+      // Footstep fires at each half-cycle trough (left foot & right foot)
+      const halfCount = Math.floor((this.bobPhase + Math.PI * 0.25) / Math.PI);
+      if (halfCount !== this.lastStepHalf) {
+        this.lastStepHalf = halfCount;
+        this.sound.playFootstep(this.detectSurface(), isSprinting, crouching);
+      }
     }
+
+    const bobEnabled = this.state.settings.headBobEnabled !== false;
+    // Smooth cosine figure-8 gait + low-pass filter to eliminate abrupt or robotic motion
+    const targetBobY = -Math.cos(this.bobPhase * 2) * ampY * this.bobWeight;
+    const targetBobX = Math.sin(this.bobPhase) * ampX * this.bobWeight;
+    const targetBobPitch = Math.sin(this.bobPhase * 2) * 0.0032 * this.bobWeight;
+    const smoothK = Math.min(1, dt * 12.0);
+    this.smoothBobY += (targetBobY - this.smoothBobY) * smoothK;
+    this.smoothBobX += (targetBobX - this.smoothBobX) * smoothK;
+    this.smoothBobPitch += (targetBobPitch - this.smoothBobPitch) * smoothK;
+    const rawBobY = this.smoothBobY;
+    const rawBobX = this.smoothBobX;
+    const bobY = bobEnabled ? this.smoothBobY : 0;
+    const bobX = bobEnabled ? this.smoothBobX : 0;
+    const bobPitch = bobEnabled ? this.smoothBobPitch : 0;
+
+    // Subtle camera roll (1-2 deg) when strafing left/right
+    const targetRoll = (bobEnabled && this.grounded && hasBody)
+      ? -strafeInput * THREE.MathUtils.degToRad(mv.STRAFE_ROLL_DEG) * Math.min(1, horizSpeed / 3.0)
+      : 0;
+    this.strafeRoll += (targetRoll - this.strafeRoll) * Math.min(1, dt * 10);
 
     // Smooth FOV transition (sprint / focus mode)
     const targetFov = this.overrideFov ?? (isSprinting ? CONFIG.PLAYER.SPRINT_FOV : CONFIG.PLAYER.BASE_FOV);
@@ -396,26 +736,33 @@ export class PlayerController {
       this.shakeIntensity = 0;
     }
 
+    // Apply lateral bob in camera-local right direction
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
     this.camera.position.set(
-      this.body.position.x + bobX + shakeX,
-      this.body.position.y + this.currentHeight + bobY + shakeY,
-      this.body.position.z
+      this.body.position.x + rightX * bobX + shakeX,
+      this.body.position.y + this.currentHeight + bobY + this.landDipPos + shakeY,
+      this.body.position.z + rightZ * bobX
     );
 
     const euler = new THREE.Euler(
-      this.pitch,
+      this.pitch + bobPitch,
       this.yaw,
-      (!hasBody ? Math.sin(this.rollAngle) * 0.45 : 0) + this.drunkRoll + shakeRot,
+      (!hasBody ? Math.sin(this.rollAngle) * 0.45 : 0) + this.strafeRoll + this.drunkRoll + shakeRot,
       'YXZ'
     );
     this.camera.quaternion.setFromEuler(euler);
 
-    // Floating held-object sway + charge pull-back
+    // Held-object walk cycle sway + mouse-turn lag
     this.floatTime += dt;
-    this.swayX *= Math.pow(0.84, dt * 60);
-    this.swayY *= Math.pow(0.84, dt * 60);
-    const floatY = Math.sin(this.floatTime * 2.6) * 0.014 + bobY * 0.45;
-    const floatX = Math.cos(this.floatTime * 1.4) * 0.008 + bobX * 0.4;
+    const lagK = Math.min(1, dt * mv.VIEWMODEL_LAG_SPEED);
+    this.swayX += (this.swayTargetX - this.swayX) * lagK;
+    this.swayY += (this.swayTargetY - this.swayY) * lagK;
+    this.swayTargetX *= Math.pow(0.82, dt * 60);
+    this.swayTargetY *= Math.pow(0.82, dt * 60);
+
+    const floatY = Math.sin(this.floatTime * 2.4) * 0.011 + rawBobY * 0.65 + this.landDipPos * 0.35;
+    const floatX = Math.cos(this.floatTime * 1.3) * 0.007 + rawBobX * 0.75;
 
     if (this.chargingThrow) {
       this.throwCharge = Math.min(CONFIG.PLAYER.THROW_CHARGE_TIME, this.throwCharge + dt);
@@ -435,7 +782,7 @@ export class PlayerController {
       const swing = Math.sin(this.batSwingAnim * Math.PI);
       this.vmBat.rotation.set(0.3 - swing * 1.4, swing * 0.9, -0.25 + swing * 0.6);
     } else {
-      this.vmBat.rotation.set(0.3, 0, -0.25);
+      this.vmBat.rotation.set(0.3 + this.swayY * 1.2, this.swayX * 1.4, -0.25);
       this.vmBat.position.set(0.36 + this.swayX + floatX, -0.35 + this.swayY + floatY, -0.52);
     }
   }

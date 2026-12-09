@@ -4,7 +4,18 @@ import { i18n } from './i18n.js';
 import { MATS, FONT_STACK } from './materials.js';
 import { StylizedCharacter } from './characters.js';
 import { MachineBase } from './machines/machine_base.js';
-import { ALL_GAMES } from './games/floors23.js';
+import { RouletteController } from './machines/roulette/controller.js';
+import { WheelOfFortuneController } from './machines/wheel_of_fortune/controller.js';
+import { SlotsController } from './machines/slots/controller.js';
+import { DuckRaceController } from './machines/duck_race/controller.js';
+import { BlackjackController } from './machines/blackjack/controller.js';
+import { StreetCrapsController } from './machines/street_craps/controller.js';
+import { MoneyWheelController } from './machines/money_wheel/controller.js';
+import { PenguinCrossController } from './machines/penguin_cross/controller.js';
+import { CrashController } from './machines/crash/controller.js';
+import { HiLoController } from './machines/hilo/controller.js';
+import { KenoController } from './machines/keno/controller.js';
+import { PlinkoController } from './machines/plinko/controller.js';
 import { SeededRNG } from './rng.js';
 
 function makeNeonSign(textOrFn, bg = '#0f172a', fg = '#facc15', subOrFn = '') {
@@ -63,8 +74,9 @@ const TABLE_VISUALS = {
  * Elevator Scene (Jeff Booth's Paradise) — updates floor banner dynamically.
  */
 export class ElevatorScene {
-  constructor({ scene, interact, state, sound, ui, onStepOntoFloor }) {
+  constructor({ scene, physics, interact, state, sound, ui, onStepOntoFloor }) {
     this.scene = scene;
+    this.physics = physics;
     this.interact = interact;
     this.state = state;
     this.sound = sound;
@@ -107,13 +119,20 @@ export class ElevatorScene {
     sSign.position.set(0, 2.55, 0);
     sketchy.add(sSign);
     this.root.add(sketchy);
+    if (this.physics) {
+      this.physics.addStaticBox(-2.1, 1.0, -1.6, 0.9, 2.2, 0.9, 0.65, 'elevator');
+      this.physics.addStaticBox(0, 2.0, -3.5, 7.0, 4.2, 0.3, 0, 'elevator');
+      this.physics.addStaticBox(0, 2.0,  3.5, 7.0, 4.2, 0.3, 0, 'elevator');
+      this.physics.addStaticBox(-3.5, 2.0, 0, 0.3, 4.2, 7.0, 0, 'elevator');
+      this.physics.addStaticBox( 3.5, 2.0, 0, 0.3, 4.2, 7.0, 0, 'elevator');
+    }
 
     this.interact.register(sketchy, {
       isEnabled: () => this.root.visible,
       label: () => {
         const pending = this.state.data.purchasedForElevator.length;
-        if (this.state.data.sketchyCollected) return '[E] Sketchy Guy ("Already gave ya the goods!")';
-        return pending > 0 ? `[E] Collect ${pending} Purchased Item(s) from Sketchy Guy` : '[E] Talk to Sketchy Guy (No items bought today)';
+        if (this.state.data.sketchyCollected) return i18n.pick('[E] Sketchy Guy ("Already gave ya the goods!")', '[E] 可疑家伙（“东西都给你啦！”）');
+        return pending > 0 ? i18n.pick(`[E] Collect ${pending} Purchased Item(s) from Sketchy Guy`, `[E] 从可疑家伙处领取 ${pending} 件道具`) : i18n.pick('[E] Talk to Sketchy Guy (No items bought today)', '[E] 与可疑家伙交谈（今天未购买道具）');
       },
       onInteract: () => {
         if (this.state.data.sketchyCollected) {
@@ -140,7 +159,7 @@ export class ElevatorScene {
       isEnabled: () => this.root.visible,
       label: () => {
         const fc = this.state.getFloorConfig();
-        return `[E] Open Doors -> Floor ${fc.floor}: ${fc.name} (Starts Timer!)`;
+        return i18n.pick(`[E] Open Doors -> Floor ${fc.floor}: ${i18n.floorName(fc.floor)} (Starts Timer!)`, `[E] 打开电梯门 -> 第${fc.floor}层：${i18n.floorName(fc.floor)}（开始计时！）`);
       },
       onInteract: () => {
         this.sound.playElevatorDing();
@@ -169,17 +188,18 @@ export class ElevatorScene {
  * and seeded placement of any of the 16 casino games.
  */
 export class CasinoFloorScene {
-  constructor({ scene, interact, state, sound, ui, particles, focusMode, player, postfx, getNet }) {
+  constructor({ scene, physics, interact, state, sound, ui, particles, player, postfx, getNet, getItems }) {
     this.scene = scene;
+    this.physics = physics;
     this.interact = interact;
     this.state = state;
     this.sound = sound;
     this.ui = ui;
     this.particles = particles;
-    this.focusMode = focusMode;
     this.player = player;
     this.postfx = postfx;
     this.getNet = getNet;
+    this.getItems = getItems;
 
     this.root = new THREE.Group();
     this.root.visible = false;
@@ -236,7 +256,7 @@ export class CasinoFloorScene {
     exitDoor.position.set(0, 1.8, 15.1);
     const exitSign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.6, 0.9),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign('END DAY / SETTLE', '#0f172a', '#4ade80', 'CASH OUT EARLY'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')), side: THREE.DoubleSide })
     );
     exitSign.position.set(0, 4.2, 15.0);
     this.root.add(exitDoor, exitSign);
@@ -244,8 +264,8 @@ export class CasinoFloorScene {
     this.interact.register(exitDoor, {
       isEnabled: () => this.root.visible,
       label: () => (this.state.data.balance >= this.state.data.quota
-        ? '[E] Quota Met! Cash Out & End Day Early'
-        : '[E] End Day Early (Warning: Quota Not Met Yet!)'),
+        ? i18n.pick('[E] Quota Met! Cash Out & End Day Early', '[E] 配额已达标！提前提现并结束本日')
+        : i18n.pick('[E] End Day Early (Warning: Quota Not Met Yet!)', '[E] 提前结束本日（警告：尚未达到配额！）')),
       onInteract: () => {
         this.sound.playElevatorDing();
         this.state.settleDay('early_exit');
@@ -254,6 +274,9 @@ export class CasinoFloorScene {
   }
 
   rebuildSeededTables() {
+    for (const mach of this.machines) {
+      mach.disposeInteractions?.();
+    }
     for (const m of this.tableMeshes) {
       this.interact.unregister(m);
       this.tablesGroup.remove(m);
@@ -278,6 +301,15 @@ export class CasinoFloorScene {
       { x:  10.5, z:  4.5, rotY: -0.35 },
     ];
 
+    if (this.physics) {
+      this.physics.clearGroup('casino');
+      // Solid room walls
+      this.physics.addStaticBox(0, 4, -15.5, 36, 8, 0.8, 0, 'casino');
+      this.physics.addStaticBox(0, 4,  15.5, 36, 8, 0.8, 0, 'casino');
+      this.physics.addStaticBox(-17.5, 4, 0, 0.8, 8, 32, 0, 'casino');
+      this.physics.addStaticBox( 17.5, 4, 0, 0.8, 8, 32, 0, 'casino');
+    }
+
     this.state.data.floorTableOrder.slice(0, 6).forEach((gameId, idx) => {
       const slot = slots[idx];
       if (!slot) return;
@@ -287,13 +319,36 @@ export class CasinoFloorScene {
       this.tablesGroup.add(g);
       this.tableMeshes.push(g);
       this.tablePositions.push({ gameId, x: slot.x, z: slot.z });
+
+      if (this.physics) {
+        const dimsMap = {
+          roulette:         { w: 2.65, h: 1.85, d: 1.55, px: 1.56, pz: 0.62, pr: -0.38 },
+          wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36 },
+          slots:            { w: 1.50, h: 2.05, d: 1.10, px: 1.24, pz: 0.50, pr: -0.38 },
+          duck_race:        { w: 3.10, h: 1.80, d: 1.45, px: 1.78, pz: 0.56, pr: -0.36 },
+          blackjack:        { w: 2.35, h: 1.85, d: 1.45, px: 1.46, pz: 0.62, pr: -0.38 },
+          street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.56, pz: 0.56, pr: -0.36 },
+          money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36 },
+          penguin_cross:    { w: 2.75, h: 1.80, d: 1.42, px: 1.66, pz: 0.56, pr: -0.36 },
+          crash:            { w: 1.85, h: 2.35, d: 1.15, px: 1.40, pz: 0.54, pr: -0.36 },
+          hilo:             { w: 1.78, h: 2.05, d: 1.15, px: 1.38, pz: 0.54, pr: -0.36 },
+          keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.56, pr: -0.36 },
+          plinko:           { w: 1.85, h: 2.40, d: 1.12, px: 1.42, pz: 0.54, pr: -0.36 },
+        };
+        const dims = dimsMap[gameId] || { w: 3.55, h: 2.60, d: 2.35, px: 1.72, pz: 0.68, pr: -0.32 };
+        this.physics.addStaticBox(slot.x, dims.h * 0.5, slot.z, dims.w, dims.h, dims.d, slot.rotY, 'casino');
+        const cosR = Math.cos(slot.rotY);
+        const sinR = Math.sin(slot.rotY);
+        const kx = slot.x + dims.px * cosR + dims.pz * sinR;
+        const kz = slot.z - dims.px * sinR + dims.pz * cosR;
+        this.physics.addStaticBox(kx, 0.72, kz, 0.76, 1.45, 0.68, slot.rotY + dims.pr, 'casino');
+      }
     });
   }
 
   createTableProp(gameId, floorCfg) {
     const meta = TABLE_VISUALS[gameId] || { title: gameId.toUpperCase(), color: 0x334155, accent: 0xfacc15 };
-
-    const machine = new MachineBase({
+    const commonOpts = {
       gameId,
       accentHex: meta.accent,
       floorCfg,
@@ -302,83 +357,71 @@ export class CasinoFloorScene {
       particles: this.particles,
       player: this.player,
       postfx: this.postfx,
-      onOpenOptions: () => {
-        this.focusMode?.exit();
-        this.ui.openTableModal(gameId);
-      },
-      onPlayRound: (bet, isAllIn) => {
-        const game = ALL_GAMES[gameId];
-        if (!game || typeof game.play !== 'function') {
-          this.focusMode?.exit();
-          this.ui.openTableModal(gameId);
-          return;
-        }
-        this.state.addBalance(-bet);
-        const res = game.play(bet, {}, this.quickRng);
-        const payout = res.payout || 0;
-        const won = payout > bet;
-        if (payout > 0) this.state.addBalance(payout, i18n.tableName(gameId));
-        else this.state.addBalance(0, i18n.tableName(gameId));
-        this.state.recordBetOutcome({ gameId, bet, payout, won, isAllIn });
-        if (won) this.sound.playWin();
-        else if (payout === 0) this.sound.playLose();
-        else this.sound.playClick();
-        machine.triggerResultFX({ bet, payout, won });
-        this.getNet?.()?.sendMachinePlay?.({ gameId, bet, payout, won });
-        this.ui.toast(`${i18n.tableName(gameId)}: ${res.summary || (won ? '+' + i18n.formatMoney(payout) : '$0')}`);
-        if (this.state.data.balance <= 0) this.state.settleDay('bankrupt');
-      },
-    });
+      interact: this.interact,
+      isRoomVisible: () => this.root.visible,
+      rng: this.quickRng,
+      getNet: this.getNet,
+      getItems: this.getItems,
+    };
 
-    const mount = machine.mechanismMount;
-    if (gameId === 'roulette' || gameId === 'money_wheel' || gameId === 'wheel_of_fortune') {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.78, 0.18, 24), MATS.gold());
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.34, 16), MATS.chrome());
-      wheel.add(hub);
-      if (gameId === 'roulette') wheel.position.set(-0.35, 0.14, 0);
-      else { wheel.rotation.x = Math.PI / 2; wheel.position.set(0, 0.95, -0.15); }
-      mount.add(wheel);
-      this.animatedProps[gameId] = wheel;
-    } else if (gameId === 'plinko') {
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.5, 0.18), MATS.lacqueredWood('walnut'));
-      board.position.set(0, 0.85, -0.2);
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.35), MATS.glass());
-      glass.position.set(0, 0.85, -0.09);
-      mount.add(board, glass);
+    let machine;
+    if (gameId === 'roulette') {
+      machine = new RouletteController(commonOpts);
+    } else if (gameId === 'wheel_of_fortune') {
+      machine = new WheelOfFortuneController(commonOpts);
+    } else if (gameId === 'slots') {
+      machine = new SlotsController(commonOpts);
+    } else if (gameId === 'duck_race') {
+      machine = new DuckRaceController(commonOpts);
+    } else if (gameId === 'blackjack') {
+      machine = new BlackjackController(commonOpts);
+    } else if (gameId === 'street_craps') {
+      machine = new StreetCrapsController(commonOpts);
+    } else if (gameId === 'money_wheel') {
+      machine = new MoneyWheelController(commonOpts);
+    } else if (gameId === 'penguin_cross') {
+      machine = new PenguinCrossController(commonOpts);
     } else if (gameId === 'crash') {
-      const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 12), MATS.neon(0xf97316, 1.2));
-      rocket.position.set(0, 0.65, 0);
-      mount.add(rocket);
-      this.animatedProps.rocket = rocket;
-    } else if (gameId === 'dragon_tower') {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.6, 0.95), MATS.marble('#3f1d1d', '#facc15'));
-      tower.position.set(0, 0.82, -0.1);
-      mount.add(tower);
+      machine = new CrashController(commonOpts);
+    } else if (gameId === 'hilo') {
+      machine = new HiLoController(commonOpts);
+    } else if (gameId === 'keno') {
+      machine = new KenoController(commonOpts);
+    } else if (gameId === 'plinko') {
+      machine = new PlinkoController(commonOpts);
     } else {
-      const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.32, 16), MATS.chrome());
-      prop.position.set(0, 0.18, 0);
-      mount.add(prop);
+      machine = new MachineBase(commonOpts);
+      const mount = machine.mechanismMount;
+      if (gameId === 'plinko') {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.5, 0.18), MATS.lacqueredWood('walnut'));
+        board.position.set(0, 0.85, -0.2);
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.35), MATS.glass());
+        glass.position.set(0, 0.85, -0.09);
+        mount.add(board, glass);
+      } else if (gameId === 'crash') {
+        const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 24), MATS.neon(0xf97316, 1.2));
+        rocket.position.set(0, 0.65, 0);
+        mount.add(rocket);
+        this.animatedProps.rocket = rocket;
+      } else if (gameId === 'dragon_tower') {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.6, 0.95), MATS.marble('#3f1d1d', '#facc15'));
+        tower.position.set(0, 0.82, -0.1);
+        mount.add(tower);
+      } else {
+        const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.32, 32), MATS.chrome());
+        prop.position.set(0, 0.18, 0);
+        mount.add(prop);
+      }
     }
 
     this.machines.push(machine);
-    this.interact.register(machine.root, {
-      isEnabled: () => this.root.visible,
-      label: () => i18n.t('prompts.useKeypad', { table: i18n.tableName(gameId) }),
-      onInteract: () => {
-        if (this.focusMode) {
-          this.focusMode.enter(machine);
-        } else {
-          this.ui.openTableModal(gameId);
-        }
-      },
-    });
     return machine.root;
   }
 
   triggerRemoteMachineFX(payload) {
     if (!payload) return;
     const m = this.machines.find((x) => x.gameId === payload.gameId);
-    if (m) m.triggerResultFX({ bet: payload.bet, payout: payload.payout, won: payload.won });
+    if (m) m.triggerRemoteMachineFX(payload);
   }
 
   findNearestTable(pos) {
@@ -412,8 +455,9 @@ export class CasinoFloorScene {
  * Left: Double-or-Nothing Coin Flip Pedestal (Heads -> Ending 2, Tails -> Ending 3).
  */
 export class Day13Scene {
-  constructor({ scene, interact, state, sound, ui }) {
+  constructor({ scene, physics, interact, state, sound, ui }) {
     this.scene = scene;
+    this.physics = physics;
     this.interact = interact;
     this.state = state;
     this.sound = sound;
@@ -439,7 +483,7 @@ export class Day13Scene {
 
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(11, 2.2),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign('DAY 13 — THE FINAL CHOICE', '#09090b', '#facc15', 'PAY THE DEBT OR DOUBLE OR NOTHING') })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('DAY 13 — THE FINAL CHOICE', '第13天 — 终极抉择'), '#09090b', '#facc15', () => i18n.pick('PAY THE DEBT OR DOUBLE OR NOTHING', '还清债务 或 孤注一掷')) })
     );
     banner.position.set(0, 5.5, -11.5);
     this.root.add(banner);
@@ -453,15 +497,16 @@ export class Day13Scene {
     screen.position.set(0, 2.2, 0.72);
     const atmSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.2, 1.1),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign('PAY OFF DEBT ATM', '#064e3b', '#6ee7b7', `DEBT: $${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M`), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('PAY OFF DEBT ATM', '还债提款机'), '#064e3b', '#6ee7b7', () => i18n.pick(`DEBT: $${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M`, `债务：$${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M`)), side: THREE.DoubleSide })
     );
     atmSign.position.set(0, 4.3, 0);
     atm.add(atmBody, screen, atmSign);
     this.root.add(atm);
+    this.physics?.addStaticBox(0, 1.7, -6.5, 2.5, 3.4, 1.5, 0, 'day13');
 
     this.interact.register(atm, {
       isEnabled: () => this.root.visible,
-      label: `[E] Pay Off Loan Shark Debt ($${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M) — Safe Ending`,
+      label: () => i18n.pick(`[E] Pay Off Loan Shark Debt ($${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M) — Safe Ending`, `[E] 还清高利贷债务 ($${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M) — 安全结局`),
       onInteract: () => {
         if (this.state.data.balance < CONFIG.CAMPAIGN.FINAL_DEBT) {
           this.sound.playError();
@@ -484,15 +529,16 @@ export class Day13Scene {
     this.giantCoin.position.y = 2.45;
     const coinSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 1.1),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign('DOUBLE OR NOTHING', '#7f1d1d', '#facc15', '50/50 COIN FLIP'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('DOUBLE OR NOTHING', '孤注一掷'), '#7f1d1d', '#facc15', () => i18n.pick('50/50 COIN FLIP', '50/50 抛硬币')), side: THREE.DoubleSide })
     );
     coinSign.position.set(0, 4.1, 0);
     coinPed.add(pillar, this.giantCoin, coinSign);
     this.root.add(coinPed);
+    this.physics?.addStaticBox(-7.5, 1.3, -2.5, 2.3, 2.6, 2.3, 0.45, 'day13');
 
     this.interact.register(coinPed, {
       isEnabled: () => this.root.visible,
-      label: '[E] Flip the Double-or-Nothing Coin (Win Everything or Lose It All!)',
+      label: () => i18n.pick('[E] Flip the Double-or-Nothing Coin (Win Everything or Lose It All!)', '[E] 抛掷孤注一掷硬币（赢走一切或倾家荡产！）'),
       onInteract: () => {
         const won = this.state.flipFinalCoin();
         if (won) this.sound.playWin();

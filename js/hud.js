@@ -3,7 +3,18 @@ import { CONFIG } from './config.js';
 import { i18n } from './i18n.js';
 import { SeededRNG } from './rng.js';
 import { ALL_GAMES } from './games/floors23.js';
-import { buildFloor23Controls, wireFloor23Table } from './table_ui.js';
+import { verifyRoulette200Rounds } from './machines/roulette/logic.js';
+import { verifyWof200Rounds } from './machines/wheel_of_fortune/logic.js';
+import { verifySlots200Rounds } from './machines/slots/logic.js';
+import { verifyDuckRace200Rounds } from './machines/duck_race/logic.js';
+import { verifyBlackjack200Rounds } from './machines/blackjack/logic.js';
+import { verifyCraps200Rounds } from './machines/street_craps/logic.js';
+import { verifyMoneyWheel200Rounds } from './machines/money_wheel/logic.js';
+import { verifyPenguinCross200Rounds } from './machines/penguin_cross/logic.js';
+import { verifyCrash200Rounds } from './machines/crash/logic.js';
+import { verifyHiLo200Rounds } from './machines/hilo/logic.js';
+import { verifyKeno200Rounds } from './machines/keno/logic.js';
+import { verifyPlinko200Rounds } from './machines/plinko/logic.js';
 
 function formatMoney(n) {
   return i18n.formatMoney(n);
@@ -54,9 +65,19 @@ export class HudManager {
     });
     i18n.onChange(() => {
       this.renderHUD();
+      const net = this.getNet?.();
+      this.updateCoopBadge(net ? net.getStatus() : { role: 'offline', roomCode: '', playerCount: 1, maxPlayers: 6 });
       if (this.activeModal === 'pause') this.openPauseModal();
       else if (this.activeModal === 'debug') this.openDebugModal();
+      else if (this.activeModal === 'coop') this.openCoopModal();
+      else if (this.activeModal === 'phone') this.openPhoneModal();
+      else if (this.activeModal === 'shredder') this.openShredderModal();
+      else if (this.activeModal === 'wardrobe') this.openWardrobeModal();
+      else if (this.activeModal === 'limo') this.openLimoModal();
+      else if (this.activeModal === 'newsave') this.openNewSaveModal();
+      else if (this.activeModal === 'board') this.openBoardGameModal();
     });
+    this.updateCoopBadge({ role: 'offline', roomCode: '', playerCount: 1, maxPlayers: 6 });
     this.state.on('daySettled', (summary) => {
       if (summary.met) this.openSummaryModal(summary);
       else this.openPunishmentModal(summary);
@@ -110,8 +131,7 @@ export class HudManager {
       this.sound.ensure();
       this.sound.playClick();
       this.el.startOverlay.classList.add('hidden');
-      this.player.setPaused(false);
-      this.player.domElement.requestPointerLock?.();
+      this.player.setPaused(false, { relock: true, viaEsc: false });
       this.toast(i18n.t('toasts.welcomeLobby'));
     });
 
@@ -168,7 +188,12 @@ export class HudManager {
     if (this.activeModal) return;
     this.emoteOpen = open;
     this.el.emoteWheel.classList.toggle('hidden', !open);
-    if (open && document.pointerLockElement) document.exitPointerLock?.();
+    if (open) {
+      if (document.pointerLockElement) document.exitPointerLock?.();
+    } else if (!this.player.paused) {
+      this.player.wantsPointerLock = true;
+      this.player.requestLockNow();
+    }
   }
 
   openModal(id, title, html, wireFn, lockClose = false) {
@@ -182,20 +207,20 @@ export class HudManager {
     if (wireFn) wireFn(this.el.modalBody);
   }
 
-  closeModal() {
+  closeModal({ viaEsc = false } = {}) {
     if (!this.activeModal || this.modalLocked) return;
     if (this.tableCleanup) { this.tableCleanup(); this.tableCleanup = null; }
     this.activeModal = null;
     this.player.awaitingRebind = false;
     this.el.modalBackdrop.classList.add('hidden');
-    this.player.setPaused(false);
+    this.player.setPaused(false, { relock: !viaEsc, viaEsc });
     this.sound.playClick();
   }
 
-  togglePause() {
+  togglePause(viaEsc = false) {
     if (!this.el.startOverlay.classList.contains('hidden')) return;
     if (this.modalLocked) return;
-    if (this.activeModal) this.closeModal();
+    if (this.activeModal) this.closeModal({ viaEsc });
     else this.openPauseModal();
   }
 
@@ -285,292 +310,13 @@ export class HudManager {
       this.state.setHeldItem(null);
     } else {
       this.state.setHeldItem({ kind: 'item', ...it });
-      this.toast(`Equipped ${it.icon} ${it.name} — Press LMB to use!`);
+      this.toast(i18n.pick(`Equipped ${it.icon} ${it.name} — Press LMB to use!`, `已装备 ${it.icon} ${i18n.itemName(it.id)} — 点击左键使用！`));
     }
     this.sound.playClick();
   }
 
   renderSettingsInputs() {
     this.el.btnMute.textContent = this.state.settings.muted ? '🔇' : '🔊';
-  }
-
-  // =========================================================================
-  // BETTING KEYPAD + FLOOR 1 TABLE GAMES
-  // =========================================================================
-  openTableModal(gameId) {
-    const floorCfg = this.state.getFloorConfig();
-    const bal = this.state.data.balance;
-    const minBet = Math.min(floorCfg.minBet, bal);
-    const effectiveMax = this.getItems?.()?.getTableMaxBet(gameId, floorCfg.maxBet) ?? floorCfg.maxBet;
-    const maxBet = Math.min(effectiveMax, bal);
-    const game = ALL_GAMES[gameId];
-    if (!game) return;
-
-    if (bal <= 0) {
-      this.state.settleDay('bankrupt');
-      return;
-    }
-
-    this.bjState = null;
-    let currentBet = Math.max(minBet, Math.min(maxBet, floorCfg.minBet));
-
-    const buildGameControls = () => {
-      if (gameId === 'roulette') {
-        return `
-          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 mb-2">
-            <button data-opt="red" class="opt-btn py-2 rounded-lg bg-rose-600 text-white text-xs font-black ring-2 ring-yellow-300">RED (2x)</button>
-            <button data-opt="black" class="opt-btn py-2 rounded-lg bg-slate-800 text-white text-xs font-black">BLACK (2x)</button>
-            <button data-opt="odd" class="opt-btn py-2 rounded-lg bg-indigo-700 text-white text-xs font-black">ODD (2x)</button>
-            <button data-opt="even" class="opt-btn py-2 rounded-lg bg-indigo-700 text-white text-xs font-black">EVEN (2x)</button>
-            <button data-opt="dozen1" class="opt-btn py-2 rounded-lg bg-emerald-700 text-white text-xs font-black">1-12 (3x)</button>
-            <button data-opt="single" class="opt-btn py-2 rounded-lg bg-amber-600 text-white text-xs font-black">SINGLE (36x)</button>
-          </div>
-          <div id="roulette-num-wrap" class="hidden mb-2 flex items-center gap-2 text-xs">
-            <span>Number (0–36):</span>
-            <input id="roulette-num" type="number" min="0" max="36" value="17" class="w-20 px-2 py-1 rounded bg-slate-800 border border-slate-600 text-white font-bold" />
-          </div>
-        `;
-      }
-      if (gameId === 'wheel_of_fortune') {
-        const segs = CONFIG.GAMES.WHEEL_OF_FORTUNE.segments.filter((s) => s.id !== 'refund');
-        return `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">` + segs.map((s, i) => `
-          <button data-opt="${s.id}" class="opt-btn py-2.5 px-2 rounded-xl bg-slate-800 border border-slate-600 text-xs font-black text-white ${i === 0 ? 'ring-2 ring-yellow-300' : ''}">
-            ${s.label}<br/><span class="text-amber-300">${s.hitMult}x</span>
-          </button>`).join('') + `</div><p class="text-[11px] text-slate-400 mb-2">Landing on Refund returns 75% of your stake.</p>`;
-      }
-      if (gameId === 'duck_race') {
-        return `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">` + CONFIG.GAMES.DUCK_RACE.ducks.map((d, i) => `
-          <button data-opt="${d.id}" class="opt-btn py-2.5 px-2 rounded-xl bg-slate-800 border border-slate-600 text-xs font-black text-white ${i === 0 ? 'ring-2 ring-yellow-300' : ''}">
-            🦆 ${d.name}<br/><span class="text-emerald-300">${CONFIG.GAMES.DUCK_RACE.winMultiplier}x</span>
-          </button>`).join('') + `</div>`;
-      }
-      if (gameId === 'slots') {
-        const legend = CONFIG.GAMES.SLOTS.symbols.map((s) => `${s.icon} 3×=${s.threeMult}x`).join(' · ');
-        return `<div class="p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-center mb-2">
-          <div id="slot-reels" class="text-4xl tracking-widest py-2">👁️ ☥ 🪷</div>
-          <div class="text-[11px] text-amber-200">${legend}</div>
-        </div>`;
-      }
-      if (gameId === 'street_craps') {
-        return `<div class="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-center mb-2">
-          <div id="craps-dice" class="text-3xl font-black text-white">🎲 🎲</div>
-          <div class="text-[11px] text-emerald-200 mt-1">Come-out: 7/11 Wins (2x) · 2/3 Loses · 12 Refunds 50% · Else roll until Point or 7.</div>
-        </div>`;
-      }
-      if (gameId === 'blackjack') {
-        return `<div id="bj-area" class="p-3 rounded-xl bg-emerald-950/70 border border-emerald-500/40 mb-2 text-center">
-          <div class="text-xs text-emerald-300">Place your bet on the keypad and click DEAL to start a hand.</div>
-        </div>`;
-      }
-      return buildFloor23Controls(gameId);
-    };
-
-    const html = `
-      <div class="space-y-3">
-        <div class="flex items-center justify-between text-xs bg-slate-800/90 px-3 py-2 rounded-xl border border-slate-700">
-          <span>Account: <strong id="tbl-bal" class="text-emerald-400">${formatMoney(bal)}</strong></span>
-          <span>Limits: <strong class="text-amber-300">$${floorCfg.minBet} – $${effectiveMax.toLocaleString()}${effectiveMax > floorCfg.maxBet ? ' ⚡' : ''}</strong></span>
-          <span>Quota: <strong class="text-sky-300">${formatMoney(this.state.data.quota)}</strong></span>
-        </div>
-
-        ${buildGameControls()}
-
-        <!-- Betting Keypad -->
-        <div class="p-3.5 rounded-2xl bg-slate-800/90 border-2 border-sky-500/50 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-bold uppercase text-sky-300">Betting Keypad</span>
-            <input id="kp-bet" type="number" min="${minBet}" max="${maxBet}" value="${currentBet}" class="w-36 px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-400 text-right font-mono font-black text-lg text-amber-300" />
-          </div>
-          <div class="grid grid-cols-5 gap-1.5 text-xs font-black">
-            <button id="kp-min" class="py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600">MIN</button>
-            <button id="kp-half" class="py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600">½</button>
-            <button id="kp-double" class="py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600">2×</button>
-            <button id="kp-max" class="py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600">MAX</button>
-            <button id="kp-allin" class="py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white">ALL-IN</button>
-          </div>
-          <button id="kp-confirm" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-base shadow-lg">
-            ${gameId === 'blackjack' ? 'DEAL HAND' : 'PLACE BET & PLAY'}
-          </button>
-        </div>
-
-        <div id="tbl-result" class="min-h-[48px] p-3 rounded-xl bg-slate-950/90 border border-slate-700 text-center text-sm font-bold text-slate-300">
-          Ready to wager!
-        </div>
-      </div>
-    `;
-
-    this.openModal('table', `🎰 ${game.name}`, html, (root) => {
-      let selectedOpt = gameId === 'roulette' ? 'red' : (gameId === 'wheel_of_fortune' ? 'gold' : '0');
-      const betInput = root.querySelector('#kp-bet');
-      const resBox = root.querySelector('#tbl-result');
-      const balEl = root.querySelector('#tbl-bal');
-      const confirmBtn = root.querySelector('#kp-confirm');
-
-      const clampBet = (v) => {
-        const b = this.state.data.balance;
-        const hi = Math.min(effectiveMax, b);
-        const lo = Math.min(floorCfg.minBet, b);
-        return Math.max(lo, Math.min(hi, Math.round(v)));
-      };
-
-      root.querySelectorAll('.opt-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          root.querySelectorAll('.opt-btn').forEach((b) => b.classList.remove('ring-2', 'ring-yellow-300'));
-          btn.classList.add('ring-2', 'ring-yellow-300');
-          selectedOpt = btn.dataset.opt;
-          const numWrap = root.querySelector('#roulette-num-wrap');
-          if (numWrap) numWrap.classList.toggle('hidden', selectedOpt !== 'single');
-          this.sound.playClick();
-        });
-      });
-
-      root.querySelector('#kp-min').addEventListener('click', () => { betInput.value = clampBet(floorCfg.minBet); this.sound.playClick(); });
-      root.querySelector('#kp-half').addEventListener('click', () => { betInput.value = clampBet(Number(betInput.value) / 2); this.sound.playClick(); });
-      root.querySelector('#kp-double').addEventListener('click', () => { betInput.value = clampBet(Number(betInput.value) * 2); this.sound.playClick(); });
-      root.querySelector('#kp-max').addEventListener('click', () => { betInput.value = clampBet(effectiveMax); this.sound.playClick(); });
-      root.querySelector('#kp-allin').addEventListener('click', () => { betInput.value = this.state.data.balance; this.sound.playClick(); });
-
-      const finishRound = (bet, result, isAllIn) => {
-        const mod = this.getItems?.()?.applyBetModifiers({ bet, payout: result.payout, won: result.won }) || { finalPayout: result.payout, notes: [] };
-        const finalPayout = mod.finalPayout;
-        const noteStr = mod.notes.length ? ' · ' + mod.notes.join(' | ') : '';
-
-        if (finalPayout > 0) this.state.addBalance(finalPayout, game.name);
-        else this.state.addBalance(0, game.name);
-
-        this.state.recordBetOutcome({ gameId, bet, payout: finalPayout, won: finalPayout > bet, isAllIn });
-        balEl.textContent = formatMoney(this.state.data.balance);
-
-        const mult = bet > 0 ? finalPayout / bet : 0;
-        const burstPos = this.player.camera.position.clone().add(new THREE.Vector3(0, 0.2, -1.8).applyQuaternion(this.player.camera.quaternion));
-        if (mult >= 10) {
-          this.particles?.emitCoins(burstPos, 36);
-          this.particles?.emitConfetti(burstPos, 64);
-          this.player.addShake(0.22, 0.55);
-          this.postfx?.triggerFlash(0.62);
-        } else if (finalPayout > bet) {
-          this.particles?.emitCoins(burstPos, 20);
-        }
-        if (finalPayout > bet) {
-          this.sound.playWin();
-          resBox.className = 'min-h-[48px] p-3 rounded-xl bg-emerald-950/90 border border-emerald-400 text-center text-sm font-black text-emerald-300';
-          resBox.textContent = `🎉 ${result.outcome}  (+${formatMoney(finalPayout - bet)} profit · Paid ${formatMoney(finalPayout)})${noteStr}`;
-        } else if (finalPayout > 0) {
-          this.sound.playClick();
-          resBox.className = 'min-h-[48px] p-3 rounded-xl bg-amber-950/90 border border-amber-400 text-center text-sm font-bold text-amber-200';
-          resBox.textContent = `↩️ ${result.outcome}  (Returned ${formatMoney(finalPayout)})${noteStr}`;
-        } else {
-          this.sound.playLose();
-          resBox.className = 'min-h-[48px] p-3 rounded-xl bg-rose-950/90 border border-rose-500 text-center text-sm font-bold text-rose-300';
-          resBox.textContent = `💀 ${result.outcome}  (-${formatMoney(bet)})${noteStr}`;
-        }
-
-        if (this.state.data.balance <= 0) {
-          setTimeout(() => this.state.settleDay('bankrupt'), 750);
-        } else {
-          betInput.value = clampBet(Number(betInput.value));
-        }
-      };
-
-      const renderBlackjack = (isAllIn) => {
-        const st = this.bjState;
-        const area = root.querySelector('#bj-area');
-        const pv = ALL_GAMES.blackjack.handValue(st.player).total;
-        const dCards = st.done ? st.dealer.map((c) => c.label).join(' ') : `${st.dealer[0].label} 🂠`;
-        const dv = st.done ? ALL_GAMES.blackjack.handValue(st.dealer).total : '?';
-        const canDouble = !st.done && st.player.length === 2 && this.state.data.balance >= st.bet;
-
-        area.innerHTML = `
-          <div class="text-xs text-slate-300">Dealer (${dv}): <span class="text-lg font-black text-white ml-1">${dCards}</span></div>
-          <div class="text-xs text-emerald-300 mt-1">You (${pv}): <span class="text-lg font-black text-amber-300 ml-1">${st.player.map(c => c.label).join(' ')}</span></div>
-          ${!st.done ? `
-            <div class="flex justify-center gap-2 mt-3">
-              <button id="bj-hit" class="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs">HIT</button>
-              <button id="bj-stand" class="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs">STAND</button>
-              ${canDouble ? `<button id="bj-dbl" class="px-4 py-1.5 rounded-lg bg-pink-500 hover:bg-pink-400 text-white font-black text-xs">DOUBLE</button>` : ''}
-            </div>
-          ` : ''}
-        `;
-
-        if (st.done) {
-          confirmBtn.disabled = false;
-          finishRound(st.bet, st.result, isAllIn);
-          this.bjState = null;
-          return;
-        }
-
-        area.querySelector('#bj-hit').addEventListener('click', () => {
-          this.sound.playClick();
-          this.bjState = ALL_GAMES.blackjack.hit(this.bjState, this.tableRng);
-          renderBlackjack(isAllIn);
-        });
-        area.querySelector('#bj-stand').addEventListener('click', () => {
-          this.sound.playClick();
-          this.bjState = ALL_GAMES.blackjack.stand(this.bjState, this.tableRng);
-          renderBlackjack(isAllIn);
-        });
-        area.querySelector('#bj-dbl')?.addEventListener('click', () => {
-          this.sound.playClick();
-          this.state.addBalance(-st.bet);
-          this.bjState = ALL_GAMES.blackjack.double(this.bjState, this.tableRng);
-          renderBlackjack(isAllIn);
-        });
-      };
-
-      const f23 = wireFloor23Table({ gameId, root, rng: this.tableRng, sound: this.sound, finishRound, confirmBtn });
-      this.tableCleanup = f23?.cleanup || null;
-
-      confirmBtn.addEventListener('click', () => {
-        if (this.bjState && !this.bjState.done) return;
-        const rawBet = Math.round(Number(betInput.value));
-        const balNow = this.state.data.balance;
-        if (!rawBet || rawBet <= 0 || rawBet > balNow) {
-          this.sound.playError();
-          this.toast('Invalid bet amount!');
-          return;
-        }
-        const isAllIn = rawBet >= balNow;
-        this.state.addBalance(-rawBet);
-        balEl.textContent = formatMoney(this.state.data.balance);
-
-        if (f23) {
-          f23.handleConfirm(rawBet, isAllIn, selectedOpt);
-          return;
-        }
-        if (gameId === 'blackjack') {
-          confirmBtn.disabled = true;
-          this.sound.playClick();
-          this.bjState = ALL_GAMES.blackjack.startHand(rawBet, this.tableRng);
-          renderBlackjack(isAllIn);
-          return;
-        }
-
-        let action = {};
-        if (gameId === 'roulette') {
-          action = { betType: selectedOpt, number: Number(root.querySelector('#roulette-num')?.value || 0) };
-          this.sound.playSpinTick();
-        } else if (gameId === 'wheel_of_fortune') {
-          action = { segmentId: selectedOpt };
-          this.sound.playSpinTick();
-        } else if (gameId === 'duck_race') {
-          action = { duckId: Number(selectedOpt) };
-          this.sound.playPlushie('ducky');
-        } else if (gameId === 'street_craps') {
-          this.sound.playDiceRoll();
-        } else if (gameId === 'slots') {
-          this.sound.playSpinTick();
-        }
-
-        const result = game.play(rawBet, action, this.tableRng);
-        if (gameId === 'slots') {
-          root.querySelector('#slot-reels').textContent = result.details.reels.map((r) => r.icon).join(' ');
-        } else if (gameId === 'street_craps') {
-          const last = result.details.rolls[result.details.rolls.length - 1];
-          root.querySelector('#craps-dice').textContent = `🎲 ${last.d1} + 🎲 ${last.d2} = ${last.sum} (${result.details.rolls.length} roll${result.details.rolls.length > 1 ? 's' : ''})`;
-        }
-        finishRound(rawBet, result, isAllIn);
-      });
-    });
   }
 
   // =========================================================================
@@ -632,7 +378,7 @@ export class HudManager {
     ctx.setLineDash([]);
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 11px Inter, sans-serif';
-    ctx.fillText(`Quota ${formatMoney(quota)}`, pad + 4, Math.max(14, qy - 5));
+    ctx.fillText(`${i18n.pick('Quota', '配额')} ${formatMoney(quota)}`, pad + 4, Math.max(14, qy - 5));
 
     // Balance line
     ctx.strokeStyle = '#34d399';
@@ -689,7 +435,9 @@ export class HudManager {
 
   updateCoopBadge(status) {
     if (!this.el.btnCoop) return;
-    const tag = status.role === 'host' ? `Host ${status.roomCode}` : (status.role === 'client' ? `Room ${status.roomCode}` : 'Co-op');
+    const tag = status.role === 'host'
+      ? `${i18n.pick('Host', '房主')} ${status.roomCode}`
+      : (status.role === 'client' ? `${i18n.pick('Room', '房间')} ${status.roomCode}` : i18n.t('hud.coopBtn'));
     this.el.btnCoop.textContent = `👥 ${tag} (${status.playerCount}/${status.maxPlayers})`;
   }
 
@@ -699,62 +447,62 @@ export class HudManager {
     const st = net.getStatus();
     const playerRows = st.players.map((p) => `
       <div class="flex items-center justify-between px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs">
-        <span class="font-bold text-white">${p.name} ${p.isLocal ? '(You)' : ''} ${p.isBot ? '🤖' : ''}</span>
-        <span class="text-[11px] font-bold ${p.isHost ? 'text-amber-300' : 'text-sky-300'}">${p.isHost ? 'HOST (Authoritative)' : 'GUEST'}</span>
+        <span class="font-bold text-white">${p.name} ${p.isLocal ? i18n.pick('(You)', '（你）') : ''} ${p.isBot ? '🤖' : ''}</span>
+        <span class="text-[11px] font-bold ${p.isHost ? 'text-amber-300' : 'text-sky-300'}">${p.isHost ? i18n.pick('HOST (Authoritative)', '房主（权威主机）') : i18n.pick('GUEST', '成员')}</span>
       </div>
     `).join('');
 
     const html = `
       <div class="space-y-4 text-xs">
         <div class="flex items-center gap-2">
-          <span class="text-slate-300 font-bold">Display Name:</span>
+          <span class="text-slate-300 font-bold">${i18n.pick('Display Name:', '显示名称：')}</span>
           <input id="coop-name" type="text" maxlength="14" value="${st.localName}" class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-white font-bold" />
-          <button id="coop-save-name" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold">Set</button>
+          <button id="coop-save-name" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold">${i18n.pick('Set', '设置')}</button>
         </div>
 
         ${st.role === 'offline' ? `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl bg-indigo-950/70 border border-indigo-400/50 space-y-2">
-              <div class="font-black text-indigo-200 text-sm">Host Private Room (1–6P)</div>
-              <p class="text-slate-300">Your browser is authoritative for bank balance, RNG, and tables. Friends join via room code.</p>
-              <button id="coop-host" class="w-full py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-black">Create Room & Get Code</button>
+              <div class="font-black text-indigo-200 text-sm">${i18n.pick('Host Private Room (1–6P)', '创建私人房间 (1–6人)')}</div>
+              <p class="text-slate-300">${i18n.pick('Your browser is authoritative for bank balance, RNG, and tables. Friends join via room code.', '你的浏览器负责同步余额、随机数与牌桌，好友通过房间码加入。')}</p>
+              <button id="coop-host" class="w-full py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-black">${i18n.pick('Create Room & Get Code', '创建房间并获取房间码')}</button>
             </div>
             <div class="p-3.5 rounded-xl bg-sky-950/70 border border-sky-400/50 space-y-2">
-              <div class="font-black text-sky-200 text-sm">Join Friend's Room</div>
-              <input id="coop-code" type="text" maxlength="6" placeholder="6-CHAR CODE" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-400 text-center font-mono font-black text-base uppercase text-amber-300" />
-              <button id="coop-join" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black">Join Room</button>
+              <div class="font-black text-sky-200 text-sm">${i18n.pick("Join Friend's Room", '加入好友房间')}</div>
+              <input id="coop-code" type="text" maxlength="6" placeholder="${i18n.pick('6-CHAR CODE', '输入6位房间码')}" class="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-sky-400 text-center font-mono font-black text-base uppercase text-amber-300" />
+              <button id="coop-join" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black">${i18n.pick('Join Room', '加入房间')}</button>
             </div>
           </div>
         ` : `
           <div class="p-3.5 rounded-xl bg-emerald-950/70 border border-emerald-400/60 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="text-emerald-300 font-bold uppercase">Connected (${st.role.toUpperCase()})</div>
+              <div class="text-emerald-300 font-bold uppercase">${i18n.pick('Connected', '已连接')} (${st.role === 'host' ? i18n.pick('HOST', '房主') : i18n.pick('GUEST', '成员')})</div>
               <div class="text-xl font-mono font-black text-amber-300 tracking-widest">${st.roomCode}</div>
             </div>
             <div class="flex gap-2">
-              <button id="coop-copy" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black">Copy Code</button>
-              <button id="coop-leave" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black">Disconnect</button>
+              <button id="coop-copy" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black">${i18n.pick('Copy Code', '复制房间码')}</button>
+              <button id="coop-leave" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-black">${i18n.pick('Disconnect', '断开连接')}</button>
             </div>
           </div>
         `}
 
         <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700 flex items-center justify-between">
           <div>
-            <div class="font-black text-white">🎙️ Proximity Voice Chat (HRTF 3D Audio)</div>
-            <div class="text-slate-400">${this.state.data.bodyParts.mouth ? 'Louder when teammates are nearby, silent when far away.' : '🤐 Disabled — your Mouth was sold at the Body Shredder!'}</div>
+            <div class="font-black text-white">🎙️ ${i18n.pick('Proximity Voice Chat (HRTF 3D Audio)', '近距离 3D 语音聊天')}</div>
+            <div class="text-slate-400">${this.state.data.bodyParts.mouth ? i18n.pick('Louder when teammates are nearby, silent when far away.', '队友越近声音越大，远离则静音。') : i18n.pick('🤐 Disabled — your Mouth was sold at the Body Shredder!', '🤐 已禁用——你的嘴巴已在身体粉碎机中售出！')}</div>
           </div>
           <button id="coop-voice" class="px-3.5 py-2 rounded-xl font-black ${st.voiceEnabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-700 text-white'}">
-            ${st.voiceEnabled ? 'Mic ON' : 'Enable Mic'}
+            ${st.voiceEnabled ? i18n.pick('Mic ON', '麦克风已开') : i18n.pick('Enable Mic', '开启麦克风')}
           </button>
         </div>
 
         <div class="space-y-1.5">
-          <div class="text-slate-400 font-bold uppercase">Players in Room (${st.playerCount}/${st.maxPlayers})</div>
+          <div class="text-slate-400 font-bold uppercase">${i18n.pick('Players in Room', '房间内玩家')} (${st.playerCount}/${st.maxPlayers})</div>
           ${playerRows}
         </div>
       </div>
     `;
-    this.openModal('coop', '👥 Online Co-op & Proximity Voice (WebRTC)', html, (root) => {
+    this.openModal('coop', i18n.pick('👥 Online Co-op & Proximity Voice', '👥 在线联机与近距离语音'), html, (root) => {
       root.querySelector('#coop-save-name').addEventListener('click', () => {
         net.setPlayerName(root.querySelector('#coop-name').value);
         this.sound.playClick();
@@ -765,7 +513,7 @@ export class HudManager {
       root.querySelector('#coop-leave')?.addEventListener('click', () => { net.disconnect(); this.openCoopModal(); });
       root.querySelector('#coop-copy')?.addEventListener('click', () => {
         if (navigator.clipboard?.writeText) navigator.clipboard.writeText(st.roomCode).catch(() => {});
-        this.toast(`Copied Room Code: ${st.roomCode}`);
+        this.toast(i18n.pick(`Copied Room Code: ${st.roomCode}`, `已复制房间码：${st.roomCode}`));
       });
       root.querySelector('#coop-voice').addEventListener('click', async () => {
         await net.toggleVoiceChat();
@@ -777,53 +525,53 @@ export class HudManager {
   openNewSaveModal() {
     const html = `
       <div class="space-y-3 text-xs">
-        <p class="text-slate-300">Configure rules for a new save slot. Rules lock once created!</p>
+        <p class="text-slate-300">${i18n.pick('Configure rules for a new save slot. Rules lock once created!', '配置新存档的规则，创建后规则将锁定！')}</p>
         <div class="grid grid-cols-2 gap-3">
-          <label class="block">Save Slot
+          <label class="block">${i18n.pick('Save Slot', '存档槽位')}
             <select id="ns-slot" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-white">
-              <option value="0">Slot 1</option><option value="1">Slot 2</option><option value="2">Slot 3</option>
+              <option value="0">${i18n.pick('Slot 1', '存档 1')}</option><option value="1">${i18n.pick('Slot 2', '存档 2')}</option><option value="2">${i18n.pick('Slot 3', '存档 3')}</option>
             </select>
           </label>
-          <label class="block">Difficulty
+          <label class="block">${i18n.pick('Difficulty', '难度')}
             <select id="ns-diff" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-white">
-              <option value="easy">Easy (0.85× quota)</option>
-              <option value="normal" selected>Normal (1.0× quota)</option>
-              <option value="hard">Hard (1.25× quota)</option>
+              <option value="easy">${i18n.pick('Easy (0.85× quota)', '简单 (0.85× 配额)')}</option>
+              <option value="normal" selected>${i18n.pick('Normal (1.0× quota)', '普通 (1.0× 配额)')}</option>
+              <option value="hard">${i18n.pick('Hard (1.25× quota)', '困难 (1.25× 配额)')}</option>
             </select>
           </label>
-          <label class="block">Timer Length
+          <label class="block">${i18n.pick('Timer Length', '倒计时长度')}
             <select id="ns-tlen" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-white">
-              <option value="120">2 Minutes</option>
-              <option value="300" selected>5 Minutes (Default)</option>
-              <option value="480">8 Minutes</option>
+              <option value="120">${i18n.pick('2 Minutes', '2 分钟')}</option>
+              <option value="300" selected>${i18n.pick('5 Minutes (Default)', '5 分钟（默认）')}</option>
+              <option value="480">${i18n.pick('8 Minutes', '8 分钟')}</option>
             </select>
           </label>
-          <label class="block">Starting Money
+          <label class="block">${i18n.pick('Starting Money', '初始资金')}
             <select id="ns-money" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-white">
               <option value="500">$500</option>
-              <option value="1000" selected>$1,000 (Default)</option>
+              <option value="1000" selected>${i18n.pick('$1,000 (Default)', '$1,000（默认）')}</option>
               <option value="2500">$2,500</option>
               <option value="10000">$10,000</option>
             </select>
           </label>
-          <label class="block">Starting Tickets
+          <label class="block">${i18n.pick('Starting Tickets', '初始奖券')}
             <select id="ns-tix" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-800 border border-slate-600 text-white">
-              <option value="0">0 Tickets</option>
-              <option value="6" selected>6 Tickets (Default)</option>
-              <option value="15">15 Tickets</option>
+              <option value="0">${i18n.pick('0 Tickets', '0 张奖券')}</option>
+              <option value="6" selected>${i18n.pick('6 Tickets (Default)', '6 张奖券（默认）')}</option>
+              <option value="15">${i18n.pick('15 Tickets', '15 张奖券')}</option>
             </select>
           </label>
           <div class="flex flex-col justify-center gap-2 pt-3">
-            <label class="flex items-center gap-2"><input id="ns-timer" type="checkbox" checked /> Casino Timer Enabled</label>
-            <label class="flex items-center gap-2"><input id="ns-endless" type="checkbox" /> Endless Mode (No Day 13)</label>
+            <label class="flex items-center gap-2"><input id="ns-timer" type="checkbox" checked /> ${i18n.pick('Casino Timer Enabled', '启用赌场倒计时')}</label>
+            <label class="flex items-center gap-2"><input id="ns-endless" type="checkbox" /> ${i18n.pick('Endless Mode (No Day 13)', '无尽模式（无第13天结局）')}</label>
           </div>
         </div>
         <button id="ns-create" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm">
-          Lock Rules & Start New Campaign
+          ${i18n.pick('Lock Rules & Start New Campaign', '锁定规则并开始新周目')}
         </button>
       </div>
     `;
-    this.openModal('newsave', '📝 Create New Save (Locked Rules)', html, (root) => {
+    this.openModal('newsave', i18n.pick('📝 Create New Save (Locked Rules)', '📝 新建存档（锁定规则）'), html, (root) => {
       root.querySelector('#ns-create').addEventListener('click', () => {
         this.state.activeSlot = Number(root.querySelector('#ns-slot').value);
         this.state.resetRun({
@@ -837,7 +585,7 @@ export class HudManager {
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.sound.playCashRegister();
         this.closeModal();
-        this.toast(`Created Slot ${this.state.activeSlot + 1} with locked rules!`);
+        this.toast(i18n.pick(`Created Slot ${this.state.activeSlot + 1} with locked rules!`, `已创建并锁定存档 ${this.state.activeSlot + 1}！`));
       });
     });
   }
@@ -845,25 +593,25 @@ export class HudManager {
   openEndingModal(kind) {
     const endings = {
       debt_paid: {
-        title: '🏆 ENDING 1 / 3 — DEBT PAID!',
+        title: i18n.pick('🏆 ENDING 1 / 3 — DEBT PAID!', '🏆 结局 1 / 3 — 还清债务！'),
         emoji: '💵🏖️',
         bg: 'bg-emerald-950 border-emerald-400',
-        headline: 'Free From the Loan Shark!',
-        text: "You wired the full debt at the Penthouse ATM. The Loan Shark tips his hat, cancels your contract, and you walk out of Jeff Booth's Paradise with your freedom intact.",
+        headline: i18n.pick('Free From the Loan Shark!', '彻底摆脱高利贷鲨鱼！'),
+        text: i18n.pick("You wired the full debt at the Penthouse ATM. The Loan Shark tips his hat, cancels your contract, and you walk out of Jeff Booth's Paradise with your freedom intact.", '你在顶层提款机还清了全部债务。高利贷鲨鱼脱帽致意并销毁了契约，你重获自由走出鲨鱼天堂！'),
       },
       coin_won: {
-        title: '👑 ENDING 2 / 3 — DOUBLE OR NOTHING WON!',
+        title: i18n.pick('👑 ENDING 2 / 3 — DOUBLE OR NOTHING WON!', '👑 结局 2 / 3 — 孤注一掷大获全胜！'),
         emoji: '🪙👑',
         bg: 'bg-amber-950 border-amber-400',
-        headline: "HEADS! You Own Jeff Booth's Paradise!",
-        text: 'The giant gold coin lands HEADS! The Loan Shark hands over the keys to the entire 4-floor casino tower. You are the new boss of Paradise!',
+        headline: i18n.pick("HEADS! You Own Jeff Booth's Paradise!", '正面！你成了鲨鱼天堂的新老板！'),
+        text: i18n.pick('The giant gold coin lands HEADS! The Loan Shark hands over the keys to the entire 4-floor casino tower. You are the new boss of Paradise!', '巨型金币正面朝上！高利贷鲨鱼交出了整座四层赌场的钥匙，你成了新主人！'),
       },
       coin_lost: {
-        title: '💀 ENDING 3 / 3 — DOUBLE OR NOTHING LOST!',
+        title: i18n.pick('💀 ENDING 3 / 3 — DOUBLE OR NOTHING LOST!', '💀 结局 3 / 3 — 孤注一掷满盘皆输！'),
         emoji: '🪙🦈',
         bg: 'bg-rose-950 border-rose-500',
-        headline: 'TAILS! Shark Bait Forever!',
-        text: 'The coin lands TAILS! Every last dollar vanishes back into the vault, and the trapdoor beneath the penthouse opens straight into the shark tank.',
+        headline: i18n.pick('TAILS! Shark Bait Forever!', '反面！沦为鲨鱼饵！'),
+        text: i18n.pick('The coin lands TAILS! Every last dollar vanishes back into the vault, and the trapdoor beneath the penthouse opens straight into the shark tank.', '金币反面朝上！所有资金瞬间清零，顶层地板打开，你掉进了鲨鱼池。'),
       },
     }[kind];
 
@@ -875,7 +623,7 @@ export class HudManager {
           <p class="text-sm text-slate-200 mt-2">${endings.text}</p>
         </div>
         <button id="btn-end-newrun" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-lg">
-          Start New Campaign
+          ${i18n.pick('Start New Campaign', '开始新周目')}
         </button>
       </div>
     `;
@@ -894,28 +642,28 @@ export class HudManager {
     const html = `
       <div class="space-y-4">
         <div class="p-4 rounded-xl bg-sky-950/70 border border-sky-400/40">
-          <div class="text-xs uppercase tracking-wider text-sky-300 font-bold">Incoming Call — The Loan Shark</div>
-          <p class="mt-1 text-base text-white">"Rise and shine, pal! Day ${d.day} quota is <span class="text-yellow-300 font-extrabold">${formatMoney(d.quota)}</span>. Hit 110% or more for bonus Tickets — miss it and you're shark bait."</p>
+          <div class="text-xs uppercase tracking-wider text-sky-300 font-bold">${i18n.pick('Incoming Call — The Loan Shark', '来电 — 高利贷鲨鱼')}</div>
+          <p class="mt-1 text-base text-white">${i18n.pick(`"Rise and shine, pal! Day ${d.day} quota is <span class="text-yellow-300 font-extrabold">${formatMoney(d.quota)}</span>. Hit 110% or more for bonus Tickets — miss it and you're shark bait."`, `“起床干活了伙计！第 ${d.day} 天配额是 <span class="text-yellow-300 font-extrabold">${formatMoney(d.quota)}</span>。超过 110% 有额外奖券，没达标就喂鲨鱼。”`)}</p>
         </div>
         <div class="p-4 rounded-xl bg-slate-800/80 border border-slate-600">
           <div class="flex items-center justify-between">
-            <span class="text-xs uppercase font-bold text-amber-300">Floor ${d.floor} Challenge</span>
-            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-bold">+${ch.rewardTickets} Tickets</span>
+            <span class="text-xs uppercase font-bold text-amber-300">${i18n.pick(`Floor ${d.floor} Challenge`, `第 ${d.floor} 层挑战`)}</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs font-bold">+${ch.rewardTickets} ${i18n.pick('Tickets', '奖券')}</span>
           </div>
-          <div class="text-lg font-extrabold text-white mt-1">${ch.title}</div>
-          <p class="text-sm text-slate-300 mt-1">${ch.desc}</p>
+          <div class="text-lg font-extrabold text-white mt-1">${i18n.challengeTitle(ch.id)}</div>
+          <p class="text-sm text-slate-300 mt-1">${i18n.challengeDesc(ch.id)}</p>
           <button id="btn-reroll-challenge" class="mt-3 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold">
-            Reroll Challenge (${CONFIG.SHOP.CHALLENGE_REROLL_COST} Ticket)
+            ${i18n.pick(`Reroll Challenge (${CONFIG.SHOP.CHALLENGE_REROLL_COST} Ticket)`, `刷新挑战 (${CONFIG.SHOP.CHALLENGE_REROLL_COST} 奖券)`)}
           </button>
         </div>
-        <div class="text-xs text-slate-400">Day Seed: <code class="text-sky-300">${d.daySeed}</code> · Head to the Limo to depart for Jeff Booth's Paradise!</div>
+        <div class="text-xs text-slate-400">${i18n.pick('Day Seed', '本日种子')}: <code class="text-sky-300">${d.daySeed}</code> · ${i18n.pick("Head to the Limo to depart for Jeff Booth's Paradise!", '前往豪华轿车出发去鲨鱼天堂赌场！')}</div>
       </div>
     `;
-    this.openModal('phone', '📞 Loan Shark Hotline', html, (root) => {
+    this.openModal('phone', i18n.pick('📞 Loan Shark Hotline', '📞 高利贷鲨鱼热线'), html, (root) => {
       root.querySelector('#btn-reroll-challenge').addEventListener('click', () => {
         if (this.state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
           this.sound.playError();
-          this.toast('Not enough Tickets to reroll challenge!');
+          this.toast(i18n.pick('Not enough Tickets to reroll challenge!', '奖券不足，无法刷新挑战！'));
           return;
         }
         this.state.addTickets(-CONFIG.SHOP.CHALLENGE_REROLL_COST);
@@ -934,19 +682,19 @@ export class HudManager {
       return `
         <div class="flex items-center justify-between p-3 rounded-xl bg-slate-800/90 border border-slate-700">
           <div>
-            <div class="font-extrabold text-white">${info.name} <span class="text-xs ml-1 ${owned ? 'text-emerald-400' : 'text-rose-400'}">${owned ? 'ATTACHED' : 'SOLD'}</span></div>
-            <div class="text-xs text-slate-300">${info.desc}</div>
+            <div class="font-extrabold text-white">${i18n.bodyPartName(key)} <span class="text-xs ml-1 ${owned ? 'text-emerald-400' : 'text-rose-400'}">${owned ? i18n.pick('ATTACHED', '完好') : i18n.pick('SOLD', '已售出')}</span></div>
+            <div class="text-xs text-slate-300">${i18n.bodyPartDesc(key)}</div>
           </div>
           ${owned
-            ? `<button data-sell="${key}" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">Sell (+${info.sellTickets} Tix)</button>`
-            : `<button data-buy="${key}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Buy Back (-${info.buybackTickets} Tix)</button>`
+            ? `<button data-sell="${key}" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">${i18n.pick(`Sell (+${info.sellTickets} Tix)`, `出售 (+${info.sellTickets} 奖券)`)}</button>`
+            : `<button data-buy="${key}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">${i18n.pick(`Buy Back (-${info.buybackTickets} Tix)`, `赎回 (-${info.buybackTickets} 奖券)`)}</button>`
           }
         </div>
       `;
     }).join('');
 
-    this.openModal('shredder', '⚙️ Body Shredder', `
-      <p class="text-sm text-slate-300 mb-3">Sell body parts for emergency Tickets. Missing parts carry over every day until bought back!</p>
+    this.openModal('shredder', i18n.pick('⚙️ Body Shredder', '⚙️ 身体粉碎机'), `
+      <p class="text-sm text-slate-300 mb-3">${i18n.pick('Sell body parts for emergency Tickets. Missing parts carry over every day until bought back!', '出售身体部位换取应急奖券。缺失部位会持续到你赎回为止！')}</p>
       <div class="space-y-2.5">${rows}</div>
     `, (root) => {
       root.querySelectorAll('[data-sell]').forEach((btn) => {
@@ -965,7 +713,7 @@ export class HudManager {
           const info = CONFIG.BODY_PARTS[key];
           if (this.state.data.tickets < info.buybackTickets) {
             this.sound.playError();
-            this.toast(`Need ${info.buybackTickets} Tickets!`);
+            this.toast(i18n.pick(`Need ${info.buybackTickets} Tickets!`, `需要 ${info.buybackTickets} 张奖券！`));
             return;
           }
           this.state.addTickets(-info.buybackTickets);
@@ -989,10 +737,10 @@ export class HudManager {
             <span class="text-sm font-bold text-white">${item.name}</span>
           </div>
           ${eq
-            ? `<span class="text-xs font-extrabold text-amber-300">EQUIPPED</span>`
+            ? `<span class="text-xs font-extrabold text-amber-300">${i18n.pick('EQUIPPED', '已装备')}</span>`
             : owned
-              ? `<button data-equip="${type}:${item.id}" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">Equip</button>`
-              : `<button data-buy-cos="${type}:${item.id}:${item.price}" class="px-2.5 py-1 rounded bg-pink-600 hover:bg-pink-500 text-xs font-bold text-white">Buy (${item.price} Tix)</button>`
+              ? `<button data-equip="${type}:${item.id}" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white">${i18n.pick('Equip', '装备')}</button>`
+              : `<button data-buy-cos="${type}:${item.id}:${item.price}" class="px-2.5 py-1 rounded bg-pink-600 hover:bg-pink-500 text-xs font-bold text-white">${i18n.pick(`Buy (${item.price} Tix)`, `购买 (${item.price} 奖券)`)}</button>`
           }
         </div>
       `;
@@ -1000,19 +748,19 @@ export class HudManager {
 
     c.ownedAccessories = c.ownedAccessories || ['none'];
     c.equippedAccessory = c.equippedAccessory || 'none';
-    this.openModal('wardrobe', '🧥 Second-Hand Shop & Wardrobe', `
+    this.openModal('wardrobe', i18n.pick('🧥 Second-Hand Shop & Wardrobe', '🧥 二手服装店与衣柜'), `
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3 p-3 rounded-xl bg-slate-800/80 border border-slate-700">
         <canvas id="wardrobe-preview" width="120" height="120" class="rounded-xl bg-slate-950 border border-slate-600"></canvas>
         <div class="flex-1 text-xs text-slate-300 space-y-1">
-          <div class="text-sm font-black text-white">Live Mirror Preview</div>
-          <div>Tickets balance: <strong class="text-amber-300">${this.state.data.tickets}</strong> (shared with Item Trailer)</div>
-          <div>Teammates in Co-op see your cosmetics & missing body parts!</div>
+          <div class="text-sm font-black text-white">${i18n.pick('Live Mirror Preview', '实时试衣镜预览')}</div>
+          <div>${i18n.pick('Tickets balance:', '当前奖券：')} <strong class="text-amber-300">${this.state.data.tickets}</strong> ${i18n.pick('(shared with Item Trailer)', '（与道具拖车共用）')}</div>
+          <div>${i18n.pick('Teammates in Co-op see your cosmetics & missing body parts!', '联机队友可以看到你的外观和缺失部位！')}</div>
         </div>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div><div class="text-xs uppercase font-bold text-pink-300 mb-2">Hats</div><div class="space-y-1.5">${renderList(CONFIG.COSMETICS.hats, c.ownedHats, c.equippedHat, 'hat')}</div></div>
-        <div><div class="text-xs uppercase font-bold text-sky-300 mb-2">Outfits</div><div class="space-y-1.5">${renderList(CONFIG.COSMETICS.outfits, c.ownedOutfits, c.equippedOutfit, 'outfit')}</div></div>
-        <div><div class="text-xs uppercase font-bold text-amber-300 mb-2">Accessories</div><div class="space-y-1.5">${renderList(CONFIG.COSMETICS.accessories, c.ownedAccessories, c.equippedAccessory, 'acc')}</div></div>
+        <div><div class="text-xs uppercase font-bold text-pink-300 mb-2">${i18n.pick('Hats', '帽子')}</div><div class="space-y-1.5">${renderList(CONFIG.COSMETICS.hats, c.ownedHats, c.equippedHat, 'hat')}</div></div>
+        <div><div class="text-xs uppercase font-bold text-sky-300 mb-2">${i18n.pick('Outfits', '服装')}</div><div class="space-y-1.5">${renderList(CONFIG.COSMETICS.outfits, c.ownedOutfits, c.equippedOutfit, 'outfit')}</div></div>
+        <div><div class="text-xs uppercase font-bold text-amber-300 mb-2">${i18n.pick('Accessories', '配饰')}</div><div class="space-y-1.5">${renderList(CONFIG.COSMETICS.accessories, c.ownedAccessories, c.equippedAccessory, 'acc')}</div></div>
       </div>
     `, (root) => {
       // Draw live cartoon mirror preview
@@ -1088,10 +836,10 @@ export class HudManager {
           </button>`;
         }
       }
-      this.openModal('board', '♟️ Park Table Checkers', `
+      this.openModal('board', i18n.pick('♟️ Park Table Checkers', '♟️ 公园跳棋桌'), `
         <div class="flex items-center justify-between mb-3">
-          <span class="text-sm font-bold text-white">Turn: <span class="${turn === 'R' ? 'text-rose-400' : 'text-sky-300'}">${turn === 'R' ? 'Red' : 'Black'}</span></span>
-          <button id="btn-reset-checkers" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white">Reset Board</button>
+          <span class="text-sm font-bold text-white">${i18n.pick('Turn:', '当前回合：')} <span class="${turn === 'R' ? 'text-rose-400' : 'text-sky-300'}">${turn === 'R' ? i18n.pick('Red', '红方') : i18n.pick('Black', '黑方')}</span></span>
+          <button id="btn-reset-checkers" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white">${i18n.pick('Reset Board', '重置棋盘')}</button>
         </div>
         <div class="grid grid-cols-8 w-fit mx-auto border-4 border-amber-800 rounded overflow-hidden">${cells}</div>
       `, (root) => {
@@ -1123,17 +871,17 @@ export class HudManager {
   openLimoModal() {
     const d = this.state.data;
     const itemsList = d.purchasedForElevator.length
-      ? d.purchasedForElevator.map((it) => `<li class="text-amber-300 font-bold">• ${it.name}</li>`).join('')
-      : '<li class="text-slate-400">No items bought yet — you can still enter empty-handed!</li>';
-    this.openModal('limo', "🚘 Departing to Jeff Booth's Paradise", `
+      ? d.purchasedForElevator.map((it) => `<li class="text-amber-300 font-bold">• ${i18n.itemName(it.id)}</li>`).join('')
+      : `<li class="text-slate-400">${i18n.pick('No items bought yet — you can still enter empty-handed!', '尚未购买道具——你也可以空手进入赌场！')}</li>`;
+    this.openModal('limo', i18n.pick("🚘 Departing to Shark's Paradise", '🚘 乘豪华轿车前往鲨鱼天堂'), `
       <div class="space-y-4">
-        <p class="text-white text-sm">Day <strong>${d.day}</strong> · Quota: <strong class="text-yellow-300">${formatMoney(d.quota)}</strong> · Seed: <code class="text-sky-300">${d.daySeed}</code></p>
+        <p class="text-white text-sm">${i18n.pick(`Day <strong>${d.day}</strong> · Quota: <strong class="text-yellow-300">${formatMoney(d.quota)}</strong> · Seed: <code class="text-sky-300">${d.daySeed}</code>`, `第 <strong>${d.day}</strong> 天 · 配额：<strong class="text-yellow-300">${formatMoney(d.quota)}</strong> · 种子：<code class="text-sky-300">${d.daySeed}</code>`)}</p>
         <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
-          <div class="text-xs uppercase font-bold text-slate-400 mb-1">Queued with Sketchy Guy in Elevator:</div>
+          <div class="text-xs uppercase font-bold text-slate-400 mb-1">${i18n.pick('Queued with Sketchy Guy in Elevator:', '已寄存在电梯可疑家伙处的道具：')}</div>
           <ul class="text-sm space-y-1">${itemsList}</ul>
         </div>
         <button id="btn-depart-elevator" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-lg">
-          Ride Limo to Casino Elevator →
+          ${i18n.pick('Ride Limo to Casino Elevator →', '乘车前往赌场电梯 →')}
         </button>
       </div>
     `, (root) => {
@@ -1149,17 +897,17 @@ export class HudManager {
     const slots = this.state.listSlots();
     const kbRows = Object.entries(s.keybinds).map(([action, code]) => `
       <div class="flex items-center justify-between text-xs py-1">
-        <span class="capitalize text-slate-300">${action}</span>
+        <span class="capitalize text-slate-300">${i18n.t(`settings.kbLabels.${action}`)}</span>
         <button data-rebind="${action}" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-amber-300 font-mono font-bold">${code}</button>
       </div>
     `).join('');
 
     const slotRows = slots.map((sl, i) => `
       <div class="flex items-center justify-between p-2 rounded-lg bg-slate-800 border border-slate-700 text-xs">
-        <span>Slot ${i + 1}: ${sl.exists ? `Day ${sl.day} · ${formatMoney(sl.balance)} · ${sl.tickets} Tix` : 'Empty'}</span>
+        <span>${i18n.t('settings.slotLabel', { n: i + 1 })}: ${sl.exists ? i18n.t('settings.slotInfo', { day: sl.day, floor: sl.floor || 1, balance: formatMoney(sl.balance), tickets: sl.tickets }) : i18n.t('settings.slotEmpty')}</span>
         <div class="flex gap-1.5">
-          <button data-save="${i}" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Save</button>
-          ${sl.exists ? `<button data-load="${i}" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">Load</button>` : ''}
+          <button data-save="${i}" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">${i18n.t('settings.saveBtn')}</button>
+          ${sl.exists ? `<button data-load="${i}" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">${i18n.t('settings.loadBtn')}</button>` : ''}
         </div>
       </div>
     `).join('');
@@ -1180,9 +928,15 @@ export class HudManager {
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-bold text-slate-300">${i18n.t('settings.graphicsPreset')}</span>
               <div class="flex gap-1">
-                ${['low', 'medium', 'high'].map((p) => `<button data-gfx-preset="${p}" class="px-2 py-1 rounded-lg text-[11px] font-extrabold uppercase ${curPreset === p ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">${p}</button>`).join('')}
+                ${[['low', 'presetLowShort'], ['medium', 'presetMediumShort'], ['high', 'presetHighShort']].map(([p, k]) => `<button data-gfx-preset="${p}" class="px-2 py-1 rounded-lg text-[11px] font-extrabold ${curPreset === p ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">${i18n.t('settings.' + k)}</button>`).join('')}
               </div>
             </div>
+            <label class="block text-xs text-slate-300">${i18n.t('settings.bloom')}: <strong id="bloom-val">${Math.round((s.bloomStrength ?? 1.0) * 100)}%</strong>
+              <input id="inp-bloom" type="range" min="0" max="2" step="0.05" value="${s.bloomStrength ?? 1.0}" class="w-full mt-0.5" />
+            </label>
+            <label class="block text-xs text-slate-300">${i18n.t('settings.reflections')}: <strong id="refl-val">${Math.round((s.reflectionsIntensity ?? 1.0) * 100)}%</strong>
+              <input id="inp-refl" type="range" min="0" max="2" step="0.05" value="${s.reflectionsIntensity ?? 1.0}" class="w-full mt-0.5" />
+            </label>
           </div>
           <label class="block text-xs text-slate-300">${i18n.t('settings.sensitivity')}: <strong id="sens-val">${s.sensitivity.toFixed(2)}</strong>
             <input id="inp-sens" type="range" min="0.2" max="2.5" step="0.05" value="${s.sensitivity}" class="w-full mt-1" />
@@ -1191,6 +945,7 @@ export class HudManager {
             <label class="flex items-center gap-1.5"><input id="inp-invx" type="checkbox" ${s.invertX ? 'checked' : ''} /> ${i18n.t('settings.invertX')}</label>
             <label class="flex items-center gap-1.5"><input id="inp-invy" type="checkbox" ${s.invertY ? 'checked' : ''} /> ${i18n.t('settings.invertY')}</label>
             <label class="flex items-center gap-1.5"><input id="inp-bgm" type="checkbox" ${s.musicEnabled !== false ? 'checked' : ''} /> ${i18n.t('settings.music')}</label>
+            <label class="flex items-center gap-1.5"><input id="inp-headbob" type="checkbox" ${s.headBobEnabled !== false ? 'checked' : ''} /> ${i18n.t('settings.headBob')}</label>
           </div>
           <label class="block text-xs text-slate-300">${i18n.t('settings.volume')}: <strong id="vol-val">${Math.round(s.volume * 100)}%</strong>
             <input id="inp-vol" type="range" min="0" max="1" step="0.05" value="${s.volume}" class="w-full mt-1" />
@@ -1200,9 +955,9 @@ export class HudManager {
             ${slotRows}
           </div>
           <div class="flex flex-wrap gap-2 pt-1">
-            <button id="btn-reset-pos" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">Unstuck</button>
+            <button id="btn-reset-pos" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">${i18n.t('settings.unstuck')}</button>
             <button id="btn-new-save" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">${i18n.t('settings.newRunBtn')}</button>
-            <button id="btn-open-debug" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">F2 Debug</button>
+            <button id="btn-open-debug" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">${i18n.t('settings.debugBtn')}</button>
           </div>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700">
@@ -1226,6 +981,22 @@ export class HudManager {
         this.toast(i18n.t('toasts.presetSwitched', { preset: preset.toUpperCase() }));
         this.openPauseModal();
       }));
+      root.querySelector('#inp-bloom').addEventListener('input', (e) => {
+        s.bloomStrength = parseFloat(e.target.value);
+        root.querySelector('#bloom-val').textContent = `${Math.round(s.bloomStrength * 100)}%`;
+        this.postfx?.setBloomScale(s.bloomStrength);
+        this.state.saveSettings();
+      });
+      root.querySelector('#inp-refl').addEventListener('input', (e) => {
+        s.reflectionsIntensity = parseFloat(e.target.value);
+        root.querySelector('#refl-val').textContent = `${Math.round(s.reflectionsIntensity * 100)}%`;
+        this.postfx?.setReflectionsScale(s.reflectionsIntensity);
+        this.state.saveSettings();
+      });
+      root.querySelector('#inp-headbob').addEventListener('change', (e) => {
+        s.headBobEnabled = e.target.checked;
+        this.state.saveSettings();
+      });
       root.querySelector('#inp-sens').addEventListener('input', (e) => { s.sensitivity = parseFloat(e.target.value); root.querySelector('#sens-val').textContent = s.sensitivity.toFixed(2); this.state.saveSettings(); });
       root.querySelector('#inp-invx').addEventListener('change', (e) => { s.invertX = e.target.checked; this.state.saveSettings(); });
       root.querySelector('#inp-invy').addEventListener('change', (e) => { s.invertY = e.target.checked; this.state.saveSettings(); });
@@ -1245,7 +1016,7 @@ export class HudManager {
       root.querySelectorAll('[data-rebind]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const action = btn.dataset.rebind;
-          btn.textContent = 'Press key...';
+          btn.textContent = i18n.t('settings.pressKey');
           this.player.awaitingRebind = true;
           const handler = (ev) => { ev.preventDefault(); s.keybinds[action] = ev.code; this.player.awaitingRebind = false; this.state.saveSettings(); window.removeEventListener('keydown', handler, true); this.openPauseModal(); };
           window.addEventListener('keydown', handler, true);
@@ -1257,39 +1028,40 @@ export class HudManager {
   openDebugModal() {
     const d = this.state.data;
     const p = this.player.body.position;
-    this.openModal('debug', '🛠️ Debug & 100k-Round Table Self-Tests', `
+    this.openModal('debug', i18n.pick('🛠️ Debug & 100k-Round Table Self-Tests', '🛠️ 调试面板与十万局赔率自检'), `
       <div class="space-y-3 text-xs">
         <div class="p-3 rounded-lg bg-slate-800 font-mono text-sky-300">
           Phase: ${d.phase} · Day ${d.day} · Seed: ${d.daySeed} · Pos: (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})<br/>Renderer: ${this.getRenderer?.()?.info?.render?.calls ?? 0} draw calls · ${this.getRenderer?.()?.info?.render?.triangles ?? 0} tris
         </div>
         <div class="flex flex-wrap gap-2">
           <button id="dbg-money" class="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">+$500</button>
-          <button id="dbg-tix" class="px-2.5 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">+5 Tickets</button>
-          <button data-jump-floor="1" class="px-2 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold">Floor 1</button>
-          <button data-jump-floor="2" class="px-2 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">Floor 2</button>
-          <button data-jump-floor="3" class="px-2 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">Floor 3</button>
-          <button data-jump-floor="4" class="px-2 py-1.5 rounded bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold">Floor 4</button>
-          <button id="dbg-day13" class="px-2 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">Day 13</button>
-          <button id="dbg-timer10" class="px-2.5 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">Set Timer 10s</button>
-          <button id="dbg-ragdoll" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">Reset Ragdoll</button>
-          <button id="dbg-bot" class="px-2.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Spawn Co-op Test Bot</button>
+          <button id="dbg-tix" class="px-2.5 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">+5 ${i18n.pick('Tickets', '奖券')}</button>
+          <button data-jump-floor="1" class="px-2 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white font-bold">${i18n.pick('Floor 1', '第 1 层')}</button>
+          <button data-jump-floor="2" class="px-2 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">${i18n.pick('Floor 2', '第 2 层')}</button>
+          <button data-jump-floor="3" class="px-2 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold">${i18n.pick('Floor 3', '第 3 层')}</button>
+          <button data-jump-floor="4" class="px-2 py-1.5 rounded bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-bold">${i18n.pick('Floor 4', '第 4 层')}</button>
+          <button id="dbg-day13" class="px-2 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">${i18n.pick('Day 13', '第 13 天')}</button>
+          <button id="dbg-timer10" class="px-2.5 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">${i18n.pick('Set Timer 10s', '倒计时设为10秒')}</button>
+          <button id="dbg-ragdoll" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">${i18n.pick('Reset Ragdoll', '重置布娃娃')}</button>
+          <button id="dbg-bot" class="px-2.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">${i18n.pick('Spawn Co-op Test Bot', '生成联机测试机器人')}</button>
           <button id="dbg-vfx" class="px-2.5 py-1.5 rounded bg-pink-600 hover:bg-pink-500 text-white font-bold">${i18n.t('debug.testFx')}</button>
           <button id="dbg-drink" class="px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold">${i18n.t('debug.testDrinkFx')}</button>
+          <button id="dbg-verify-200" class="px-2.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">${i18n.pick('Verify 200 Rounds (12 Machines)', '200局视觉逻辑核验 (12台机器)')}</button>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/90 border border-slate-700 flex flex-wrap items-center gap-2">
-          <span class="font-bold text-pink-300">Grant Item (1–15):</span>
+          <span class="font-bold text-pink-300">${i18n.pick('Grant Item (1–15):', '发放道具 (1–15)：')}</span>
           <select id="dbg-item-sel" class="px-2 py-1 rounded bg-slate-950 border border-slate-600 text-white text-xs">
-            ${CONFIG.ITEMS.map(it => `<option value="${it.id}">${it.icon} ${it.name} (${it.passive ? 'Passive' : 'Active'})</option>`).join('')}
+            ${CONFIG.ITEMS.map(it => `<option value="${it.id}">${it.icon} ${i18n.itemName(it.id)} (${it.passive ? i18n.pick('Passive', '被动') : i18n.pick('Active', '主动')})</option>`).join('')}
           </select>
-          <button id="dbg-grant-item" class="px-2.5 py-1 rounded bg-pink-600 hover:bg-pink-500 text-white font-bold">Add to Inventory</button>
+          <button id="dbg-grant-item" class="px-2.5 py-1 rounded bg-pink-600 hover:bg-pink-500 text-white font-bold">${i18n.pick('Add to Inventory', '加入背包')}</button>
         </div>
         <div class="p-3 rounded-xl bg-slate-950 border border-slate-700 space-y-2">
           <div class="flex items-center justify-between">
-            <strong class="text-amber-300">All 16 Tables Pure Logic Self-Test Suite (100k rounds each)</strong>
-            <button id="btn-run-all-tests" class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black">Run All 16 Tests</button>
+            <strong class="text-amber-300">${i18n.pick('All 16 Tables Pure Logic Self-Test Suite (100k rounds each)', '全部 16 台机器纯逻辑赔率自检（每台十万局）')}</strong>
+            <button id="btn-run-all-tests" class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black">${i18n.pick('Run All 16 Tests', '运行全部 16 项测试')}</button>
           </div>
           <div id="selftest-output" class="font-mono text-[11px] text-slate-300 space-y-1">
-            Click "Run All 16 Tests" to simulate 1,600,000 total rounds and verify RTP & payout integrity.
+            ${i18n.pick('Click "Run All 16 Tests" to simulate 1,600,000 total rounds and verify RTP & payout integrity.', '点击“运行全部 16 项测试”以模拟 160 万局并验证回报率与赔付逻辑。')}
           </div>
         </div>
       </div>
@@ -1315,6 +1087,11 @@ export class HudManager {
         this.closeModal();
         this.onTriggerDebugDrink?.();
         this.sound.playWin();
+      });
+      root.querySelector('#dbg-verify-200').addEventListener('click', () => {
+        const res = [verifyRoulette200Rounds(), verifyWof200Rounds(), verifySlots200Rounds(), verifyDuckRace200Rounds(), verifyBlackjack200Rounds(), verifyCraps200Rounds(), verifyMoneyWheel200Rounds(), verifyPenguinCross200Rounds(), verifyCrash200Rounds(), verifyHiLo200Rounds(), verifyKeno200Rounds(), verifyPlinko200Rounds()];
+        const summary = res.map((r) => `${r.machine}: ${r.mismatches}/${r.rounds} (${r.passed ? 'PASS' : 'FAIL'})`).join(' | ');
+        this.toast(summary);
       });
       root.querySelector('#dbg-grant-item').addEventListener('click', () => {
         const id = root.querySelector('#dbg-item-sel').value;
@@ -1361,7 +1138,7 @@ export class HudManager {
       this.el.chargeWrap.classList.add('hidden');
     }
 
-    if (fps) this.el.fps.textContent = `${Math.round(fps)} FPS`;
+    if (fps) this.el.fps.textContent = `${Math.round(fps)} ${i18n.t('hud.fpsSuffix')}`;
     const it = this.getItems?.();
     if (it && (it.drinkTimer > 0 || it.micTimer > 0)) this.renderHotbarAndBuffs();
   }
