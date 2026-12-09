@@ -1,12 +1,12 @@
+import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { i18n } from './i18n.js';
 import { SeededRNG } from './rng.js';
 import { ALL_GAMES } from './games/floors23.js';
 import { buildFloor23Controls, wireFloor23Table } from './table_ui.js';
 
 function formatMoney(n) {
-  if (n >= 1000000) return '$' + (n / 1000000).toFixed(2).replace(/\.00$/, '') + 'M';
-  if (n >= 10000) return '$' + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return '$' + Math.round(n).toLocaleString('en-US');
+  return i18n.formatMoney(n);
 }
 
 function formatTime(sec) {
@@ -17,14 +17,17 @@ function formatTime(sec) {
 }
 
 export class HudManager {
-  constructor({ state, sound, player, getLobby, getItems, getNet, getRenderer, onEnterElevator, onEnterCasino }) {
+  constructor({ state, sound, player, postfx, particles, getLobby, getItems, getNet, getRenderer, onTriggerDebugDrink, onEnterElevator, onEnterCasino }) {
     this.state = state;
     this.sound = sound;
     this.player = player;
+    this.postfx = postfx;
+    this.particles = particles;
     this.getLobby = getLobby;
     this.getItems = getItems;
     this.getNet = getNet;
     this.getRenderer = getRenderer;
+    this.onTriggerDebugDrink = onTriggerDebugDrink;
     this.onEnterElevator = onEnterElevator;
     this.onEnterCasino = onEnterCasino;
 
@@ -47,7 +50,12 @@ export class HudManager {
     this.state.on('settingsChanged', () => this.renderSettingsInputs());
     this.state.on('challengeCompleted', (ch) => {
       this.sound.playWin();
-      this.toast(`CHALLENGE COMPLETE: ${ch.title}! +${ch.rewardTickets} Tickets!`);
+      this.toast(i18n.t('toasts.challengeComplete', { title: i18n.challengeTitle(ch.id), reward: ch.rewardTickets }));
+    });
+    i18n.onChange(() => {
+      this.renderHUD();
+      if (this.activeModal === 'pause') this.openPauseModal();
+      else if (this.activeModal === 'debug') this.openDebugModal();
     });
     this.state.on('daySettled', (summary) => {
       if (summary.met) this.openSummaryModal(summary);
@@ -89,13 +97,22 @@ export class HudManager {
   }
 
   bindUI() {
+    document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.sound.ensure();
+        this.sound.playClick();
+        i18n.setLanguage(btn.getAttribute('data-lang-btn'));
+        this.toast(i18n.t('toasts.langSwitched'));
+      });
+    });
+
     this.el.startBtn.addEventListener('click', () => {
       this.sound.ensure();
       this.sound.playClick();
       this.el.startOverlay.classList.add('hidden');
       this.player.setPaused(false);
       this.player.domElement.requestPointerLock?.();
-      this.toast('Climb out of your box [E], answer the Shark Phone, and board the Limo to Jeff Booth\'s Paradise!');
+      this.toast(i18n.t('toasts.welcomeLobby'));
     });
 
     this.el.modalClose.addEventListener('click', () => this.closeModal());
@@ -119,11 +136,12 @@ export class HudManager {
 
     this.el.emoteWheel.querySelectorAll('[data-emote]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const label = btn.dataset.emote;
+        const key = btn.dataset.emote;
+        const label = i18n.t(`emotes.${key}`);
         this.sound.playEmote(label);
         this.setEmoteWheel(false);
         this.getNet?.()?.sendEmote(label);
-        this.toast(`You emoted: ${label}`);
+        this.toast(i18n.t('emotes.toasted', { label }));
       });
     });
   }
@@ -183,28 +201,33 @@ export class HudManager {
 
   renderHUD() {
     const d = this.state.data;
-    this.el.day.textContent = `DAY ${d.day} · FLOOR ${d.floor}`;
-    this.el.quota.textContent = `Quota: ${formatMoney(d.quota)}`;
+    this.el.day.textContent = i18n.t('hud.dayFloor', { day: d.day, floor: d.floor });
+    this.el.quota.textContent = i18n.t('hud.quota', { amount: formatMoney(d.quota) });
     const pct = Math.min(100, Math.round((d.balance / Math.max(1, d.quota)) * 100));
     this.el.quotaBar.style.width = `${pct}%`;
 
     const urgent = d.timerRunning && d.timerRemaining <= CONFIG.CAMPAIGN.WARNING_TIMER_SECONDS;
-    this.el.timer.textContent = d.timerRunning
-      ? formatTime(d.timerRemaining)
-      : `${formatTime(d.timerRemaining)} (${d.phase === 'elevator' ? 'Elevator' : 'Lobby'})`;
+    this.el.timer.textContent = !d.rules.timerEnabled
+      ? i18n.t('hud.timerOff')
+      : (d.timerRunning ? formatTime(d.timerRemaining) : i18n.t('hud.timerLobby', { time: formatTime(d.timerRemaining) }));
     this.el.timer.className = urgent
       ? 'text-sm font-black text-rose-400 animate-pulse'
       : 'text-sm font-extrabold text-white';
 
     this.el.tickets.textContent = `${d.tickets}`;
     if (d.phoneAnswered && d.challenge) {
+      const cTitle = i18n.challengeTitle(d.challenge.id);
+      const cDesc = i18n.challengeDesc(d.challenge.id);
       this.el.challenge.textContent = d.challenge.completed
-        ? `✅ ${d.challenge.title} (Done!)`
-        : `Challenge: ${d.challenge.title} (+${d.challenge.rewardTickets} Tix)`;
+        ? i18n.t('hud.challengeDone', { title: cTitle, reward: d.challenge.rewardTickets })
+        : i18n.t('hud.challengeLabel', { title: cTitle, desc: cDesc });
     } else {
-      this.el.challenge.textContent = 'Answer Shark Phone for Challenge';
+      this.el.challenge.textContent = i18n.t('hud.answerPhonePrompt');
     }
-    this.el.held.textContent = d.heldItem ? `Holding: ${d.heldItem.name}` : (d.inventory.length ? `Bag: ${d.inventory.length} item(s)` : 'Hands Empty');
+    const heldLabel = d.heldItem
+      ? i18n.t('hud.holding', { name: d.heldItem.id ? i18n.itemName(d.heldItem.id) : d.heldItem.name })
+      : i18n.t('hud.handsEmpty');
+    this.el.held.textContent = heldLabel;
     this.el.btnMute.textContent = this.state.settings.muted ? '🔇' : '🔊';
     this.renderBodyOverlays();
     this.renderHotbarAndBuffs();
@@ -214,29 +237,27 @@ export class HudManager {
     const bp = this.state.data.bodyParts;
     this.el.eyeOverlay.classList.toggle('hidden', bp.eye);
     const badges = [];
-    if (!bp.eye) badges.push('👁️ Eye Sold');
-    if (!bp.mouth) badges.push('🤐 Mouth Sold (Emotes Only)');
-    if (!bp.body) badges.push('🎱 Body Sold (Roll Mode)');
+    if (!bp.eye) badges.push(i18n.t('hud.missingEye'));
+    if (!bp.mouth) badges.push(i18n.t('hud.missingMouth'));
+    if (!bp.body) badges.push(i18n.t('hud.missingBody'));
     this.el.statusBadges.innerHTML = badges
-      .map((b) => `<span class="px-2 py-0.5 rounded bg-red-600/90 text-white text-xs font-bold">${b}</span>`)
+      .map((b) => `<span class="px-2 py-0.5 rounded bg-red-600/90 text-white text-xs font-bold cjk-safe">${b}</span>`)
       .join('');
   }
 
   renderHotbarAndBuffs() {
     const items = this.getItems?.();
     if (!items) return;
-    // Active buffs + passives
     const pills = [];
-    if (items.goldenChipArmed) pills.push('<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-xs font-black">🪙 Golden Chip ARMED</span>');
-    if (items.drinkTimer > 0) pills.push(`<span class="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-xs font-black">🍺 Drunk ${Math.ceil(items.drinkTimer)}s</span>`);
-    if (items.micTimer > 0) pills.push(`<span class="px-2 py-0.5 rounded bg-pink-500 text-white text-xs font-black">🎤 Mic ${Math.ceil(items.micTimer)}s (Press V to Hum)</span>`);
-    if (items.holyStatues.length > 0) pills.push(`<span class="px-2 py-0.5 rounded bg-yellow-400 text-slate-950 text-xs font-black">🗿 Holy Aura (${items.holyStatues.reduce((a,b)=>a+b.charges,0)})</span>`);
+    if (items.goldenChipArmed) pills.push(`<span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 text-xs font-black">${i18n.t('hud.buffGoldenChip')}</span>`);
+    if (items.drinkTimer > 0) pills.push(`<span class="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-xs font-black">${i18n.t('hud.buffDrink', { sec: Math.ceil(items.drinkTimer) })}</span>`);
+    if (items.micTimer > 0) pills.push(`<span class="px-2 py-0.5 rounded bg-pink-500 text-white text-xs font-black">${i18n.t('hud.buffMic', { pct: Math.round(CONFIG.ITEM_TUNING.MIC_MAX_PROFIT_BONUS * 100), sec: Math.ceil(items.micTimer) })}</span>`);
+    if (items.holyStatues.length > 0) pills.push(`<span class="px-2 py-0.5 rounded bg-yellow-400 text-slate-950 text-xs font-black">${i18n.t('hud.buffHoly', { charges: items.holyStatues.reduce((a,b)=>a+b.charges,0) })}</span>`);
     for (const p of items.getPassiveSummary()) {
-      pills.push(`<span class="px-2 py-0.5 rounded bg-indigo-700/90 border border-indigo-400/50 text-white text-xs font-bold">${p.icon} ${p.name}${p.count > 1 ? ' ×' + p.count : ''}</span>`);
+      pills.push(`<span class="px-2 py-0.5 rounded bg-indigo-700/90 border border-indigo-400/50 text-white text-xs font-bold">${i18n.t('hud.buffPassive', { icon: p.icon, name: i18n.itemName(p.id), count: p.count })}</span>`);
     }
     this.el.buffs.innerHTML = pills.join('');
 
-    // Active item hotbar (1-9)
     const actives = items.getActiveItems();
     const heldUid = this.state.data.heldItem?.uid;
     if (actives.length === 0) {
@@ -246,7 +267,7 @@ export class HudManager {
     this.el.hotbar.innerHTML = actives.slice(0, 9).map((it, i) => {
       const sel = it.uid === heldUid;
       return `<button data-slot-idx="${i}" class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 border-2 ${sel ? 'border-amber-400 scale-105' : 'border-slate-600'} text-xs font-bold text-white shadow-lg flex items-center gap-1 cursor-pointer">
-        <span class="text-[10px] text-amber-300 font-mono">[${i + 1}]</span> ${it.icon} <span class="hidden sm:inline">${it.name}</span>
+        <span class="text-[10px] text-amber-300 font-mono">[${i + 1}]</span> ${it.icon} <span class="hidden sm:inline">${i18n.itemName(it.id)}</span>
       </button>`;
     }).join('');
     this.el.hotbar.querySelectorAll('[data-slot-idx]').forEach((btn) => {
@@ -420,6 +441,16 @@ export class HudManager {
         this.state.recordBetOutcome({ gameId, bet, payout: finalPayout, won: finalPayout > bet, isAllIn });
         balEl.textContent = formatMoney(this.state.data.balance);
 
+        const mult = bet > 0 ? finalPayout / bet : 0;
+        const burstPos = this.player.camera.position.clone().add(new THREE.Vector3(0, 0.2, -1.8).applyQuaternion(this.player.camera.quaternion));
+        if (mult >= 10) {
+          this.particles?.emitCoins(burstPos, 36);
+          this.particles?.emitConfetti(burstPos, 64);
+          this.player.addShake(0.22, 0.55);
+          this.postfx?.triggerFlash(0.62);
+        } else if (finalPayout > bet) {
+          this.particles?.emitCoins(burstPos, 20);
+        }
         if (finalPayout > bet) {
           this.sound.playWin();
           resBox.className = 'min-h-[48px] p-3 rounded-xl bg-emerald-950/90 border border-emerald-400 text-center text-sm font-black text-emerald-300';
@@ -550,22 +581,22 @@ export class HudManager {
     const html = `
       <div class="space-y-4">
         <div class="p-4 rounded-2xl bg-emerald-950/70 border-2 border-emerald-400 text-center">
-          <div class="text-xs uppercase font-bold text-emerald-300">Day ${summary.day} Cleared!</div>
+          <div class="text-xs uppercase font-bold text-emerald-300">${i18n.t('summary.cleared', { day: summary.day })}</div>
           <div class="text-3xl font-black text-white mt-1">${formatMoney(summary.balance)} / ${formatMoney(summary.quota)}</div>
-          <div class="text-sm font-bold text-amber-300 mt-1">
-            Quota Ratio: ${summary.excessPct}% · Earned +${summary.totalTicketsEarned} Tickets (Base ${summary.baseTickets} + Excess Bonus ${summary.bonusTickets})
+          <div class="text-sm font-bold text-amber-300 mt-1 cjk-safe">
+            ${i18n.t('summary.ratioLine', { pct: summary.excessPct, total: summary.totalTicketsEarned, base: summary.baseTickets, bonus: summary.bonusTickets })}
           </div>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/90 border border-slate-700">
-          <div class="text-xs font-bold uppercase text-slate-400 mb-2">Day ${summary.day} Account Balance P&L Graph</div>
+          <div class="text-xs font-bold uppercase text-slate-400 mb-2">${i18n.t('summary.pnlTitle', { day: summary.day })}</div>
           <canvas id="pnl-canvas" width="560" height="190" class="w-full h-44 rounded-lg bg-slate-950"></canvas>
         </div>
         <button id="btn-next-day" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-lg">
-          Return to Neighborhood Lobby (Start Day ${summary.day + 1})
+          ${i18n.t('summary.nextDayBtn', { nextDay: summary.day + 1 })}
         </button>
       </div>
     `;
-    this.openModal('summary', `🏆 End-of-Day Summary — Day ${summary.day}`, html, (root) => {
+    this.openModal('summary', i18n.t('summary.title', { day: summary.day }), html, (root) => {
       this.drawPnlGraph(root.querySelector('#pnl-canvas'), summary.pnlHistory, summary.quota);
       root.querySelector('#btn-next-day').addEventListener('click', () => {
         this.modalLocked = false;
@@ -573,7 +604,7 @@ export class HudManager {
         this.state.advanceToNextDay();
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.sound.playCardboardOut();
-        this.toast(`Welcome to Day ${this.state.data.day}! New Quota: ${formatMoney(this.state.data.quota)}`);
+        this.toast(i18n.t('toasts.welcomeDay', { day: this.state.data.day, quota: formatMoney(this.state.data.quota) }));
       });
     }, true);
   }
@@ -625,28 +656,28 @@ export class HudManager {
   openPunishmentModal(summary) {
     this.sound.playPunishment();
     const reasonText = summary.reason === 'bankrupt'
-      ? 'Your shared account hit $0!'
-      : `Time ran out at ${formatMoney(summary.balance)} — short of the ${formatMoney(summary.quota)} quota!`;
+      ? i18n.t('summary.bankruptReason')
+      : i18n.t('summary.timeOutReason', { balance: formatMoney(summary.balance), quota: formatMoney(summary.quota) });
     const html = `
       <div class="space-y-4 text-center">
         <div class="p-6 rounded-2xl bg-rose-950 border-2 border-rose-500 animate-pulse">
           <div class="text-6xl mb-2">🦈💥</div>
-          <div class="text-2xl font-black text-rose-300 uppercase tracking-wider">Loan Shark Execution</div>
+          <div class="text-2xl font-black text-rose-300 uppercase tracking-wider">${i18n.t('summary.executionHeader')}</div>
           <p class="text-sm text-rose-100 mt-2">${reasonText}</p>
-          <p class="text-xs text-rose-300/80 mt-2 italic">"No money, no mercy. Feed 'em to the tank, boys!"</p>
+          <p class="text-xs text-rose-300/80 mt-2 italic">${i18n.t('summary.sharkQuote')}</p>
         </div>
         <button id="btn-restart-run" class="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-lg">
-          Run Over — Start Fresh Run (Day 1)
+          ${i18n.t('summary.restartBtn')}
         </button>
       </div>
     `;
-    this.openModal('punishment', '💀 QUOTA MISSED — RUN OVER', html, (root) => {
+    this.openModal('punishment', i18n.t('summary.punishmentTitle'), html, (root) => {
       root.querySelector('#btn-restart-run').addEventListener('click', () => {
         this.modalLocked = false;
         this.closeModal();
         this.state.resetRun();
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
-        this.toast('Started a fresh Day 1 run!');
+        this.toast(i18n.t('toasts.freshRun'));
       });
     }, true);
   }
@@ -1133,47 +1164,72 @@ export class HudManager {
       </div>
     `).join('');
 
-    this.openModal('pause', '⚙️ Pause & Settings', `
+    const curPreset = s.graphicsPreset || 'medium';
+    const curLang = i18n.getLang();
+    this.openModal('pause', i18n.t('settings.pauseTitle'), `
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="space-y-3">
-          <label class="block text-xs text-slate-300">Mouse Sensitivity: <strong id="sens-val">${s.sensitivity.toFixed(2)}</strong>
+          <div class="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-300">${i18n.t('settings.languageLabel')}</span>
+              <div class="flex gap-1.5">
+                <button data-pause-lang="en" class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${curLang === 'en' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">English</button>
+                <button data-pause-lang="zh-CN" class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${curLang === 'zh-CN' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">简体中文</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-300">${i18n.t('settings.graphicsPreset')}</span>
+              <div class="flex gap-1">
+                ${['low', 'medium', 'high'].map((p) => `<button data-gfx-preset="${p}" class="px-2 py-1 rounded-lg text-[11px] font-extrabold uppercase ${curPreset === p ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">${p}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+          <label class="block text-xs text-slate-300">${i18n.t('settings.sensitivity')}: <strong id="sens-val">${s.sensitivity.toFixed(2)}</strong>
             <input id="inp-sens" type="range" min="0.2" max="2.5" step="0.05" value="${s.sensitivity}" class="w-full mt-1" />
           </label>
-          <div class="flex gap-4 text-xs text-slate-200">
-            <label class="flex items-center gap-1.5"><input id="inp-invx" type="checkbox" ${s.invertX ? 'checked' : ''} /> Invert X</label>
-            <label class="flex items-center gap-1.5"><input id="inp-invy" type="checkbox" ${s.invertY ? 'checked' : ''} /> Invert Y</label>
-            <label class="flex items-center gap-1.5"><input id="inp-bgm" type="checkbox" ${s.musicEnabled !== false ? 'checked' : ''} /> Music</label>
-            <label class="flex items-center gap-1.5"><input id="inp-hq" type="checkbox" ${s.highQuality !== false ? 'checked' : ''} /> Shadows</label>
+          <div class="flex flex-wrap gap-3 text-xs text-slate-200">
+            <label class="flex items-center gap-1.5"><input id="inp-invx" type="checkbox" ${s.invertX ? 'checked' : ''} /> ${i18n.t('settings.invertX')}</label>
+            <label class="flex items-center gap-1.5"><input id="inp-invy" type="checkbox" ${s.invertY ? 'checked' : ''} /> ${i18n.t('settings.invertY')}</label>
+            <label class="flex items-center gap-1.5"><input id="inp-bgm" type="checkbox" ${s.musicEnabled !== false ? 'checked' : ''} /> ${i18n.t('settings.music')}</label>
           </div>
-          <label class="block text-xs text-slate-300">Master Volume: <strong id="vol-val">${Math.round(s.volume * 100)}%</strong>
+          <label class="block text-xs text-slate-300">${i18n.t('settings.volume')}: <strong id="vol-val">${Math.round(s.volume * 100)}%</strong>
             <input id="inp-vol" type="range" min="0" max="1" step="0.05" value="${s.volume}" class="w-full mt-1" />
           </label>
           <div class="pt-2 border-t border-slate-700 space-y-1.5">
-            <div class="text-xs font-bold text-slate-400 uppercase">Save Slots (localStorage)</div>
+            <div class="text-xs font-bold text-slate-400 uppercase">${i18n.t('settings.saveSlotsTitle')}</div>
             ${slotRows}
           </div>
-          <div class="flex gap-2 pt-1">
+          <div class="flex flex-wrap gap-2 pt-1">
             <button id="btn-reset-pos" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">Unstuck</button>
-            <button id="btn-new-save" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">New Save & Rules</button>
-            <button id="btn-open-debug" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">Debug / 16 Tests (F2)</button>
+            <button id="btn-new-save" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">${i18n.t('settings.newRunBtn')}</button>
+            <button id="btn-open-debug" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">F2 Debug</button>
           </div>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/80 border border-slate-700">
-          <div class="text-xs font-bold text-slate-400 uppercase mb-2">Key Rebinding</div>
+          <div class="text-xs font-bold text-slate-400 uppercase mb-2">${i18n.t('settings.keybindsTitle')}</div>
           ${kbRows}
         </div>
       </div>
     `, (root) => {
+      root.querySelectorAll('[data-pause-lang]').forEach((btn) => btn.addEventListener('click', () => {
+        this.sound.playClick();
+        i18n.setLanguage(btn.dataset.pauseLang);
+        this.toast(i18n.t('toasts.langSwitched'));
+      }));
+      root.querySelectorAll('[data-gfx-preset]').forEach((btn) => btn.addEventListener('click', () => {
+        const preset = btn.dataset.gfxPreset;
+        s.graphicsPreset = preset;
+        this.state.saveSettings();
+        this.postfx?.applyPreset(preset);
+        this.particles?.setPreset(preset);
+        this.sound.playClick();
+        this.toast(i18n.t('toasts.presetSwitched', { preset: preset.toUpperCase() }));
+        this.openPauseModal();
+      }));
       root.querySelector('#inp-sens').addEventListener('input', (e) => { s.sensitivity = parseFloat(e.target.value); root.querySelector('#sens-val').textContent = s.sensitivity.toFixed(2); this.state.saveSettings(); });
       root.querySelector('#inp-invx').addEventListener('change', (e) => { s.invertX = e.target.checked; this.state.saveSettings(); });
       root.querySelector('#inp-invy').addEventListener('change', (e) => { s.invertY = e.target.checked; this.state.saveSettings(); });
       root.querySelector('#inp-bgm').addEventListener('change', (e) => { s.musicEnabled = e.target.checked; this.state.saveSettings(); });
-      root.querySelector('#inp-hq').addEventListener('change', (e) => {
-        s.highQuality = e.target.checked;
-        this.state.saveSettings();
-        const r = this.getRenderer?.();
-        if (r) { r.shadowMap.enabled = s.highQuality; r.setPixelRatio(s.highQuality ? Math.min(window.devicePixelRatio, 2) : 1); }
-      });
       root.querySelector('#inp-vol').addEventListener('input', (e) => { s.volume = parseFloat(e.target.value); root.querySelector('#vol-val').textContent = `${Math.round(s.volume * 100)}%`; this.state.saveSettings(); });
       root.querySelector('#btn-reset-pos').addEventListener('click', () => {
         const ph = this.state.data.phase;
@@ -1217,6 +1273,8 @@ export class HudManager {
           <button id="dbg-timer10" class="px-2.5 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">Set Timer 10s</button>
           <button id="dbg-ragdoll" class="px-2.5 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-bold">Reset Ragdoll</button>
           <button id="dbg-bot" class="px-2.5 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Spawn Co-op Test Bot</button>
+          <button id="dbg-vfx" class="px-2.5 py-1.5 rounded bg-pink-600 hover:bg-pink-500 text-white font-bold">${i18n.t('debug.testFx')}</button>
+          <button id="dbg-drink" class="px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold">${i18n.t('debug.testDrinkFx')}</button>
         </div>
         <div class="p-3 rounded-xl bg-slate-800/90 border border-slate-700 flex flex-wrap items-center gap-2">
           <span class="font-bold text-pink-300">Grant Item (1–15):</span>
@@ -1243,6 +1301,21 @@ export class HudManager {
       root.querySelector('#dbg-timer10').addEventListener('click', () => { this.state.data.timerRemaining = 10; this.state.emit('stateChanged', this.state.data); this.toast('Timer set to 10s!'); });
       root.querySelector('#dbg-ragdoll').addEventListener('click', () => { this.getLobby()?.resetRagdolls(); this.toast('Ragdoll reset!'); });
       root.querySelector('#dbg-bot').addEventListener('click', () => { this.getNet?.()?.spawnTestBot(); this.toast('Spawned simulated Co-op teammate with cosmetics & missing eye!'); });
+      root.querySelector('#dbg-vfx').addEventListener('click', () => {
+        this.closeModal();
+        const origin = this.player.camera.position.clone().add(new THREE.Vector3(0, 0.2, -2.5).applyQuaternion(this.player.camera.quaternion));
+        this.particles?.emitCoins(origin, 36);
+        this.particles?.emitConfetti(origin, 64);
+        this.particles?.emitSparkles(origin, 0x38bdf8, 24);
+        this.player.addShake(0.22, 0.55);
+        this.postfx?.triggerFlash(0.6);
+        this.sound.playWin();
+      });
+      root.querySelector('#dbg-drink').addEventListener('click', () => {
+        this.closeModal();
+        this.onTriggerDebugDrink?.();
+        this.sound.playWin();
+      });
       root.querySelector('#dbg-grant-item').addEventListener('click', () => {
         const id = root.querySelector('#dbg-item-sel').value;
         const entry = this.state.grantItem(id);

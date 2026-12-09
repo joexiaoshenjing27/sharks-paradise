@@ -1,32 +1,48 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config.js';
+import { i18n } from './i18n.js';
+import { MATS, FONT_STACK } from './materials.js';
+import { StylizedCharacter } from './characters.js';
 
-/**
- * Procedural canvas texture helper for signs, court lines, hazard stripes, etc.
- */
+const LOBBY_SIGN_MAP = {
+  'ITEM TRAILER': 'signs.itemTrailer',
+  'SHARK PHONE': 'signs.sharkPhone',
+  'BODY SHREDDER': 'signs.bodyShredder',
+  'SECOND-HAND SHOP': 'signs.wardrobe',
+  'OBSTACLE COURSE': 'signs.obstacle',
+};
+
 function makeSignTexture(text, bg = '#1e293b', fg = '#facc15', subtext = '') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 192;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = fg;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = fg;
-  ctx.font = 'bold 46px Inter, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, subtext ? 78 : 96);
-  if (subtext) {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px Inter, system-ui, sans-serif';
-    ctx.fillText(subtext, c.width / 2, 138);
-  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const draw = () => {
+    const key = LOBBY_SIGN_MAP[String(text).toUpperCase()];
+    const mainLabel = key ? i18n.t(key) : text;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+    ctx.fillStyle = fg;
+    ctx.font = `900 42px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(mainLabel, c.width / 2, subtext ? 78 : 96, c.width - 40);
+    if (subtext) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 24px ${FONT_STACK}`;
+      ctx.fillText(subtext, c.width / 2, 138, c.width - 40);
+    }
+    tex.needsUpdate = true;
+  };
+  i18n.registerCanvasSign(draw);
   return tex;
 }
 
@@ -71,7 +87,7 @@ function makeCheckerTexture() {
 }
 
 export class LobbyScene {
-  constructor({ scene, physics, interact, state, sound, player, ui }) {
+  constructor({ scene, physics, interact, state, sound, player, ui, particles }) {
     this.scene = scene;
     this.physics = physics;
     this.interact = interact;
@@ -79,6 +95,7 @@ export class LobbyScene {
     this.sound = sound;
     this.player = player;
     this.ui = ui;
+    this.particles = particles;
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -92,6 +109,7 @@ export class LobbyScene {
     this.hoopCooldown = 0;
 
     this.buildEnvironment();
+    this.buildNeighborhoodDressing();
     this.buildCardboardBox();
     this.buildSharkStatueAndPhone();
     this.buildBodyShredder();
@@ -121,6 +139,60 @@ export class LobbyScene {
     this.root.add(mesh);
     if (collide) this.physics.addStaticBox(x, y, z, w, h, d, rotY);
     return mesh;
+  }
+
+  buildNeighborhoodDressing() {
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(5.4, 0.04, 16.5),
+      MATS.marble('#cbd5e1', '#94a3b8')
+    );
+    plaza.position.set(0, 0.02, 2.5);
+    plaza.receiveShadow = true;
+    this.root.add(plaza);
+
+    const lampCoords = [[-3.4, 8.5], [3.4, 8.5], [-3.4, 1.5], [3.4, 1.5], [-9.5, -2.5], [9.5, -2.5]];
+    const poleGeo = new THREE.CylinderGeometry(0.08, 0.11, 3.8, 10);
+    const bulbGeo = new THREE.SphereGeometry(0.24, 12, 12);
+    const bulbMat = MATS.neon(0xfef08a, 2.2);
+    for (const [lx, lz] of lampCoords) {
+      const lamp = new THREE.Group();
+      lamp.position.set(lx, 0, lz);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.25, 10), MATS.brushedSteel());
+      base.position.y = 0.125;
+      const pole = new THREE.Mesh(poleGeo, MATS.brushedSteel());
+      pole.position.y = 1.9;
+      pole.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.24, 8), MATS.gold());
+      cap.position.y = 4.08;
+      const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+      bulb.position.y = 3.82;
+      lamp.add(base, pole, bulb, cap);
+      this.root.add(lamp);
+    }
+
+    const treeCoords = [[-19, 13], [-18, -11], [19, 12], [18, -12], [-15, 15], [14, 15]];
+    const trunkMat = MATS.lacqueredWood('walnut');
+    const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
+    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.72 });
+    for (const [tx, tz] of treeCoords) {
+      const tree = new THREE.Group();
+      tree.position.set(tx, 0, tz);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.36, 2.2, 10), trunkMat);
+      trunk.position.y = 1.1;
+      trunk.castShadow = true;
+      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 1), leafMat1);
+      c1.position.y = 2.8;
+      c1.castShadow = true;
+      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05, 1), leafMat2);
+      c2.position.set(0.35, 3.65, 0.2);
+      tree.add(trunk, c1, c2);
+      this.root.add(tree);
+    }
+
+    this.vendorChar = new StylizedCharacter({ npcRole: 'goatee_vendor', outfitColor: 0x15803d, skinColor: 0xfed7aa });
+    this.vendorChar.root.position.set(-10.2, 0, -4.6);
+    this.vendorChar.root.rotation.y = 0.55;
+    this.root.add(this.vendorChar.root);
   }
 
   buildEnvironment() {
@@ -971,6 +1043,7 @@ export class LobbyScene {
     if (inside && !this.inHotTub) {
       this.inHotTub = true;
       this.sound.playSplash();
+      this.particles?.emitSplash(new THREE.Vector3(pp.x, 0.8, pp.z), 22);
       this.ui.toast('Splash! Chilling in the hot tub before facing the loan shark.');
     } else if (!inside) {
       this.inHotTub = false;
@@ -986,9 +1059,12 @@ export class LobbyScene {
         this.state.data.lobbyStats.hoopsScored++;
         this.state.emit('stateChanged', this.state.data);
         this.sound.playSwish();
-        this.ui.toast(`SWISH! Court Score: ${this.state.data.lobbyStats.hoopsScored}`);
+        this.particles?.emitSparkles(this.hoopSensorPos.clone(), 0xfacc15, 24);
+        this.ui.toast(`SWISH! ${i18n.t('signs.hoops', { score: this.state.data.lobbyStats.hoopsScored })}`);
       }
     }
+
+    if (this.vendorChar) this.vendorChar.update(dt, 0, false);
 
     // Plushie squish animation
     for (const g of this.plushies) {

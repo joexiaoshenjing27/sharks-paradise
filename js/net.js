@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { ALL_GAMES } from './games/floors23.js';
+import { StylizedCharacter } from './characters.js';
 
 function makeNameTagTexture(name, emote = '') {
   const c = document.createElement('canvas');
@@ -31,12 +32,13 @@ function makeNameTagTexture(name, emote = '') {
  * + 3D Cartoon Remote Avatars (Cosmetics & Missing Body Parts) + HRTF Proximity Voice Chat.
  */
 export class MultiplayerManager {
-  constructor({ scene, state, sound, player, ui }) {
+  constructor({ scene, state, sound, player, ui, getCasino }) {
     this.scene = scene;
     this.state = state;
     this.sound = sound;
     this.player = player;
     this.ui = ui;
+    this.getCasino = getCasino;
 
     this.maxPlayers = 6;
     this.peer = null;
@@ -418,6 +420,11 @@ export class MultiplayerManager {
   sendEmote(label) {
     if (this.role === 'host') this.broadcast({ type: 'PEER_EMOTE', id: 'host', label });
     else if (this.role === 'client' && this.hostConn?.open) this.hostConn.send({ type: 'EMOTE', label });
+  }
+
+  sendMachinePlay(payload) {
+    if (this.role === 'host') this.broadcast({ type: 'PEER_MACHINE_PLAY', payload });
+    else if (this.role === 'client' && this.hostConn?.open) this.hostConn.send({ type: 'MACHINE_PLAY', payload });
   }
 
   triggerAvatarRagdoll(id) {

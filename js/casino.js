@@ -1,27 +1,42 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { i18n } from './i18n.js';
+import { MATS, FONT_STACK } from './materials.js';
+import { StylizedCharacter } from './characters.js';
+import { MachineBase } from './machines/machine_base.js';
+import { ALL_GAMES } from './games/floors23.js';
+import { SeededRNG } from './rng.js';
 
-function makeNeonSign(text, bg = '#0f172a', fg = '#facc15', sub = '') {
+function makeNeonSign(textOrFn, bg = '#0f172a', fg = '#facc15', subOrFn = '') {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 192;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = fg;
-  ctx.lineWidth = 12;
-  ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-  ctx.fillStyle = fg;
-  ctx.font = '900 40px Inter, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, sub ? 74 : 96);
-  if (sub) {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px Inter, system-ui, sans-serif';
-    ctx.fillText(sub, c.width / 2, 136);
-  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const draw = () => {
+    const text = typeof textOrFn === 'function' ? textOrFn() : textOrFn;
+    const sub = typeof subOrFn === 'function' ? subOrFn() : subOrFn;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 12;
+    ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+    ctx.fillStyle = fg;
+    const fontSize = text.length > 18 ? 30 : 38;
+    ctx.font = `900 ${fontSize}px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, c.width / 2, sub ? 74 : 96, c.width - 44);
+    if (sub) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 22px ${FONT_STACK}`;
+      ctx.fillText(sub, c.width / 2, 138, c.width - 44);
+    }
+    tex.needsUpdate = true;
+  };
+  i18n.registerCanvasSign(draw);
   return tex;
 }
 
@@ -76,28 +91,21 @@ export class ElevatorScene {
 
     this.banner = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 1.2),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign("JEFF BOOTH'S PARADISE", '#1e1b4b', '#facc15', 'FLOOR 1') })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#1e1b4b', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
     this.banner.position.set(0, 3.2, -3.32);
     this.root.add(floor, ceil, back, left, right, door, this.banner);
 
-    const sketchy = new THREE.Group();
+    this.sketchyChar = new StylizedCharacter({ npcRole: 'sketchy_guy', outfitColor: 0x1e293b, skinColor: 0xfde68a });
+    const sketchy = this.sketchyChar.root;
     sketchy.position.set(-2.1, 0, -1.6);
     sketchy.rotation.y = 0.65;
-    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 1.45, 8), new THREE.MeshToonMaterial({ color: 0x1e293b }));
-    coat.position.y = 0.72;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 10), new THREE.MeshToonMaterial({ color: 0xfde68a }));
-    head.position.y = 1.65;
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10), new THREE.MeshToonMaterial({ color: 0x0f172a }));
-    hat.position.y = 1.92;
-    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.14), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    shades.position.set(0, 1.68, 0.24);
     const sSign = new THREE.Mesh(
       new THREE.PlaneGeometry(2.2, 0.75),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign('SKETCHY GUY', '#020617', '#4ade80', 'COLLECT ITEMS HERE'), side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.sketchyGuy'), '#020617', '#4ade80', () => i18n.t('prompts.talkSketchy')), side: THREE.DoubleSide })
     );
     sSign.position.set(0, 2.55, 0);
-    sketchy.add(coat, head, hat, shades, sSign);
+    sketchy.add(sSign);
     this.root.add(sketchy);
 
     this.interact.register(sketchy, {
@@ -144,9 +152,14 @@ export class ElevatorScene {
   setActive(active) {
     this.root.visible = active;
     if (active) {
-      const fc = this.state.getFloorConfig();
-      this.banner.material.map = makeNeonSign("JEFF BOOTH'S PARADISE", '#1e1b4b', '#facc15', `FLOOR ${fc.floor}: ${fc.name.toUpperCase()}`);
+      i18n.redrawAllSigns();
       this.banner.material.needsUpdate = true;
+    }
+  }
+
+  update(dt) {
+    if (this.root.visible && this.sketchyChar) {
+      this.sketchyChar.update(dt, 0, false);
     }
   }
 }
@@ -156,12 +169,17 @@ export class ElevatorScene {
  * and seeded placement of any of the 16 casino games.
  */
 export class CasinoFloorScene {
-  constructor({ scene, interact, state, sound, ui }) {
+  constructor({ scene, interact, state, sound, ui, particles, focusMode, player, postfx, getNet }) {
     this.scene = scene;
     this.interact = interact;
     this.state = state;
     this.sound = sound;
     this.ui = ui;
+    this.particles = particles;
+    this.focusMode = focusMode;
+    this.player = player;
+    this.postfx = postfx;
+    this.getNet = getNet;
 
     this.root = new THREE.Group();
     this.root.visible = false;
@@ -171,8 +189,10 @@ export class CasinoFloorScene {
     this.root.add(this.tablesGroup);
 
     this.tableMeshes = [];
+    this.machines = [];
     this.tablePositions = [];
     this.animatedProps = {};
+    this.quickRng = new SeededRNG(state.data.daySeed + '::quick_keypad');
     this.animTime = 0;
 
     this.buildRoom();
@@ -207,7 +227,7 @@ export class CasinoFloorScene {
 
     this.marquee = new THREE.Mesh(
       new THREE.PlaneGeometry(11.5, 2.2),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign("JEFF BOOTH'S PARADISE", '#4a044e', '#facc15', 'FLOOR 1') })
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#0f172a', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
     this.marquee.position.set(0, 5.8, -15.1);
     this.root.add(this.marquee);
@@ -239,15 +259,15 @@ export class CasinoFloorScene {
       this.tablesGroup.remove(m);
     }
     this.tableMeshes = [];
+    this.machines = [];
     this.tablePositions = [];
     this.animatedProps = {};
 
     const fc = this.state.getFloorConfig();
-    this.floorMat.color.setHex(fc.floorHex);
+    if (this.floorMesh) this.floorMesh.material = MATS.carpet(fc.floor);
     this.wallMat.color.setHex(fc.wallHex);
     this.stripMat.color.setHex(fc.accentHex);
-    this.marquee.material.map = makeNeonSign("JEFF BOOTH'S PARADISE", '#0f172a', '#' + fc.accentHex.toString(16).padStart(6, '0'), `FLOOR ${fc.floor} · ${fc.name.toUpperCase()}`);
-    this.marquee.material.needsUpdate = true;
+    i18n.redrawAllSigns();
 
     const slots = [
       { x: -10.5, z: -7.5, rotY: 0.35 },
@@ -271,71 +291,94 @@ export class CasinoFloorScene {
   }
 
   createTableProp(gameId, floorCfg) {
-    const g = new THREE.Group();
     const meta = TABLE_VISUALS[gameId] || { title: gameId.toUpperCase(), color: 0x334155, accent: 0xfacc15 };
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.0, 2.2), new THREE.MeshToonMaterial({ color: meta.color }));
-    base.position.y = 0.5;
-    base.castShadow = true;
-    g.add(base);
-
-    // Distinct stylized 3D centerpiece
-    if (gameId === 'roulette' || gameId === 'money_wheel' || gameId === 'wheel_of_fortune') {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 16), new THREE.MeshToonMaterial({ color: meta.accent }));
-      if (gameId === 'roulette') wheel.position.set(-0.6, 1.15, 0);
-      else { wheel.rotation.x = Math.PI / 2; wheel.position.set(0, 2.2, -0.1); }
-      g.add(wheel);
-      this.animatedProps[gameId] = wheel;
-    } else if (gameId === 'plinko') {
-      const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 0.25), new THREE.MeshToonMaterial({ color: 0x1e293b }));
-      board.position.set(0, 2.1, -0.2);
-      g.add(board);
-    } else if (gameId === 'crash') {
-      const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.2, 8), new THREE.MeshToonMaterial({ color: 0xf97316 }));
-      rocket.position.set(0, 1.8, 0);
-      g.add(rocket);
-      this.animatedProps.rocket = rocket;
-    } else if (gameId === 'dragon_tower') {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.5, 1.1), new THREE.MeshToonMaterial({ color: 0x991b1b }));
-      tower.position.set(0, 2.1, -0.1);
-      g.add(tower);
-    } else {
-      const prop = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.2), new THREE.MeshToonMaterial({ color: meta.accent }));
-      prop.position.set(0, 1.25, 0);
-      g.add(prop);
-    }
-
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 1.0),
-      new THREE.MeshBasicMaterial({
-        map: makeNeonSign(meta.title, '#0f172a', '#' + meta.accent.toString(16).padStart(6, '0'), `MIN $${floorCfg.minBet.toLocaleString()} · MAX $${floorCfg.maxBet.toLocaleString()}`),
-        side: THREE.DoubleSide,
-      })
-    );
-    sign.position.set(0, 3.7, 0);
-    g.add(sign);
-
-    // Betting Keypad Pedestal
-    const ped = new THREE.Group();
-    ped.position.set(2.35, 0, 0.85);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.15, 0.45), new THREE.MeshToonMaterial({ color: 0x334155 }));
-    post.position.y = 0.575;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.55), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-    pad.position.set(0, 1.22, 0.05);
-    pad.rotation.x = 0.35;
-    ped.add(post, pad);
-    g.add(ped);
-
-    this.interact.register(g, {
-      isEnabled: () => this.root.visible,
-      label: `[E] Play ${meta.title} ($${floorCfg.minBet.toLocaleString()}–$${floorCfg.maxBet.toLocaleString()})`,
-      onInteract: () => {
-        this.sound.playClick();
+    const machine = new MachineBase({
+      gameId,
+      accentHex: meta.accent,
+      floorCfg,
+      state: this.state,
+      sound: this.sound,
+      particles: this.particles,
+      player: this.player,
+      postfx: this.postfx,
+      onOpenOptions: () => {
+        this.focusMode?.exit();
         this.ui.openTableModal(gameId);
+      },
+      onPlayRound: (bet, isAllIn) => {
+        const game = ALL_GAMES[gameId];
+        if (!game || typeof game.play !== 'function') {
+          this.focusMode?.exit();
+          this.ui.openTableModal(gameId);
+          return;
+        }
+        this.state.addBalance(-bet);
+        const res = game.play(bet, {}, this.quickRng);
+        const payout = res.payout || 0;
+        const won = payout > bet;
+        if (payout > 0) this.state.addBalance(payout, i18n.tableName(gameId));
+        else this.state.addBalance(0, i18n.tableName(gameId));
+        this.state.recordBetOutcome({ gameId, bet, payout, won, isAllIn });
+        if (won) this.sound.playWin();
+        else if (payout === 0) this.sound.playLose();
+        else this.sound.playClick();
+        machine.triggerResultFX({ bet, payout, won });
+        this.getNet?.()?.sendMachinePlay?.({ gameId, bet, payout, won });
+        this.ui.toast(`${i18n.tableName(gameId)}: ${res.summary || (won ? '+' + i18n.formatMoney(payout) : '$0')}`);
+        if (this.state.data.balance <= 0) this.state.settleDay('bankrupt');
       },
     });
 
-    return g;
+    const mount = machine.mechanismMount;
+    if (gameId === 'roulette' || gameId === 'money_wheel' || gameId === 'wheel_of_fortune') {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.78, 0.18, 24), MATS.gold());
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.34, 16), MATS.chrome());
+      wheel.add(hub);
+      if (gameId === 'roulette') wheel.position.set(-0.35, 0.14, 0);
+      else { wheel.rotation.x = Math.PI / 2; wheel.position.set(0, 0.95, -0.15); }
+      mount.add(wheel);
+      this.animatedProps[gameId] = wheel;
+    } else if (gameId === 'plinko') {
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.5, 0.18), MATS.lacqueredWood('walnut'));
+      board.position.set(0, 0.85, -0.2);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.35), MATS.glass());
+      glass.position.set(0, 0.85, -0.09);
+      mount.add(board, glass);
+    } else if (gameId === 'crash') {
+      const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 12), MATS.neon(0xf97316, 1.2));
+      rocket.position.set(0, 0.65, 0);
+      mount.add(rocket);
+      this.animatedProps.rocket = rocket;
+    } else if (gameId === 'dragon_tower') {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.6, 0.95), MATS.marble('#3f1d1d', '#facc15'));
+      tower.position.set(0, 0.82, -0.1);
+      mount.add(tower);
+    } else {
+      const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.32, 16), MATS.chrome());
+      prop.position.set(0, 0.18, 0);
+      mount.add(prop);
+    }
+
+    this.machines.push(machine);
+    this.interact.register(machine.root, {
+      isEnabled: () => this.root.visible,
+      label: () => i18n.t('prompts.useKeypad', { table: i18n.tableName(gameId) }),
+      onInteract: () => {
+        if (this.focusMode) {
+          this.focusMode.enter(machine);
+        } else {
+          this.ui.openTableModal(gameId);
+        }
+      },
+    });
+    return machine.root;
+  }
+
+  triggerRemoteMachineFX(payload) {
+    if (!payload) return;
+    const m = this.machines.find((x) => x.gameId === payload.gameId);
+    if (m) m.triggerResultFX({ bet: payload.bet, payout: payload.payout, won: payload.won });
   }
 
   findNearestTable(pos) {
@@ -354,6 +397,7 @@ export class CasinoFloorScene {
 
   update(dt) {
     if (!this.root.visible) return;
+    for (const m of this.machines) m.update(dt);
     this.animTime += dt;
     if (this.animatedProps.roulette) this.animatedProps.roulette.rotation.y += dt * 1.4;
     if (this.animatedProps.wheel_of_fortune) this.animatedProps.wheel_of_fortune.rotation.y += dt * 0.9;

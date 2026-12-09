@@ -1,13 +1,19 @@
 /**
- * Shark's Paradise — Central Configuration Module (Phase 4)
- * Every tunable number, 12-day quota curve, 16-table rules & RTP bounds, item tuning, and [VERIFY] value lives here.
+ * Shark's Paradise — Central Configuration Module (Phase U1)
+ * Every tunable number, 12-day quota curve, 16-table rules & RTP bounds, item tuning, graphics presets, and [VERIFY] value lives here.
  */
 export const CONFIG = {
   META: {
     TITLE: "Shark's Paradise",
-    VERSION: '1.0.0-final',
+    VERSION: '2.0.0-U1',
     SAVE_KEY_PREFIX: 'sharks_paradise_slot_',
     MAX_SAVE_SLOTS: 3,
+  },
+
+  GRAPHICS_PRESETS: {
+    low:    { labelKey: 'settings.presetLow',    maxDpr: 1.0, shadows: false, shadowMapSize: 512,  postfx: false, bloom: false, sao: false },
+    medium: { labelKey: 'settings.presetMedium', maxDpr: 1.5, shadows: true,  shadowMapSize: 1024, postfx: true,  bloom: true,  sao: false },
+    high:   { labelKey: 'settings.presetHigh',   maxDpr: 2.0, shadows: true,  shadowMapSize: 2048, postfx: true,  bloom: true,  sao: true  },
   },
 
   DIFFICULTIES: {
@@ -101,7 +107,6 @@ export const CONFIG = {
 
   GAMES: {
     SELF_TEST_ROUNDS: 100000,
-    // ---- Floor 1 ----
     ROULETTE: {
       name: 'Roulette',
       wheelSize: 37,
@@ -158,7 +163,6 @@ export const CONFIG = {
       comeOutRefund: [12], // [VERIFY]
       rtpRange: [0.980, 1.010],
     },
-    // ---- Floor 2 ----
     PENGUIN_CROSS: {
       name: 'Penguin Cross',
       safeChance: 0.78,
@@ -184,7 +188,6 @@ export const CONFIG = {
       gridSize: 25,
       drawCount: 8,
       maxPicks: 6,
-      // Paytables keyed by number of picks -> array indexed by hits
       paytables: {
         1: [0, 3.0],
         2: [0, 0.5, 6.5],
@@ -197,8 +200,7 @@ export const CONFIG = {
     },
     PLINKO: {
       name: 'Plinko',
-      rows: 8, // 9 slots (binomial n=8)
-      // Edge-heavy multipliers from 24x down to 0.3x center
+      rows: 8,
       multipliers: [24.0, 3.2, 1.4, 0.5, 0.25, 0.5, 1.4, 3.2, 24.0],
       rtpRange: [0.93, 1.02],
     },
@@ -212,11 +214,10 @@ export const CONFIG = {
       ],
       rtpRange: [0.90, 1.00],
     },
-    // ---- Floor 3 ----
     DRAGON_TOWER: {
       name: 'Dragon Tower',
       levels: 5,
-      tilesPerLevel: 3, // 1 dragon eye, 2 safe
+      tilesPerLevel: 3,
       houseEdge: 0.03,
       rtpRange: [0.93, 0.99],
     },
@@ -340,8 +341,14 @@ export const CONFIG = {
     CROUCH_HEIGHT: 0.95,
     ROLL_HEIGHT: 0.45,
     MOVE_SPEED: 7.2,
+    SPRINT_SPEED: 10.2,
     CROUCH_SPEED: 3.6,
     ROLL_SPEED: 4.5,
+    BASE_FOV: 72,
+    SPRINT_FOV: 79,
+    FOCUS_FOV: 56,
+    HEAD_BOB_AMP: 0.042,
+    HEAD_BOB_FREQ: 10.5,
     JUMP_SPEED: 7.4,
     DOUBLE_JUMP_SPEED: 6.8,
     MAX_JUMPS: 2,
@@ -362,6 +369,7 @@ export const CONFIG = {
     muted: false,
     musicEnabled: true,
     highQuality: true,
+    graphicsPreset: 'medium',
     keybinds: {
       forward: 'KeyW',
       backward: 'KeyS',

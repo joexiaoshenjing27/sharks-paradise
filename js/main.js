@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { i18n } from './i18n.js';
+import { PostFXManager } from './postfx.js';
+import { ParticleSystem } from './particles.js';
 import { GameState } from './state.js';
 import { SoundEngine } from './audio.js';
 import { PhysicsWorld } from './physics.js';
 import { InteractionSystem } from './interact.js';
+import { FocusModeController } from './focus_mode.js';
 import { PlayerController } from './player.js';
 import { LobbyScene } from './lobby.js';
 import { ElevatorScene, CasinoFloorScene, Day13Scene } from './casino.js';
@@ -11,30 +15,31 @@ import { ItemSystem } from './items.js';
 import { MultiplayerManager } from './net.js';
 import { HudManager } from './hud.js';
 
-function boot() {
+async function boot() {
+  await i18n.init();
+
   const container = document.getElementById('viewport');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x7dd3fc);
   scene.fog = new THREE.Fog(0x7dd3fc, 45, 115);
 
-  const camera = new THREE.PerspectiveCamera(72, container.clientWidth / container.clientHeight, 0.1, 160);
+  const camera = new THREE.PerspectiveCamera(CONFIG.PLAYER.BASE_FOV, container.clientWidth / container.clientHeight, 0.1, 160);
   scene.add(camera);
 
-  const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x4ade80, 0.95);
+  const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x4ade80, 0.9);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfffbeb, 1.3);
+  const sun = new THREE.DirectionalLight(0xfffbeb, 1.35);
   sun.position.set(22, 36, 18);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.bias = -0.0005;
   const d = 34;
   sun.shadow.camera.left = -d;
   sun.shadow.camera.right = d;
@@ -45,7 +50,13 @@ function boot() {
   const state = new GameState();
   const sound = new SoundEngine(state);
   const physics = new PhysicsWorld();
-  const interact = new InteractionSystem(camera);
+  const interact = new InteractionSystem(camera, sound);
+  const postfx = new PostFXManager({ renderer, scene, camera, sunLight: sun });
+  const particles = new ParticleSystem(scene);
+
+  const initialPreset = state.settings.graphicsPreset || 'medium';
+  postfx.applyPreset(initialPreset);
+  particles.setPreset(initialPreset);
 
   let lobby = null;
   let elevator = null;
@@ -54,6 +65,7 @@ function boot() {
   let hud = null;
   let items = null;
   let net = null;
+  let debugDrinkTimer = 0;
 
   const player = new PlayerController({
     camera,
@@ -66,6 +78,7 @@ function boot() {
     onEmoteWheel: (open) => hud?.setEmoteWheel(open),
   });
   player.setPaused(true);
+  const focusMode = new FocusModeController({ camera, domElement: renderer.domElement, player, sound });
 
   const applyPhaseScene = (phase) => {
     const isLobby = phase === 'lobby';
@@ -78,6 +91,9 @@ function boot() {
     elevator.setActive(isElev);
     casino.setActive(isCasino);
     day13.setActive(isDay13);
+
+    const floorCfg = state.getFloorConfig();
+    postfx.setFloorGrade(phase, floorCfg.floor);
 
     if (isLobby) {
       scene.background.setHex(0x7dd3fc);
@@ -93,23 +109,26 @@ function boot() {
       player.pitch = 0;
       player.teleport(0, 0.2, 2.0);
       sound.setMusicTrack('elevator');
-      hud.toast('Arrived at Jeff Booth\'s Paradise! Talk to Sketchy Guy for your items, then press the green button.');
+      hud.toast(i18n.t('toasts.arrivedElevator'));
     } else if (isCasino) {
-      const floorCfg = state.getFloorConfig();
       scene.background.setHex(floorCfg.bgHex);
       scene.fog.color.setHex(floorCfg.bgHex);
       player.yaw = 0;
       player.pitch = 0;
       player.teleport(0, 0.2, 12.2);
       sound.setMusicTrack('floor' + floorCfg.floor);
-      hud.toast(`Floor ${floorCfg.floor}: ${floorCfg.name} — Hit ${'$' + state.data.quota.toLocaleString()}!`);
+      hud.toast(i18n.t('toasts.enteredFloor', {
+        floor: floorCfg.floor,
+        theme: i18n.floorName(floorCfg.floor),
+        quota: i18n.formatMoney(state.data.quota),
+      }));
     } else if (isDay13) {
       scene.background.setHex(0x09090b);
       scene.fog.color.setHex(0x09090b);
       player.yaw = 0; player.pitch = 0;
       player.teleport(0, 0.2, 7.5);
       sound.setMusicTrack('day13');
-      hud.toast('DAY 13! Walk forward to the ATM to pay your debt, or walk left for Double-or-Nothing!');
+      hud.toast(i18n.t('toasts.enteredDay13'));
     }
   };
 
@@ -117,15 +136,18 @@ function boot() {
     state,
     sound,
     player,
+    postfx,
+    particles,
     getLobby: () => lobby,
     getItems: () => items,
     getNet: () => net,
     getRenderer: () => renderer,
+    onTriggerDebugDrink: () => { debugDrinkTimer = 8.0; },
     onEnterElevator: () => state.enterElevator(),
     onEnterCasino: () => state.enterCasino(),
   });
 
-  lobby = new LobbyScene({ scene, physics, interact, state, sound, player, ui: hud });
+  lobby = new LobbyScene({ scene, physics, interact, state, sound, player, ui: hud, particles });
   elevator = new ElevatorScene({
     scene,
     interact,
@@ -134,11 +156,12 @@ function boot() {
     ui: hud,
     onStepOntoFloor: () => state.enterCasino(),
   });
-  casino = new CasinoFloorScene({ scene, interact, state, sound, ui: hud });
-  day13 = new Day13Scene({ scene, interact, state, sound, ui: hud });
+  casino = new CasinoFloorScene({ scene, interact, state, sound, ui: hud, particles, focusMode, player, postfx, getNet: () => net });
+  day13 = new Day13Scene({ scene, interact, state, sound, ui: hud, particles });
   items = new ItemSystem({ scene, state, sound, player, ui: hud, getCasino: () => casino });
-  net = new MultiplayerManager({ scene, state, sound, player, ui: hud });
+  net = new MultiplayerManager({ scene, state, sound, player, ui: hud, getCasino: () => casino });
   net.onChange((st) => hud.updateCoopBadge(st));
+
   const origBatSwing = player.onBatSwing;
   player.onBatSwing = (origin, dir) => {
     origBatSwing?.(origin, dir);
@@ -161,9 +184,10 @@ function boot() {
     const h = container.clientHeight;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    postfx.resize(w, h);
   });
 
+  const crosshairEl = document.getElementById('crosshair');
   let lastTime = performance.now();
   let fpsSmooth = 60;
   let lastWholeSec = 300;
@@ -174,7 +198,6 @@ function boot() {
     lastTime = now;
     if (dt > 0) fpsSmooth = fpsSmooth * 0.92 + (1 / dt) * 0.08;
 
-    // Casino 5-minute countdown ticks even while betting keypad modal is open
     if (state.data.phase === 'casino' && state.data.timerRunning && state.data.rules.timerEnabled) {
       state.data.timerRemaining = Math.max(0, state.data.timerRemaining - dt);
       const whole = Math.ceil(state.data.timerRemaining);
@@ -190,9 +213,12 @@ function boot() {
       }
     }
 
+    if (debugDrinkTimer > 0) debugDrinkTimer = Math.max(0, debugDrinkTimer - dt);
+    const activeDrink = Math.max(items.drinkTimer > 0 ? 1 : 0, debugDrinkTimer > 0 ? Math.min(1, debugDrinkTimer / 1.5) : 0);
+    postfx.setDrunkLevel(activeDrink);
+
     if (!player.paused) {
       player.update(dt);
-      // Clamp player inside elevator or casino room walls smoothly
       if (state.data.phase === 'elevator') {
         player.body.position.x = Math.max(-2.9, Math.min(2.9, player.body.position.x));
         player.body.position.z = Math.max(-2.9, Math.min(2.9, player.body.position.z));
@@ -202,21 +228,31 @@ function boot() {
       }
       physics.step(dt);
       if (state.data.phase === 'lobby') lobby.update(dt);
+      if (state.data.phase === 'elevator') elevator.update(dt);
       if (state.data.phase === 'casino') casino.update(dt);
       if (state.data.phase === 'day13') day13.update(dt);
       items.update(dt);
       net.update(dt, camera);
-      const label = interact.update();
+      const label = interact.update(dt);
       hud.setPrompt(label);
+      if (crosshairEl) crosshairEl.classList.toggle('hovering', !!label);
     } else {
       hud.setPrompt(null);
+      if (crosshairEl) crosshairEl.classList.remove('hovering');
     }
 
+    focusMode.update(dt);
+    if (focusMode.isActive() && state.data.phase === 'casino') casino.update(dt);
+    particles.update(dt);
     hud.update(dt, fpsSmooth);
-    renderer.render(scene, camera);
+    postfx.render(dt);
   }
 
   requestAnimationFrame(animate);
 }
 
-window.addEventListener('DOMContentLoaded', boot);
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}

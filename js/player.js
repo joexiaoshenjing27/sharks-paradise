@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config.js';
+import { MATS } from './materials.js';
 
 /**
- * First-Person Player Controller.
- * Supports Pointer Lock + fallback drag look, WASD, double-jump, crouch,
- * gamepad (left stick move, right stick look), body-part impairments,
- * and held-item usage (basketball charged throw, baseball bat swing, item toss).
+ * First-Person Player Controller (Phase U1)
+ * Supports Pointer Lock + drag look, WASD + Shift sprint, double-jump, crouch, gamepad,
+ * head bob, smooth FOV transitions, camera shake, floating held-object sway + charged physics throws.
  */
 export class PlayerController {
   constructor({ camera, domElement, physics, state, sound, onInteract, onTogglePause, onEmoteWheel }) {
@@ -19,7 +19,7 @@ export class PlayerController {
     this.onTogglePause = onTogglePause;
     this.onEmoteWheel = onEmoteWheel;
 
-    this.yaw = 0; // Facing out toward the Shark Statue & neighborhood yard (-Z)
+    this.yaw = 0;
     this.pitch = 0;
     this.keys = new Set();
     this.isLocked = false;
@@ -32,17 +32,26 @@ export class PlayerController {
     this.rollAngle = 0;
     this.drunkRoll = 0;
 
+    // Phase U1 Camera Feel: head bob, smooth FOV, camera shake, held sway
+    this.bobTimer = 0;
+    this.currentFov = CONFIG.PLAYER.BASE_FOV;
+    this.overrideFov = null;
+    this.shakeIntensity = 0;
+    this.shakeDuration = 0;
+    this.shakeElapsed = 0;
+    this.swayX = 0;
+    this.swayY = 0;
+    this.floatTime = 0;
+
     // Throw / Bat state
     this.chargingThrow = false;
     this.throwCharge = 0;
     this.batCooldown = 0;
     this.batSwingAnim = 0;
 
-    // Spawn inside the cardboard box at (0, 0.2, 10)
     this.spawnBoxPos = new THREE.Vector3(0, 0.1, 10);
     this.body = physics.createPlayerBody(0, 0.1, 10);
 
-    // Track ground contacts
     this.body.addEventListener('collide', (e) => {
       const contactNormal = new CANNON.Vec3();
       if (e.contact.bi.id === this.body.id) {
@@ -56,7 +65,6 @@ export class PlayerController {
       }
     });
 
-    // First-person viewmodel group attached to camera
     this.viewModel = new THREE.Group();
     this.camera.add(this.viewModel);
     this.buildViewModels();
@@ -65,41 +73,66 @@ export class PlayerController {
     this.bindEvents();
   }
 
+  addShake(intensity = 0.14, duration = 0.35) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(this.shakeDuration, duration);
+    this.shakeElapsed = 0;
+  }
+
+  setFocusFov(fovOrNull) {
+    this.overrideFov = fovOrNull;
+  }
+
   buildViewModels() {
-    // Basketball viewmodel
-    this.vmBall = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 16, 16),
-      new THREE.MeshToonMaterial({ color: 0xf97316 })
+    // PBR Basketball with seam bands
+    const ballGroup = new THREE.Group();
+    const ballMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 20, 20),
+      new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.65, metalness: 0.05 })
     );
-    this.vmBall.position.set(0.32, -0.28, -0.52);
-    this.vmBall.visible = false;
+    const seam1 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.171, 0.008, 8, 28),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+    );
+    const seam2 = seam1.clone();
+    seam2.rotation.y = Math.PI / 2;
+    ballGroup.add(ballMesh, seam1, seam2);
+    ballGroup.position.set(0.32, -0.28, -0.52);
+    ballGroup.visible = false;
+    this.vmBall = ballGroup;
     this.viewModel.add(this.vmBall);
 
-    // Baseball Bat viewmodel
+    // Lacquered Baseball Bat viewmodel
     const batGroup = new THREE.Group();
-    const handle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.025, 0.35, 10),
-      new THREE.MeshToonMaterial({ color: 0x78350f })
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.024, 0.28, 12),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 })
     );
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.048, 0.025, 0.52, 12),
-      new THREE.MeshToonMaterial({ color: 0xd97706 })
+      new THREE.CylinderGeometry(0.048, 0.024, 0.54, 14),
+      MATS.lacqueredWood('mahogany')
     );
-    barrel.position.y = 0.42;
-    batGroup.add(handle, barrel);
+    barrel.position.y = 0.4;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), MATS.gold());
+    knob.position.y = -0.15;
+    batGroup.add(grip, barrel, knob);
     batGroup.position.set(0.36, -0.35, -0.52);
     batGroup.rotation.set(0.3, 0, -0.25);
     batGroup.visible = false;
     this.vmBat = batGroup;
     this.viewModel.add(this.vmBat);
 
-    // Generic Shop Item box viewmodel
-    this.vmItem = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.22, 0.22),
-      new THREE.MeshToonMaterial({ color: 0xfacc15 })
+    // Glossy Held Item crate with metallic trim
+    const itemGroup = new THREE.Group();
+    this.vmItemCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.21, 0.21, 0.21),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.25 })
     );
-    this.vmItem.position.set(0.34, -0.28, -0.52);
-    this.vmItem.visible = false;
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.04, 0.225), MATS.gold());
+    itemGroup.add(this.vmItemCore, strap);
+    itemGroup.position.set(0.34, -0.28, -0.52);
+    itemGroup.visible = false;
+    this.vmItem = itemGroup;
     this.viewModel.add(this.vmItem);
   }
 
@@ -109,7 +142,7 @@ export class PlayerController {
     this.vmBat.visible = held?.kind === 'bat';
     this.vmItem.visible = held?.kind === 'shop_item' || held?.kind === 'item';
     if ((held?.kind === 'shop_item' || held?.kind === 'item') && held.color) {
-      this.vmItem.material.color.setHex(held.color);
+      this.vmItemCore.material.color.setHex(held.color);
     }
   }
 
@@ -145,6 +178,9 @@ export class PlayerController {
       const dy = e.movementY * (this.state.settings.invertY ? -1 : 1);
       this.yaw -= dx * sens;
       this.pitch = Math.max(-Math.PI / 2 + 0.08, Math.min(Math.PI / 2 - 0.08, this.pitch - dy * sens));
+      // Held-object inertia sway
+      this.swayX = THREE.MathUtils.clamp(this.swayX - dx * 0.00055, -0.06, 0.06);
+      this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.00055, -0.05, 0.05);
     });
 
     window.addEventListener('keydown', (e) => {
@@ -190,9 +226,11 @@ export class PlayerController {
     if (held.kind === 'ball' || held.kind === 'shop_item') {
       this.chargingThrow = true;
       this.throwCharge = 0;
+      this.sound.tone(360, 0.05, 'sine', 0.06);
     } else if (held.kind === 'bat' && this.batCooldown <= 0) {
       this.batCooldown = CONFIG.PLAYER.BAT_COOLDOWN;
       this.batSwingAnim = 1.0;
+      this.addShake(0.05, 0.14);
       this.sound.playBatWhack();
       if (this.onBatSwing) {
         const dir = new THREE.Vector3();
@@ -211,6 +249,7 @@ export class PlayerController {
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     const spawnPos = this.camera.position.clone().addScaledVector(dir, 0.75);
+    this.sound.tone(240 + ratio * 260, 0.08, 'triangle', 0.1);
     if (this.onThrowHeld) {
       this.onThrowHeld(this.state.data.heldItem, spawnPos, dir, speed);
     }
@@ -219,7 +258,6 @@ export class PlayerController {
   tryJump() {
     if (this.state.data.inCardboardBox) return;
     if (!this.state.data.bodyParts.body) {
-      // Rolling body can only do tiny hops
       if (this.grounded) {
         this.body.velocity.y = 3.8;
         this.grounded = false;
@@ -256,7 +294,6 @@ export class PlayerController {
   update(dt) {
     if (this.paused) return;
 
-    // Gamepad polling
     let gpMoveX = 0, gpMoveZ = 0;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads[0];
@@ -275,7 +312,9 @@ export class PlayerController {
       this._gpUseHeld = !!gp.buttons[2]?.pressed;
     }
 
-    // Cardboard box lock: can look around, must press E to climb out
+    let isMoving = false;
+    let isSprinting = false;
+
     if (this.state.data.inCardboardBox) {
       this.body.position.set(this.spawnBoxPos.x, this.spawnBoxPos.y, this.spawnBoxPos.z);
       this.body.velocity.set(0, 0, 0);
@@ -290,34 +329,35 @@ export class PlayerController {
 
       const hasBody = this.state.data.bodyParts.body;
       const crouching = this.keys.has(kb.crouch);
+      const wantsSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      isSprinting = hasBody && !crouching && wantsSprint && Math.hypot(moveX, moveZ) > 0.1;
+
       const speed = !hasBody
         ? CONFIG.PLAYER.ROLL_SPEED
-        : (crouching ? CONFIG.PLAYER.CROUCH_SPEED : CONFIG.PLAYER.MOVE_SPEED);
+        : (crouching ? CONFIG.PLAYER.CROUCH_SPEED : (isSprinting ? CONFIG.PLAYER.SPRINT_SPEED : CONFIG.PLAYER.MOVE_SPEED));
 
       const len = Math.hypot(moveX, moveZ);
       if (len > 0.01) {
+        isMoving = true;
         moveX /= len;
         moveZ /= len;
         const sin = Math.sin(this.yaw);
         const cos = Math.cos(this.yaw);
-        const vx = (moveX * cos + moveZ * sin) * speed;
-        const vz = (-moveX * sin + moveZ * cos) * speed;
-        this.body.velocity.x = vx;
-        this.body.velocity.z = vz;
+        this.body.velocity.x = (moveX * cos + moveZ * sin) * speed;
+        this.body.velocity.z = (-moveX * sin + moveZ * cos) * speed;
         if (!hasBody) this.rollAngle += dt * 7.5;
       } else {
         this.body.velocity.x *= 0.78;
         this.body.velocity.z *= 0.78;
       }
 
-      // Check grounded fallback if resting on floor
       if (this.body.position.y <= 0.15 && Math.abs(this.body.velocity.y) < 0.2) {
         this.grounded = true;
         this.jumpsRemaining = CONFIG.PLAYER.MAX_JUMPS;
       }
     }
 
-    // Smooth camera height (crouch / missing body / box)
+    // Smooth camera height + subtle head bob
     const hasBody = this.state.data.bodyParts.body;
     const crouching = this.keys.has(this.state.settings.keybinds.crouch);
     const targetH = this.state.data.inCardboardBox
@@ -325,25 +365,69 @@ export class PlayerController {
       : (!hasBody ? CONFIG.PLAYER.ROLL_HEIGHT : (crouching ? CONFIG.PLAYER.CROUCH_HEIGHT : CONFIG.PLAYER.EYE_HEIGHT));
     this.currentHeight += (targetH - this.currentHeight) * Math.min(1, dt * 12);
 
+    let bobY = 0;
+    let bobX = 0;
+    if (isMoving && this.grounded && hasBody) {
+      this.bobTimer += dt * (isSprinting ? CONFIG.PLAYER.HEAD_BOB_FREQ * 1.25 : CONFIG.PLAYER.HEAD_BOB_FREQ);
+      bobY = Math.sin(this.bobTimer) * CONFIG.PLAYER.HEAD_BOB_AMP * (isSprinting ? 1.35 : 1.0);
+      bobX = Math.cos(this.bobTimer * 0.5) * CONFIG.PLAYER.HEAD_BOB_AMP * 0.45;
+    } else {
+      this.bobTimer = 0;
+    }
+
+    // Smooth FOV transition (sprint / focus mode)
+    const targetFov = this.overrideFov ?? (isSprinting ? CONFIG.PLAYER.SPRINT_FOV : CONFIG.PLAYER.BASE_FOV);
+    if (Math.abs(this.currentFov - targetFov) > 0.05) {
+      this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * 10);
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+
+    // Camera shake offset
+    let shakeX = 0, shakeY = 0, shakeRot = 0;
+    if (this.shakeDuration > 0 && this.shakeElapsed < this.shakeDuration) {
+      this.shakeElapsed += dt;
+      const decay = 1 - this.shakeElapsed / this.shakeDuration;
+      const mag = this.shakeIntensity * decay;
+      shakeX = (Math.random() - 0.5) * mag;
+      shakeY = (Math.random() - 0.5) * mag;
+      shakeRot = (Math.random() - 0.5) * mag * 0.45;
+    } else {
+      this.shakeIntensity = 0;
+    }
+
     this.camera.position.set(
-      this.body.position.x,
-      this.body.position.y + this.currentHeight,
+      this.body.position.x + bobX + shakeX,
+      this.body.position.y + this.currentHeight + bobY + shakeY,
       this.body.position.z
     );
 
-    const euler = new THREE.Euler(this.pitch, this.yaw, (!hasBody ? Math.sin(this.rollAngle) * 0.45 : 0) + this.drunkRoll, 'YXZ');
+    const euler = new THREE.Euler(
+      this.pitch,
+      this.yaw,
+      (!hasBody ? Math.sin(this.rollAngle) * 0.45 : 0) + this.drunkRoll + shakeRot,
+      'YXZ'
+    );
     this.camera.quaternion.setFromEuler(euler);
 
-    // Charge throw & bat swing animations
+    // Floating held-object sway + charge pull-back
+    this.floatTime += dt;
+    this.swayX *= Math.pow(0.84, dt * 60);
+    this.swayY *= Math.pow(0.84, dt * 60);
+    const floatY = Math.sin(this.floatTime * 2.6) * 0.014 + bobY * 0.45;
+    const floatX = Math.cos(this.floatTime * 1.4) * 0.008 + bobX * 0.4;
+
     if (this.chargingThrow) {
       this.throwCharge = Math.min(CONFIG.PLAYER.THROW_CHARGE_TIME, this.throwCharge + dt);
-      const pull = (this.throwCharge / CONFIG.PLAYER.THROW_CHARGE_TIME) * 0.14;
-      this.vmBall.position.set(0.32, -0.28 - pull * 0.5, -0.52 + pull);
-      this.vmItem.position.set(0.34, -0.28 - pull * 0.5, -0.52 + pull);
+      const pull = (this.throwCharge / CONFIG.PLAYER.THROW_CHARGE_TIME) * 0.16;
+      this.vmBall.position.set(0.32 + this.swayX + floatX, -0.28 - pull * 0.5 + this.swayY + floatY, -0.52 + pull);
+      this.vmItem.position.set(0.34 + this.swayX + floatX, -0.28 - pull * 0.5 + this.swayY + floatY, -0.52 + pull);
     } else {
-      this.vmBall.position.set(0.32, -0.28, -0.52);
-      this.vmItem.position.set(0.34, -0.28, -0.52);
+      this.vmBall.position.set(0.32 + this.swayX + floatX, -0.28 + this.swayY + floatY, -0.52);
+      this.vmItem.position.set(0.34 + this.swayX + floatX, -0.28 + this.swayY + floatY, -0.52);
     }
+    this.vmBall.rotation.y += dt * 0.6;
+    this.vmItem.rotation.y = Math.sin(this.floatTime * 1.5) * 0.18;
 
     if (this.batCooldown > 0) this.batCooldown -= dt;
     if (this.batSwingAnim > 0) {
@@ -352,6 +436,7 @@ export class PlayerController {
       this.vmBat.rotation.set(0.3 - swing * 1.4, swing * 0.9, -0.25 + swing * 0.6);
     } else {
       this.vmBat.rotation.set(0.3, 0, -0.25);
+      this.vmBat.position.set(0.36 + this.swayX + floatX, -0.35 + this.swayY + floatY, -0.52);
     }
   }
 }
