@@ -60,10 +60,7 @@ export class KenoController extends MachineBase {
   }
 
   togglePick(num) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return;
-    }
+    if (!this.canLocalUseKeypad()) return;
     this.enterBettingState();
     if (this.picks.has(num)) {
       this.picks.delete(num);
@@ -78,7 +75,24 @@ export class KenoController extends MachineBase {
     }
     this.syncTileSelections();
     this.model.payoutScreen.redraw(this.picks.size, [], 0);
+    this.broadcastKeypadState();
     this.redrawBetScreen();
+  }
+
+  hasChoiceSelected() {
+    return this.picks.size > 0;
+  }
+
+  getBetChoice() {
+    return { picks: Array.from(this.picks) };
+  }
+
+  applyBetChoice(choice) {
+    if (Array.isArray(choice?.picks)) {
+      this.picks = new Set(choice.picks);
+      this.syncTileSelections();
+      this.model.payoutScreen.redraw(this.picks.size, [], 0);
+    }
   }
 
   syncTileSelections() {

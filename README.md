@@ -52,14 +52,27 @@ ICE_SERVERS: [
 
 ---
 
-## 2-Window Browser Test Guide (Verify All 7 Scenarios)
+## 2-Window Browser Test Guide (Normal + Incognito — 7 Scenarios)
 
-Open `index.html` (or `http://localhost:<port>/dev.html`) in **two browser windows** (Window A = Host, Window B = Guest) and press **`F3`** in both windows to open the Network Debug Overlay.
+Open `index.html` (or `http://localhost:<port>/dev.html`) in **two browser windows on one computer**: Window A (Normal = **Host**) and Window B (Incognito = **Guest**). Press **`F3`** in both windows to open the Network Debug Overlay (`Role`, `Phase`, `Day`, `Seed`, `Bank`, `Tickets`, `Timer`, `Last Snap Age`, `Ping`, `Desyncs`, `Checksum`, `Machines`).
 
-1. **Join & Sync:** Window A clicks **Co-op (M) → Create Room** (copies 6-char code). Window B enters the code and clicks **Join Room**. Verify both `F3` overlays show identical `Phase`, `Day`, `Seed`, `Bank`, `Tickets`, and `Checksum`.
-2. **Group Travel (Limo & Elevator):** In Lobby, answer Shark Phone. Window B boards the Limo → verify `"Waiting for players 1/2"` appears on the 3D Limo sign and top HUD banner. Window A boards → both transition together into the Elevator, then into the Casino Floor.
-3. **Scaled Hall & Walkways:** Verify the Casino Floor has **≥ 12 machines** (`≥ 2` copies per game) arranged in clear rows with **≥ 2.5 m** walkways.
-4. **4×3 Physical BetKeypad:** Walk up to any machine (e.g. `Roulette #1`), press digits `1`, `0`, `0` on the 3D keypad → verify `"Now betting: <Name>"` syncs to both windows. Press `CONFIRM` → verify both windows deduct `$100` from the shared bank and play the exact same spin/roll outcome.
-5. **Multi-Step & Mid-Game Actions:** Play `Blackjack` (Hit / Stand / Double) or `Dragon Tower` (Pick / Cash Out) as Guest → verify Host deducts Double wagers and both windows animate identical cards/tiles and payouts.
-6. **Host-Only Timer & Items:** Verify Guest's `F3` timer tracks Host's `timerEndsAt` via `PING`/`PONG` offset. Use `Quota Gun` or `Time Machine` as Guest → verify Host applies and broadcasts the shared balance/rewind.
-7. **Host Leave & Solo Resume:** Close Window A (Host) → verify Window B displays **"Host left the room"** with **"Continue Solo from Snapshot"**.
+1. **Guest joins in the lobby:**
+   - Window A clicks **Co-op (M) → Create Room** and copies the 6-character code. Window B sets a name, pastes the code, and clicks **Join Room**.
+   - **Expected:** Both windows see each other's 3D plush avatar, identical `Bank`, identical `Tickets`, identical Item Trailer `shopStock`, identical `Challenge`, and matching `Checksum` in `F3`.
+2. **Guest enters the limo first (group travel):**
+   - Answer the Loan Shark Phone. Window B boards the Limo first.
+   - **Expected:** Window B waits and does **not** travel alone; `"Waiting for players 1/2"` appears on the 3D Limo sign and top HUD banner. When Window A boards, both transition together into the Elevator, and pressing the Elevator button moves both together onto the Casino Floor.
+3. **Same casino floor, layout, and timer:**
+   - **Expected:** Both arrive at the elevator exit of the same 46×48 Casino Floor with **≥ 12 machines** (`≥ 2` copies per game), identical machine placement (`daySeed` + `floorLayout`), and matching `Timer` (within 1 second via `PING`/`PONG` clock offset).
+4. **Guest wins on a machine:**
+   - Window B selects a choice on any machine (e.g. `Roulette #1` or `Baccarat #1`), types an amount on the 4×3 physical `BetKeypad`, and presses `CONFIRM`.
+   - **Expected:** Both Host and Guest play the exact same physical animation/cards/spin and immediately show the same updated `Bank` and win banner (with matching `Checksum`).
+5. **Both bet on the same machine:**
+   - Window B types a digit on a machine's 4×3 keypad (`"Now betting: <Guest>"` appears on both windows). Window A tries to press a key or choice on the same machine.
+   - **Expected:** Window A is rejected and sees `"In use by <Guest>"` in red on the keypad display. Walking > 4 m away or waiting 20 s without input releases the reservation.
+6. **Timer ends (host-authoritative settlement):**
+   - Let the timer expire (or click **Set Timer 10s** in Host's `F2` Debug modal).
+   - **Expected:** Both Host and Guest open the exact same End-of-Day Summary (or Punishment) modal at the same time; when Host clicks **Next Day**, both return to the Lobby together.
+7. **Guest closes tab and reopens (rejoin) / Host leaves:**
+   - Close Window B, reopen it within 2 minutes, use the same display name and room code, and join again.
+   - **Expected:** Guest rejoins the exact active room, scene, floor machines, and timer with their spot restored. Closing Window A (Host) shows **"Host left the room"** on Window B with **"Continue Solo from Snapshot"**.

@@ -48,10 +48,12 @@ export class DuckRaceController extends MachineBase {
         lane.hex,
         this.model.laneBoard,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.selectedLane = idx;
           this.updateLaneSelection();
           this.playMachineTone(540 + idx * 75, 0.06, 'triangle', 0.11, 680 + idx * 75);
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -66,6 +68,21 @@ export class DuckRaceController extends MachineBase {
   updateLaneSelection() {
     for (const b of this.laneButtons) {
       b.selected = b.laneIdx === this.selectedLane;
+    }
+  }
+
+  hasChoiceSelected() {
+    return typeof this.selectedLane === 'number';
+  }
+
+  getBetChoice() {
+    return { lane: this.selectedLane };
+  }
+
+  applyBetChoice(choice) {
+    if (typeof choice?.lane === 'number') {
+      this.selectedLane = choice.lane;
+      this.updateLaneSelection();
     }
   }
 

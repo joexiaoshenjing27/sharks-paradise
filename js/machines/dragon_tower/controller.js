@@ -33,16 +33,14 @@ export class DragonTowerController extends MachineBase {
       this.registerControlMesh(db.mesh, {
         label: () => i18n.pick(`Difficulty: ${db.en}`, `难度：${db.zh}`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.difficultyId = db.id;
           db.mesh.position.y = db.baseY - 0.007;
           this.playMachineTone(780, 0.04, 'triangle', 0.09);
           this.resetBoardVisuals();
           this.syncControlsVisual();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });

@@ -169,11 +169,30 @@ async function boot() {
   });
 
   // Wire host-authoritative multiplayer handlers
+  const grantSketchyItemsLocal = (itemsList) => {
+    const handed = [];
+    for (const raw of itemsList || []) {
+      const entry = state.grantItem(raw.id);
+      if (entry) handed.push(entry);
+    }
+    if (handed.length > 0) {
+      sound.playCashRegister();
+      hud.toast(i18n.pick(
+        `Sketchy Guy handed over: ${handed.map((i) => i.name).join(', ')}!`,
+        `可疑家伙交给了你：${handed.map((i) => i18n.itemName(i.id)).join('、')}！`
+      ));
+    } else {
+      sound.playClick();
+      hud.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
+    }
+  };
+
   net.registerHandlers({
     onHostBetRequest: (req) => casino.handleHostBetRequest(req),
     onHostRoundAction: (req) => casino.handleHostRoundAction(req),
-    onHostKeypadFocus: (msg) => casino.handleClientKeypadState(msg),
+    onHostKeypadFocus: (msg) => casino.handleHostKeypadFocus(msg),
     onHostItemUse: (req) => items.executeHostItemUse(req),
+    onPeerLeft: (peerId) => casino.releasePlayerReservations(peerId),
     onGroupTransition: (zone) => {
       if (!state.isAuthority()) return;
       if (zone === 'lobby_limo') {
@@ -186,72 +205,129 @@ async function boot() {
         net.broadcastPhase('casino');
       }
     },
-    onHostLobbyAction: ({ action, payload, playerName, replyConn }) => {
+    onHostLobbyAction: ({ action, payload, playerName, replyConn, isLocal }) => {
       if (!state.isAuthority()) return;
-      const reply = (toast, error = false) => {
-        if (replyConn?.open) replyConn.send({ type: 'LOBBY_RES', toast, error });
-        else if (toast) hud.toast(toast);
+      const reply = (toast, { ok = true, error = false, resPayload = null } = {}) => {
+        const msg = { type: 'LOBBY_RES', ok, action, payload: resPayload, toast, error };
+        if (replyConn?.open) {
+          replyConn.send(msg);
+        } else if (isLocal) {
+          hud.handleLobbyResult(msg);
+          if (toast) hud.toast(toast);
+          if (error) sound.playError();
+        }
       };
+
       if (action === 'answer_phone') {
         state.answerPhone();
         net.broadcastStateSnapshot();
+        reply(null, { ok: true });
+      } else if (action === 'shop_box_toggle') {
+        const idx = payload?.slotIndex;
+        const slot = state.data.shopStock.find((s) => s.slotIndex === idx && !s.purchased);
+        if (slot) {
+          slot.inBox = !!payload.inBox;
+          state.emit('shopChanged', state.data.shopStock);
+          net.broadcastStateSnapshot();
+        }
+        reply(null, { ok: true });
       } else if (action === 'shop_reroll') {
         if (state.data.tickets < CONFIG.SHOP.REROLL_COST) {
-          return reply(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets!`, `需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`), true);
+          return reply(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets!`, `需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`), { ok: false, error: true });
         }
         state.addTickets(-CONFIG.SHOP.REROLL_COST, 'Shop Reroll', playerName);
         state.data.shopRerolls++;
         state.rollShopStock();
+        net.broadcastBankEvent(0, 'Shop Reroll', playerName, -CONFIG.SHOP.REROLL_COST);
         net.broadcastStateSnapshot();
-        reply(i18n.pick(`${playerName} rerolled the shop!`, `${playerName} 刷新了商店！`));
+        reply(i18n.pick(`${playerName} rerolled the shop!`, `${playerName} 刷新了商店！`), { ok: true });
       } else if (action === 'shop_buy') {
         const indices = payload?.slotIndices || [];
         const queued = state.data.shopStock.filter((s) => indices.includes(s.slotIndex) && !s.purchased);
-        if (queued.length === 0) return reply(i18n.pick('No items selected.', '未选择任何道具。'), true);
+        if (queued.length === 0) {
+          return reply(i18n.pick('No items selected.', '未选择任何道具。'), { ok: false, error: true });
+        }
         const cost = queued.reduce((sum, s) => sum + s.price, 0);
-        if (state.data.tickets < cost) return reply(i18n.pick(`Need ${cost} Tickets!`, `奖券不足，需要 ${cost} 张！`), true);
+        if (state.data.tickets < cost) {
+          return reply(i18n.pick(`Need ${cost} Tickets!`, `奖券不足，需要 ${cost} 张！`), { ok: false, error: true });
+        }
         state.addTickets(-cost, 'Shop Purchase', playerName);
         for (const s of queued) {
           s.purchased = true;
+          s.inBox = false;
           state.data.purchasedForElevator.push({ id: s.id, name: s.name, color: s.color });
         }
+        state.emit('shopChanged', state.data.shopStock);
+        net.broadcastBankEvent(0, 'Shop Purchase', playerName, -cost);
         net.broadcastStateSnapshot();
-        reply(i18n.pick(`${playerName} bought ${queued.length} item(s)!`, `${playerName} 购买了 ${queued.length} 件道具！`));
+        reply(i18n.pick(`${playerName} bought ${queued.length} item(s)!`, `${playerName} 购买了 ${queued.length} 件道具！`), { ok: true });
       } else if (action === 'challenge_reroll') {
         if (state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
-          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), true);
+          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), { ok: false, error: true });
         }
         state.addTickets(-CONFIG.SHOP.CHALLENGE_REROLL_COST, 'Challenge Reroll', playerName);
         state.data.challengeRerolls++;
         state.rollChallenge();
+        net.broadcastBankEvent(0, 'Challenge Reroll', playerName, -CONFIG.SHOP.CHALLENGE_REROLL_COST);
         net.broadcastStateSnapshot();
-        reply(i18n.pick(`${playerName} rerolled the challenge!`, `${playerName} 刷新了今日挑战！`));
+        reply(i18n.pick(`${playerName} rerolled the challenge!`, `${playerName} 刷新了今日挑战！`), { ok: true });
       } else if (action === 'body_shredder_sell') {
-        const val = payload?.value || 2;
+        const partKey = payload?.partKey;
+        const info = CONFIG.BODY_PARTS[partKey];
+        const val = info ? info.sellTickets : (payload?.value || 2);
         state.addTickets(val, 'Body Shredder', playerName);
+        net.broadcastBankEvent(0, 'Body Shredder', playerName, val);
         net.broadcastStateSnapshot();
+        reply(null, { ok: true, resPayload: { partKey } });
       } else if (action === 'body_shredder_buy') {
-        const cost = payload?.cost || 3;
-        if (state.data.tickets < cost) return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), true);
+        const partKey = payload?.partKey;
+        const info = CONFIG.BODY_PARTS[partKey];
+        const cost = info ? info.buybackTickets : (payload?.cost || 3);
+        if (state.data.tickets < cost) {
+          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), { ok: false, error: true });
+        }
         state.addTickets(-cost, 'Body Restore', playerName);
+        net.broadcastBankEvent(0, 'Body Restore', playerName, -cost);
         net.broadcastStateSnapshot();
+        reply(null, { ok: true, resPayload: { partKey } });
+      } else if (action === 'wardrobe_buy') {
+        const cost = Math.max(0, Number(payload?.price) || 0);
+        if (state.data.tickets < cost) {
+          return reply(i18n.pick(`Need ${cost} Tickets!`, `需要 ${cost} 张奖券！`), { ok: false, error: true });
+        }
+        state.addTickets(-cost, 'Wardrobe', playerName);
+        net.broadcastBankEvent(0, 'Wardrobe', playerName, -cost);
+        net.broadcastStateSnapshot();
+        reply(null, { ok: true, resPayload: { type: payload?.type, id: payload?.id } });
       } else if (action === 'collect_sketchy') {
-        state.collectFromSketchy();
-        net.broadcastStateSnapshot();
+        if (state.data.sketchyCollected) {
+          return reply(i18n.pick('Sketchy Guy: "Pocket is empty, pal!"', '可疑家伙：“口袋已经空了！”'), { ok: false });
+        }
+        const pending = state.data.purchasedForElevator.slice();
+        state.data.sketchyCollected = true;
+        state.data.purchasedForElevator = [];
+        state.emit('stateChanged', state.data);
+        grantSketchyItemsLocal(pending);
+        if (net.role === 'host') {
+          net.broadcast({ type: 'SKETCHY_GRANT', items: pending, byPlayer: playerName });
+          net.broadcastStateSnapshot();
+        }
       } else if (action === 'next_day') {
         state.advanceToNextDay(net.getPlayerCount());
+        net.broadcastPhase(state.data.phase);
+      } else if (action === 'restart_run') {
+        state.resetRun();
         net.broadcastPhase(state.data.phase);
       }
     },
     onClientRoundStart: (msg) => casino.handleClientRoundStart(msg),
     onClientRoundStep: (msg) => casino.handleClientRoundStep(msg),
-    onClientRoundEnd: () => {},
+    onClientRoundEnd: (msg) => casino.handleClientRoundEnd(msg),
     onClientBetRejected: (msg) => casino.handleClientBetRejected(msg),
     onClientKeypadState: (msg) => casino.handleClientKeypadState(msg),
-    onClientItemEffect: (msg) => {
-      if (msg.toast) hud.toast(msg.toast);
-      if (msg.error) sound.playError();
-    },
+    onClientItemEffect: (msg) => items.applyClientItemEffect(msg),
+    onClientLobbyRes: (msg) => hud.handleLobbyResult(msg),
+    onClientSketchyGrant: (msg) => grantSketchyItemsLocal(msg.items),
     onClientBankEvent: (msg) => hud.showBankDelta?.(msg),
     onHostLeftModal: (lastSnapshot) => hud.openHostLeftModal?.(lastSnapshot),
   });

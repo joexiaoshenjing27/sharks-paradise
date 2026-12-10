@@ -55,9 +55,11 @@ export class WheelOfFortuneController extends MachineBase {
         bt.hex,
         this.model.boardGroup,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.selectedTypeId = bt.id;
           this.updateBoardSelection();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -104,6 +106,21 @@ export class WheelOfFortuneController extends MachineBase {
   updateBoardSelection() {
     for (const c of this.boardButtons) {
       c.selected = c.boardTypeId === this.selectedTypeId;
+    }
+  }
+
+  hasChoiceSelected() {
+    return !!this.selectedTypeId;
+  }
+
+  getBetChoice() {
+    return { typeId: this.selectedTypeId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.typeId) {
+      this.selectedTypeId = choice.typeId;
+      this.updateBoardSelection();
     }
   }
 

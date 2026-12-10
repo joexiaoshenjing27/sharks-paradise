@@ -156,7 +156,7 @@ export class GameState {
     return snap;
   }
 
-  applySharedSnapshot(snapshot, { forceRewind = false } = {}) {
+  applySharedSnapshot(snapshot, { forceRewind = false, timeRewind = false } = {}) {
     if (!snapshot || typeof snapshot !== 'object') return;
     const prevPhase = this.data.phase;
     const prevSeed = this.data.daySeed;
@@ -165,6 +165,10 @@ export class GameState {
     const prevBal = this.data.balance;
     const prevTickets = this.data.tickets;
     const prevShopStr = JSON.stringify(this.data.shopStock || []);
+    const prevSummaryKey = JSON.stringify(
+      this.data.lastSummary ? [this.data.lastSummary.day, this.data.lastSummary.reason, this.data.lastSummary.met] : null
+    );
+    const prevModsKey = JSON.stringify([this.data.taserMachines || [], this.data.goldenChipMachine || null]);
 
     this._applyingSnapshot = true;
     try {
@@ -181,6 +185,10 @@ export class GameState {
       prevSeed !== this.data.daySeed ||
       prevFloor !== this.data.floor ||
       prevLayoutStr !== JSON.stringify(this.data.floorLayout || []);
+    const nextSummaryKey = JSON.stringify(
+      this.data.lastSummary ? [this.data.lastSummary.day, this.data.lastSummary.reason, this.data.lastSummary.met] : null
+    );
+    const nextModsKey = JSON.stringify([this.data.taserMachines || [], this.data.goldenChipMachine || null]);
 
     if (prevBal !== this.data.balance) {
       this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal });
@@ -191,11 +199,61 @@ export class GameState {
     if (prevShopStr !== JSON.stringify(this.data.shopStock || [])) {
       this.emit('shopChanged', this.data.shopStock);
     }
+    if (prevModsKey !== nextModsKey) {
+      this.emit('machineModifiersChanged', {
+        taserMachines: this.data.taserMachines || [],
+        goldenChipMachine: this.data.goldenChipMachine || null,
+      });
+    }
     if (layoutChanged) {
       this.emit('layoutChanged', { daySeed: this.data.daySeed, floorLayout: this.data.floorLayout });
     }
-    if (prevPhase !== this.data.phase || forceRewind) {
+    if (prevPhase !== this.data.phase || (forceRewind && !timeRewind)) {
       this.emit('phaseChanged', this.data.phase);
+    }
+    if (
+      (this.data.phase === 'summary' || this.data.phase === 'punishment') &&
+      this.data.lastSummary &&
+      (prevPhase !== this.data.phase || nextSummaryKey !== prevSummaryKey)
+    ) {
+      this.emit('daySettled', this.data.lastSummary);
+    }
+    this.emit('stateChanged', this.data);
+  }
+
+  applyAuthoritativeBank({ bank, tickets, delta = 0, ticketDelta = 0, reason = null, byPlayer = null } = {}) {
+    this._applyingSnapshot = true;
+    try {
+      if (typeof bank === 'number') this.data.balance = Math.max(0, Math.round(bank));
+      if (typeof tickets === 'number') this.data.tickets = Math.max(0, Math.round(tickets));
+    } finally {
+      this._applyingSnapshot = false;
+    }
+    this.emit('balanceChanged', { balance: this.data.balance, delta, reason, byPlayer });
+    this.emit('ticketsChanged', { tickets: this.data.tickets, delta: ticketDelta, reason, byPlayer });
+    this.emit('stateChanged', this.data);
+  }
+
+  applyTimeMachineRewind({ balance, timerRemaining, pnlHistory }) {
+    if (!this.assertAuthority('applyTimeMachineRewind')) return;
+    const prevBal = this.data.balance;
+    this.data.balance = Math.max(0, Math.round(balance));
+    this.data.timerRemaining = Math.max(0, timerRemaining);
+    if (this.data.timerRunning) {
+      this.data.timerEndsAt = Date.now() + this.data.timerRemaining * 1000;
+    }
+    if (Array.isArray(pnlHistory)) {
+      this.data.pnlHistory = pnlHistory.slice();
+    }
+    this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal, reason: 'Time Machine' });
+    this.emit('stateChanged', this.data);
+  }
+
+  setTimerRemainingForDebug(seconds) {
+    if (!this.assertAuthority('setTimerRemainingForDebug')) return;
+    this.data.timerRemaining = Math.max(0, Number(seconds) || 0);
+    if (this.data.timerRunning) {
+      this.data.timerEndsAt = Date.now() + this.data.timerRemaining * 1000;
     }
     this.emit('stateChanged', this.data);
   }

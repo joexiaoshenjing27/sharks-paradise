@@ -37,23 +37,15 @@ export class BlackjackController extends MachineBase {
       roughness: 0.45,
     }), false);
 
-    // Clickable betting circle on felt
+    // Clickable betting circle on felt (reserves keypad; enter bet on 4x3 keypad)
     this.registerControlMesh(this.model.betCircle, {
-      label: () => i18n.pick(`Bet Circle (${i18n.formatMoney(this.betAmount)})`, `下注区 (${i18n.formatMoney(this.betAmount)})`),
+      label: () => i18n.pick('Bet Circle (Enter amount on Keypad)', '下注区（请在右侧键盘输入金额）'),
       onInteract: () => {
-        if (this.roundActive) return;
+        if (!this.canLocalUseKeypad()) return;
         this.enterBettingState();
-        this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
         this.syncFeltChipStack();
         this.playMachineTone(880, 0.035, 'triangle', 0.09);
-        this.redrawBetScreen();
-      },
-      onSecondary: () => {
-        if (this.roundActive) return;
-        this.enterBettingState();
-        this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-        this.syncFeltChipStack();
-        this.playMachineTone(540, 0.035, 'sine', 0.08);
+        this.broadcastKeypadState();
         this.redrawBetScreen();
       },
     });
@@ -144,6 +136,8 @@ export class BlackjackController extends MachineBase {
 
   startPhysicalRound(wager, isAllIn) {
     this.clearTableCards();
+    // Derive round shoe deterministically from roundSeed so Host & all Guests (including late joiners) deal identical cards
+    this.shoe = createShuffledShoe(this.rng, 6);
     this.syncFeltChipStack();
 
     const p1 = this.drawCard();
@@ -217,10 +211,7 @@ export class BlackjackController extends MachineBase {
       this.sound?.playError?.();
       return;
     }
-    if (this.state.data.balance < this.hand.wager) {
-      this.showLimitWarning(i18n.pick('Insufficient funds to Double', '余额不足，无法加倍'));
-      return;
-    }
+    // Balance was already validated and deducted by Host authority in handleHostRoundAction
     this.hand.wager *= 2;
     this.hand.doubled = true;
     this.betAmount = this.hand.wager;

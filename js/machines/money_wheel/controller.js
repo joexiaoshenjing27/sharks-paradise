@@ -52,9 +52,11 @@ export class MoneyWheelController extends MachineBase {
         colMeta.hex,
         this.model.boardGroup,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.selectedColorId = colMeta.id;
           this.updateColorSelection();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -100,6 +102,21 @@ export class MoneyWheelController extends MachineBase {
   updateColorSelection() {
     for (const b of this.colorButtons) {
       b.selected = b.colorId === this.selectedColorId;
+    }
+  }
+
+  hasChoiceSelected() {
+    return !!this.selectedColorId;
+  }
+
+  getBetChoice() {
+    return { colorId: this.selectedColorId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.colorId) {
+      this.selectedColorId = choice.colorId;
+      this.updateColorSelection();
     }
   }
 

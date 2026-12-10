@@ -229,249 +229,133 @@ export class ItemSystem {
     return null;
   }
 
-  /** Use the currently held active item! */
+  /** Use held item directly aimed at a specific machine keypad (Golden Chip / Taser) */
+  useHeldItemOnMachine(machineId) {
+    const held = this.state.data.heldItem;
+    if (!held || held.kind !== 'item') return false;
+    if (held.id !== 'golden_chip' && held.id !== 'taser') return false;
+    const net = this.getNet?.();
+    const power = this.getPowerMultiplier();
+    net?.sendItemUse({
+      itemId: held.id,
+      itemUid: held.uid,
+      target: machineId,
+      power,
+      pos: { x: this.player.body.position.x, z: this.player.body.position.z },
+    });
+    return true;
+  }
+
+  /** Use the currently held active item! Routes both Host and Guest through Host Authority. */
   useHeldItem() {
     const held = this.state.data.heldItem;
     if (!held || held.kind !== 'item') return false;
-    const T = CONFIG.ITEM_TUNING;
     const power = this.getPowerMultiplier();
 
-    const markUsed = () => {
+    // Mystery Box opens locally into a random item in the player's own inventory
+    if (held.id === 'mystery_box') {
+      const pool = CONFIG.ITEMS.filter((i) => i.id !== 'mystery_box');
+      const prize = this.rng.pick(pool);
       this.consumeItemByUid(held.uid);
-      // Check 'item_user' challenge
-      if (this.state.isAuthority()) {
-        const ch = this.state.data.challenge;
-        if (ch && !ch.completed && ch.id === 'item_user' && this.state.data.phase === 'casino') {
-          ch.completed = true;
-          this.state.addTickets(ch.rewardTickets, 'Challenge');
-          this.state.emit('challengeCompleted', ch);
-        }
-      }
-    };
-
-    const net = this.getNet?.();
-    if (!this.state.isAuthority() && net) {
-      const targetTable = this.getCasino?.()?.findNearestTable(this.player.body.position);
-      if (held.id === 'quota_gun') {
-        const bp = this.state.data.bodyParts;
-        const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
-        if (available.length === 0) {
-          this.sound.playError();
-          this.ui.toast('Quota Gun: No body parts left to shoot off!');
-          return false;
-        }
-        this.state.setBodyPart(available[0], false);
-        this.sound.playShredder();
-      } else if (held.id === 'drink') {
-        this.drinkTimer = Math.round(T.DRINK_DURATION_SEC * power);
-        this.sound.playSplash();
-      } else if (held.id === 'microphone') {
-        if (!this.state.data.bodyParts.mouth) {
-          this.sound.playError();
-          this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
-          return false;
-        }
-        this.micTimer = Math.round(T.MIC_DURATION_SEC * power);
-        this.micAuraMesh.visible = true;
-        this.tryStartMicrophone();
-      }
-      markUsed();
-      net.sendItemUse({
-        itemId: held.id,
-        target: targetTable?.machineId || targetTable?.gameId || null,
-        power,
-      });
+      this.state.grantItem(prize.id);
+      this.sound.playWin();
+      this.ui.toast(`🎁 Mystery Box opened into: ${prize.icon} ${prize.name}!`);
       return true;
     }
 
-    switch (held.id) {
-      case 'angels_reel': {
-        if (this.lastLoss <= 0) {
-          this.sound.playError();
-          this.ui.toast("Angel's Reel: No recent loss to refund yet!");
-          return false;
-        }
-        const chance = Math.min(0.95, T.ANGELS_REEL_CHANCE * power);
-        markUsed();
-        if (this.rng.next() < chance) {
-          this.state.addBalance(this.lastLoss, "Angel's Reel");
-          this.sound.playWin();
-          this.ui.toast(`😇 Angel's Reel HIT! Refunded $${this.lastLoss.toLocaleString()}!`);
-          this.lastLoss = 0;
-        } else {
-          this.sound.playLose();
-          this.ui.toast("😇 Angel's Reel spun empty — no refund.");
-        }
-        return true;
+    // Local pre-validations (never mutate shared state here)
+    if (held.id === 'quota_gun') {
+      const bp = this.state.data.bodyParts;
+      const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
+      if (available.length === 0) {
+        this.sound.playError();
+        this.ui.toast('Quota Gun: No body parts left to shoot off!');
+        return false;
       }
-
-      case 'devils_reel': {
-        if (this.lastWin <= 0) {
-          this.sound.playError();
-          this.ui.toast("Devil's Reel: Win a bet first before spinning!");
-          return false;
-        }
-        const chance = Math.min(0.90, T.DEVILS_REEL_WIN_CHANCE * power);
-        markUsed();
-        if (this.rng.next() < chance) {
-          const bonus = Math.round(this.lastWin * (T.DEVILS_REEL_MULT - 1) * power);
-          this.state.addBalance(bonus, "Devil's Reel 3×");
-          this.sound.playWin();
-          this.ui.toast(`😈 Devil's Reel TRIPLED your win! +$${bonus.toLocaleString()}!`);
-        } else {
-          this.state.addBalance(-this.lastWin, "Devil's Reel Bust");
-          this.sound.playLose();
-          this.ui.toast(`😈 Devil's Reel took your $${this.lastWin.toLocaleString()} win!`);
-        }
-        this.lastWin = 0;
-        return true;
+    } else if (held.id === 'microphone') {
+      if (!this.state.data.bodyParts.mouth) {
+        this.sound.playError();
+        this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
+        return false;
       }
+    } else if (held.id === 'holy_statue' && this.state.data.phase !== 'casino') {
+      this.sound.playError();
+      this.ui.toast('Holy Statue: Deploy this on the casino floor near the tables!');
+      return false;
+    }
 
-      case 'taser': {
-        if (this.state.data.phase !== 'casino') {
-          this.sound.playError();
-          this.ui.toast('Taser: Use inside the casino near a betting table!');
-          return false;
-        }
-        const nearest = this.getCasino()?.findNearestTable(this.player.body.position);
-        if (!nearest || nearest.dist > 7.5) {
-          this.sound.playError();
-          this.ui.toast('Move closer to a casino table keypad to Tase it!');
-          return false;
-        }
-        this.tasedTables.add(nearest.gameId);
-        markUsed();
-        this.sound.playCashRegister();
-        this.ui.toast(`⚡ Tased ${nearest.gameId.replace('_', ' ').toUpperCase()}! Max bet boosted ${Math.round(T.TASER_MAX_BET_MULT * power)}×!`);
-        return true;
+    let targetId = null;
+    if (held.id === 'taser' || held.id === 'golden_chip') {
+      if (this.state.data.phase !== 'casino') {
+        this.sound.playError();
+        this.ui.toast('Use this inside the casino near a machine keypad!');
+        return false;
       }
-
-      case 'mystery_box': {
-        const pool = CONFIG.ITEMS.filter((i) => i.id !== 'mystery_box');
-        const prize = this.rng.pick(pool);
-        markUsed();
-        this.state.grantItem(prize.id);
-        this.sound.playWin();
-        this.ui.toast(`🎁 Mystery Box opened into: ${prize.icon} ${prize.name}!`);
-        return true;
+      const nearest = this.getCasino?.()?.findNearestTable(this.player.body.position);
+      if (!nearest || nearest.dist > 7.5) {
+        this.sound.playError();
+        this.ui.toast('Move closer to a casino machine keypad to use this item!');
+        return false;
       }
+      targetId = nearest.machineId || nearest.gameId;
+    }
 
-      case 'golden_chip': {
-        this.goldenChipArmed = true;
-        markUsed();
-        this.sound.playCashRegister();
-        this.ui.toast('🪙 Golden Chip ARMED! Your next losing bet deducts $0!');
-        return true;
-      }
+    const net = this.getNet?.();
+    if (!net) return false;
+    net.sendItemUse({
+      itemId: held.id,
+      itemUid: held.uid,
+      target: targetId,
+      power,
+      pos: { x: this.player.body.position.x, z: this.player.body.position.z },
+    });
+    return true;
+  }
 
-      case 'quota_gun': {
+  spawnHolyStatueVisual(x, z, radius, charges) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.8, 10), new THREE.MeshToonMaterial({ color: 0xfde047 }));
+    ped.position.y = 0.9;
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    halo.position.y = 2.05;
+    halo.rotation.x = Math.PI / 2;
+    const aura = this.buildAuraRing(radius, 0xfde047);
+    g.add(ped, halo, aura);
+    this.scene.add(g);
+    this.holyStatues.push({ mesh: g, pos: new THREE.Vector3(x, 0, z), radius, charges });
+  }
+
+  applyClientItemEffect(msg) {
+    if (!msg) return;
+    if (msg.consumed && msg.itemUid) {
+      this.consumeItemByUid(msg.itemUid);
+      if (msg.itemId === 'quota_gun') {
         const bp = this.state.data.bodyParts;
         const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
-        if (available.length === 0) {
-          this.sound.playError();
-          this.ui.toast('Quota Gun: No body parts left to shoot off!');
-          return false;
-        }
-        const lostPart = available[0];
-        this.state.setBodyPart(lostPart, false);
-        const payout = Math.round(this.state.data.quota * T.QUOTA_GUN_FRACTION * power);
-        this.state.addBalance(payout, 'Quota Gun');
-        markUsed();
+        if (available.length > 0) this.state.setBodyPart(available[0], false);
         this.sound.playShredder();
-        this.ui.toast(`🔫 Quota Gun blasted your ${lostPart.toUpperCase()}! +$${payout.toLocaleString()} toward quota!`);
-        return true;
-      }
-
-      case 'drink': {
-        this.drinkTimer = Math.round(T.DRINK_DURATION_SEC * power);
-        markUsed();
+      } else if (msg.itemId === 'drink') {
+        this.drinkTimer = msg.drinkSec || CONFIG.ITEM_TUNING.DRINK_DURATION_SEC;
         this.sound.playSplash();
-        this.ui.toast(`🍺 Cheers! Profit boosted for ${this.drinkTimer}s — watch the wobble!`);
-        return true;
-      }
-
-      case 'time_machine': {
-        if (this.snapshots.length === 0) {
-          this.sound.playError();
-          this.ui.toast('Time Machine: No timeline snapshot recorded yet!');
-          return false;
-        }
-        const snap = this.snapshots[0];
-        this.state.data.balance = snap.balance;
-        this.state.data.timerRemaining = snap.timerRemaining;
-        if (this.state.data.timerRunning) {
-          this.state.data.timerEndsAt = Date.now() + snap.timerRemaining * 1000;
-        }
-        this.state.data.pnlHistory = snap.pnlHistory.slice();
-        this.lastLoss = snap.lastLoss;
-        this.lastWin = snap.lastWin;
-        markUsed();
-        this.sound.playElevatorDing();
-        this.ui.toast(`⏱️ Time Machine rewound to $${snap.balance.toLocaleString()} (${Math.ceil(snap.timerRemaining)}s left)!`);
-        this.state.emit('stateChanged', this.state.data);
-        return true;
-      }
-
-      case 'camera': {
-        const ageSec = (performance.now() - this.lastWinAt) / 1000;
-        if (this.lastWin <= 0 || ageSec > T.CAMERA_WINDOW_SEC) {
-          this.sound.playError();
-          this.ui.toast(`Camera: Win a bet within the last ${T.CAMERA_WINDOW_SEC}s to snap a winning photo!`);
-          return false;
-        }
-        const bonus = Math.round(this.lastWin * T.CAMERA_BONUS_FRACTION * power);
-        this.state.addBalance(bonus, 'Camera Photo');
-        this.lastWin = 0;
-        markUsed();
-        this.sound.playCashRegister();
-        this.ui.toast(`📸 SNAP! Winning photo earned +$${bonus.toLocaleString()} bonus!`);
-        return true;
-      }
-
-      case 'microphone': {
-        if (!this.state.data.bodyParts.mouth) {
-          this.sound.playError();
-          this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
-          return false;
-        }
-        this.micTimer = Math.round(T.MIC_DURATION_SEC * power);
+      } else if (msg.itemId === 'microphone') {
+        this.micTimer = msg.micSec || CONFIG.ITEM_TUNING.MIC_DURATION_SEC;
         this.micAuraMesh.visible = true;
         this.tryStartMicrophone();
-        markUsed();
         this.sound.playWin();
-        this.ui.toast(`🎤 Microphone ON (${this.micTimer}s)! Sing into your mic (or press V to hum) for profit boost!`);
-        return true;
-      }
-
-      case 'holy_statue': {
-        if (this.state.data.phase !== 'casino') {
-          this.sound.playError();
-          this.ui.toast('Holy Statue: Deploy this on the casino floor near the tables!');
-          return false;
-        }
-        const p = this.player.body.position;
-        const radius = T.HOLY_STATUE_RADIUS * Math.sqrt(power);
-        const charges = Math.max(1, Math.round(T.HOLY_STATUE_CHARGES * power));
-        const g = new THREE.Group();
-        g.position.set(p.x, 0, p.z);
-        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.8, 10), new THREE.MeshToonMaterial({ color: 0xfde047 }));
-        ped.position.y = 0.9;
-        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-        halo.position.y = 2.05;
-        halo.rotation.x = Math.PI / 2;
-        const aura = this.buildAuraRing(radius, 0xfde047);
-        g.add(ped, halo, aura);
-        this.scene.add(g);
-        this.holyStatues.push({ mesh: g, pos: new THREE.Vector3(p.x, 0, p.z), radius, charges });
-        markUsed();
+      } else if (msg.itemId === 'time_machine') {
+        this.sound.playElevatorDing();
+      } else if (msg.itemId === 'holy_statue') {
         this.sound.playBell();
-        this.ui.toast(`🗿 Holy Statue deployed! Losses blocked inside golden aura (${charges} charges).`);
-        return true;
+      } else if (!msg.error) {
+        this.sound.playCashRegister();
       }
-
-      default:
-        return false;
     }
+    if (msg.statue && !this.state.isAuthority()) {
+      this.spawnHolyStatueVisual(msg.statue.x, msg.statue.z, msg.statue.radius, msg.statue.charges);
+    }
+    if (msg.toast) this.ui.toast(msg.toast);
+    if (msg.error) this.sound.playError();
   }
 
   tryStartMicrophone() {
@@ -509,90 +393,169 @@ export class ItemSystem {
     const T = CONFIG.ITEM_TUNING;
     const power = req.power || this.getPowerMultiplier();
     const net = this.getNet?.();
-    const by = req.playerName || 'Guest';
+    const by = req.playerName || 'Host';
 
-    const sendRes = (toast, error = false, forceRewind = false) => {
-      if (req.replyConn?.open) req.replyConn.send({ type: 'ITEM_EFFECT', toast, error });
-      else if (toast) this.ui.toast(toast);
+    const checkItemChallenge = () => {
+      const ch = this.state.data.challenge;
+      if (ch && !ch.completed && ch.id === 'item_user' && this.state.data.phase === 'casino') {
+        ch.completed = true;
+        this.state.addTickets(ch.rewardTickets, 'Challenge', by);
+        this.state.emit('challengeCompleted', ch);
+      }
+    };
+
+    const sendRes = (toast, { error = false, consumed = !error, timeRewind = false, bankDelta = 0, bankReason = null, statue = null, drinkSec = 0, micSec = 0, broadcastAll = false } = {}) => {
+      if (consumed) checkItemChallenge();
+      const effectMsg = {
+        type: 'ITEM_EFFECT',
+        itemId: req.itemId,
+        itemUid: req.itemUid || null,
+        target: req.target || null,
+        consumed,
+        toast,
+        error,
+        byPlayer: by,
+        statue,
+        drinkSec,
+        micSec,
+        timeRewind,
+      };
+      if (req.isLocal) {
+        this.applyClientItemEffect(effectMsg);
+      } else if (req.replyConn?.open) {
+        req.replyConn.send(effectMsg);
+      }
       if (net?.role === 'host') {
-        net.broadcast({ type: 'STATE_SNAPSHOT', data: this.state.getSharedSnapshot(), forceRewind, hostName: net.localName });
+        if (broadcastAll) {
+          net.broadcast({ ...effectMsg, itemUid: null, consumed: false }, req.replyConn?.peer || null);
+        }
+        if (bankDelta !== 0 || timeRewind) {
+          net.broadcastBankEvent(bankDelta, bankReason || req.itemId, by);
+        }
+        if (consumed) {
+          net.broadcast({
+            type: 'STATE_SNAPSHOT',
+            data: this.state.getSharedSnapshot(),
+            forceRewind: false,
+            timeRewind,
+            hostName: net.localName,
+          });
+        }
       }
     };
 
     switch (req.itemId) {
       case 'angels_reel': {
-        if (this.lastLoss <= 0) return sendRes("Angel's Reel: No recent loss to refund yet!", true);
+        if (this.lastLoss <= 0) return sendRes("Angel's Reel: No recent loss to refund yet!", { error: true, consumed: false });
         const chance = Math.min(0.95, T.ANGELS_REEL_CHANCE * power);
         if (this.rng.next() < chance) {
-          this.state.addBalance(this.lastLoss, "Angel's Reel", by);
           const refunded = this.lastLoss;
+          this.state.addBalance(refunded, "Angel's Reel", by);
           this.lastLoss = 0;
-          return sendRes(`😇 ${by}: Angel's Reel HIT! Refunded $${refunded.toLocaleString()}!`);
+          return sendRes(`😇 ${by}: Angel's Reel HIT! Refunded $${refunded.toLocaleString()}!`, { bankDelta: refunded, bankReason: "Angel's Reel", broadcastAll: true });
         }
-        return sendRes(`😇 ${by}: Angel's Reel spun empty.`);
+        return sendRes(`😇 ${by}: Angel's Reel spun empty.`, { broadcastAll: true });
       }
       case 'devils_reel': {
-        if (this.lastWin <= 0) return sendRes("Devil's Reel: Win a bet first!", true);
+        if (this.lastWin <= 0) return sendRes("Devil's Reel: Win a bet first!", { error: true, consumed: false });
         const chance = Math.min(0.90, T.DEVILS_REEL_WIN_CHANCE * power);
         if (this.rng.next() < chance) {
           const bonus = Math.round(this.lastWin * (T.DEVILS_REEL_MULT - 1) * power);
           this.state.addBalance(bonus, "Devil's Reel 3×", by);
           this.lastWin = 0;
-          return sendRes(`😈 ${by}: Devil's Reel TRIPLED win! +$${bonus.toLocaleString()}!`);
+          return sendRes(`😈 ${by}: Devil's Reel TRIPLED win! +$${bonus.toLocaleString()}!`, { bankDelta: bonus, bankReason: "Devil's Reel 3×", broadcastAll: true });
         }
-        this.state.addBalance(-this.lastWin, "Devil's Reel Bust", by);
         const lost = this.lastWin;
+        this.state.addBalance(-lost, "Devil's Reel Bust", by);
         this.lastWin = 0;
-        return sendRes(`😈 ${by}: Devil's Reel took $${lost.toLocaleString()}!`);
+        return sendRes(`😈 ${by}: Devil's Reel took $${lost.toLocaleString()}!`, { bankDelta: -lost, bankReason: "Devil's Reel Bust", broadcastAll: true });
       }
       case 'quota_gun': {
         const payout = Math.round(this.state.data.quota * T.QUOTA_GUN_FRACTION * power);
         this.state.addBalance(payout, 'Quota Gun', by);
-        return sendRes(`🔫 ${by}: Quota Gun +$${payout.toLocaleString()}!`);
+        return sendRes(`🔫 ${by}: Quota Gun +$${payout.toLocaleString()}!`, { bankDelta: payout, bankReason: 'Quota Gun', broadcastAll: true });
       }
       case 'camera': {
-        if (this.lastWin <= 0) return sendRes('Camera: No recent win to snap!', true);
+        const ageSec = (performance.now() - this.lastWinAt) / 1000;
+        if (this.lastWin <= 0 || ageSec > T.CAMERA_WINDOW_SEC) {
+          return sendRes(`Camera: Win a bet within the last ${T.CAMERA_WINDOW_SEC}s to snap a winning photo!`, { error: true, consumed: false });
+        }
         const bonus = Math.round(this.lastWin * T.CAMERA_BONUS_FRACTION * power);
         this.state.addBalance(bonus, 'Camera Photo', by);
         this.lastWin = 0;
-        return sendRes(`📸 ${by}: Camera earned +$${bonus.toLocaleString()}!`);
+        return sendRes(`📸 ${by}: Camera earned +$${bonus.toLocaleString()}!`, { bankDelta: bonus, bankReason: 'Camera Photo', broadcastAll: true });
       }
       case 'golden_chip': {
-        const m = this.getCasino?.()?.machineById?.get(req.target);
+        const casino = this.getCasino?.();
+        const m = casino?.machineById?.get(req.target) || casino?.machines?.find((x) => x.gameId === req.target);
         if (m) {
+          this.state.data.goldenChipMachine = m.machineId;
           m.goldenChipActive = true;
+          const maxB = m.getEffectiveMaxBet();
+          m.typedAmount = maxB;
+          m.betAmount = maxB;
+          m.reservedPlayerId = req.playerId || m.reservedPlayerId;
+          m.reservedPlayerName = by;
+          m.machineState = 'BETTING';
+          m.lastInputAt = performance.now();
           m.redrawBetScreen();
+          if (net?.role === 'host') net.broadcast({ type: 'KEYPAD_STATE', ...m.getKeypadSyncPayload() });
         }
         this.goldenChipArmed = true;
-        return sendRes(`🪙 ${by} armed Golden Chip!`);
+        return sendRes(`🪙 ${by} armed Golden Chip: free max bet!`, { broadcastAll: true });
       }
       case 'taser': {
-        const m = this.getCasino?.()?.machineById?.get(req.target);
+        const casino = this.getCasino?.();
+        const m = casino?.machineById?.get(req.target) || casino?.machines?.find((x) => x.gameId === req.target);
+        if (!Array.isArray(this.state.data.taserMachines)) this.state.data.taserMachines = [];
         if (m) {
+          if (!this.state.data.taserMachines.includes(m.machineId)) this.state.data.taserMachines.push(m.machineId);
           m.taserBoostActive = true;
-          m.redrawBetScreen();
           this.tasedTables.add(m.gameId);
+          m.redrawBetScreen();
+          if (net?.role === 'host') net.broadcast({ type: 'KEYPAD_STATE', ...m.getKeypadSyncPayload() });
         } else if (req.target) {
+          if (!this.state.data.taserMachines.includes(req.target)) this.state.data.taserMachines.push(req.target);
           this.tasedTables.add(req.target);
         }
-        return sendRes(`⚡ ${by} Tased keypad! Max bet boosted!`);
+        return sendRes(`⚡ ${by} Tased keypad! Max bet boosted!`, { broadcastAll: true });
+      }
+      case 'drink': {
+        const drinkSec = Math.round(T.DRINK_DURATION_SEC * power);
+        this.drinkTimer = Math.max(this.drinkTimer, drinkSec);
+        return sendRes(`🍺 ${by}: Cheers! Profit boosted for ${drinkSec}s!`, { drinkSec, broadcastAll: true });
+      }
+      case 'microphone': {
+        const micSec = Math.round(T.MIC_DURATION_SEC * power);
+        this.micTimer = Math.max(this.micTimer, micSec);
+        return sendRes(`🎤 ${by}: Microphone ON (${micSec}s)!`, { micSec, broadcastAll: true });
+      }
+      case 'holy_statue': {
+        const pos = req.pos || this.player.body.position;
+        const radius = T.HOLY_STATUE_RADIUS * Math.sqrt(power);
+        const charges = Math.max(1, Math.round(T.HOLY_STATUE_CHARGES * power));
+        this.spawnHolyStatueVisual(pos.x, pos.z, radius, charges);
+        return sendRes(`🗿 ${by} deployed Holy Statue (${charges} charges)!`, {
+          statue: { x: pos.x, z: pos.z, radius, charges },
+          broadcastAll: true,
+        });
       }
       case 'time_machine': {
-        if (this.snapshots.length === 0) return sendRes('Time Machine: No snapshot yet!', true);
+        if (this.snapshots.length === 0) return sendRes('Time Machine: No snapshot yet!', { error: true, consumed: false });
         const snap = this.snapshots[0];
-        this.state.data.balance = snap.balance;
-        this.state.data.timerRemaining = snap.timerRemaining;
-        if (this.state.data.timerRunning) {
-          this.state.data.timerEndsAt = Date.now() + snap.timerRemaining * 1000;
-        }
-        this.state.data.pnlHistory = snap.pnlHistory.slice();
+        const prevBal = this.state.data.balance;
+        this.state.applyTimeMachineRewind(snap);
         this.lastLoss = snap.lastLoss;
         this.lastWin = snap.lastWin;
-        this.state.emit('stateChanged', this.state.data);
-        return sendRes(`⏱️ ${by} rewound Time Machine to $${snap.balance.toLocaleString()}!`, false, true);
+        return sendRes(`⏱️ ${by} rewound Time Machine to $${snap.balance.toLocaleString()} (${Math.ceil(snap.timerRemaining)}s left)!`, {
+          timeRewind: true,
+          bankDelta: snap.balance - prevBal,
+          bankReason: 'Time Machine',
+          broadcastAll: true,
+        });
       }
       default:
-        return sendRes(null);
+        return sendRes(null, { consumed: false });
     }
   }
 

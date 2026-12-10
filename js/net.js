@@ -75,6 +75,7 @@ export class MultiplayerManager {
     this._reconnectTimer = null;
     this._reconnectDeadline = 0;
     this._hostRetryCount = 0;
+    this._dialInFlight = false;
 
     // Periodic timers
     this._poseAccum = 0;
@@ -106,9 +107,15 @@ export class MultiplayerManager {
       onClientItemEffect: null,
       onClientBankEvent: null,
       onHostLeftModal: null,
+      onPeerLeft: null,
+      onClientLobbyRes: null,
+      onClientSketchyGrant: null,
     };
 
     this.state.on('bodyPartsChanged', () => this.syncMicMuteFromBodyParts());
+    window.addEventListener('beforeunload', () => {
+      if (this.role === 'host') this.broadcast({ type: 'HOST_CLOSING' });
+    });
   }
 
   registerHandlers(map) {
@@ -306,11 +313,13 @@ export class MultiplayerManager {
 
     this.roomCode = code;
     this.role = 'client';
+    this._dialInFlight = true;
     this.state.setAuthorityRole('client');
     const hostPeerId = `sp-room-${code}`;
 
     clearTimeout(this._joinTimeout);
     this._joinTimeout = setTimeout(() => {
+      this._dialInFlight = false;
       if (this.connStatus !== 'joined') {
         this.sound.playError();
         const msg = i18n.pick(
@@ -340,6 +349,7 @@ export class MultiplayerManager {
     this.peer.on('call', (call) => this.handleIncomingVoiceCall(call));
     this.peer.on('error', (err) => {
       clearTimeout(this._joinTimeout);
+      this._dialInFlight = false;
       this.sound.playError();
       let errMsg;
       if (err?.type === 'peer-unavailable') {
@@ -389,6 +399,7 @@ export class MultiplayerManager {
       this.recentlyLeft.set(meta.name, { leftAt: Date.now(), peerId });
     }
     this.removeRemoteAvatar(peerId);
+    this.handlers.onPeerLeft?.(peerId);
     this.broadcast({ type: 'PEER_LEFT', id: peerId, name: meta.name, reason });
     this.broadcastReadyState();
     this.notifyUI();
@@ -413,6 +424,7 @@ export class MultiplayerManager {
 
     conn.on('data', (msg) => this.handleClientMessage(msg));
     conn.on('close', () => {
+      this._dialInFlight = false;
       if (this.role !== 'client') return;
       this.startClientReconnectLoop();
     });
@@ -437,7 +449,9 @@ export class MultiplayerManager {
         this.handleHostLostForever();
         return;
       }
-      this.joinRoom(savedCode, true);
+      if (!this._dialInFlight) {
+        this.joinRoom(savedCode, true);
+      }
     }, 3000);
   }
 
@@ -473,21 +487,31 @@ export class MultiplayerManager {
   broadcastPhase(phase) {
     if (this.role !== 'host' || this.connections.size === 0) return;
     this.lastSnapshotAt = Date.now();
+    const d = this.state.data;
     this.broadcast({
       type: 'PHASE',
       phase,
+      day: d.day,
+      floor: d.floor,
+      daySeed: d.daySeed,
+      floorLayout: d.floorLayout,
+      quota: d.quota,
+      bank: d.balance,
+      tickets: d.tickets,
+      timerEndsAt: d.timerEndsAt,
       data: this.state.getSharedSnapshot(),
       serverTime: Date.now(),
     });
   }
 
-  broadcastBankEvent(delta, reason, byPlayer = null) {
+  broadcastBankEvent(delta, reason, byPlayer = null, ticketDelta = 0) {
     if (this.role !== 'host' || this.connections.size === 0) return;
     this.broadcast({
       type: 'BANK',
       bank: this.state.data.balance,
       tickets: this.state.data.tickets,
       delta,
+      ticketDelta,
       reason,
       byPlayer: byPlayer || this.localName,
     });
@@ -731,8 +755,19 @@ export class MultiplayerManager {
     } else if (msg.type === 'READY_TOGGLE') {
       this._applyHostReadyToggle(conn.peer, msg.zone, !!msg.ready);
     } else if (msg.type === 'KEYPAD_STATE') {
-      this.handlers.onHostKeypadFocus?.({ ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' });
-      this.broadcast({ type: 'KEYPAD_STATE', ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' }, conn.peer);
+      const res = this.handlers.onHostKeypadFocus?.({
+        ...msg,
+        playerId: conn.peer,
+        playerName: meta?.name || 'Guest',
+      });
+      if (res?.rejected) {
+        if (conn.open) {
+          conn.send({ type: 'BET_REJECTED', machineId: msg.machineId, reason: res.reason, midRound: false });
+          if (res.currentState) conn.send({ type: 'KEYPAD_STATE', ...res.currentState });
+        }
+      } else {
+        this.broadcast({ type: 'KEYPAD_STATE', ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' }, conn.peer);
+      }
     } else if (msg.type === 'BET_REQUEST') {
       this.handlers.onHostBetRequest?.({
         ...msg,
@@ -774,12 +809,14 @@ export class MultiplayerManager {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'REJECT') {
       clearTimeout(this._joinTimeout);
+      this._dialInFlight = false;
       this.sound.playError();
       this.setConnStatus('error', msg.reason);
       this.ui.toast(msg.reason);
       this.disconnect({ silent: true, keepStatus: true });
     } else if (msg.type === 'WELCOME') {
       clearTimeout(this._joinTimeout);
+      this._dialInFlight = false;
       if (this._reconnectTimer) {
         clearInterval(this._reconnectTimer);
         this._reconnectTimer = null;
@@ -800,19 +837,13 @@ export class MultiplayerManager {
       this.handleHostLostForever();
     } else if (msg.type === 'STATE_SNAPSHOT') {
       this.lastSnapshotAt = Date.now();
-      this.state.applySharedSnapshot(msg.data, { forceRewind: !!msg.forceRewind });
+      this.state.applySharedSnapshot(msg.data, { forceRewind: !!msg.forceRewind, timeRewind: !!msg.timeRewind });
     } else if (msg.type === 'PHASE') {
       this.lastSnapshotAt = Date.now();
       if (msg.serverTime) this.clockOffsetMs = msg.serverTime - Date.now();
       this.state.applySharedSnapshot(msg.data, { forceRewind: true });
     } else if (msg.type === 'BANK') {
-      this.state._applyingSnapshot = true;
-      this.state.data.balance = msg.bank;
-      this.state.data.tickets = msg.tickets;
-      this.state._applyingSnapshot = false;
-      this.state.emit('balanceChanged', { balance: msg.bank, delta: msg.delta, reason: msg.reason, byPlayer: msg.byPlayer });
-      this.state.emit('ticketsChanged', { tickets: msg.tickets, delta: 0 });
-      this.state.emit('stateChanged', this.state.data);
+      this.state.applyAuthoritativeBank(msg);
       this.handlers.onClientBankEvent?.(msg);
     } else if (msg.type === 'CHECKSUM') {
       const local = this.state.computeChecksum();
@@ -879,8 +910,11 @@ export class MultiplayerManager {
     } else if (msg.type === 'ITEM_EFFECT') {
       this.handlers.onClientItemEffect?.(msg);
     } else if (msg.type === 'LOBBY_RES') {
+      this.handlers.onClientLobbyRes?.(msg);
       if (msg.toast) this.ui.toast(msg.toast);
       if (msg.error) this.sound.playError();
+    } else if (msg.type === 'SKETCHY_GRANT') {
+      this.handlers.onClientSketchyGrant?.(msg);
     }
   }
 

@@ -33,10 +33,7 @@ export class MineSweeperController extends MachineBase {
       this.registerControlMesh(mb.mesh, {
         label: () => i18n.pick(`Set ${mb.count} Mines`, `设置 ${mb.count} 颗地雷`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.mineCount = mb.count;
           mb.mesh.position.y = mb.baseY - 0.007;
@@ -44,6 +41,7 @@ export class MineSweeperController extends MachineBase {
           this.resetBoardVisuals();
           this.syncControlsVisual();
           this.refreshHud();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });

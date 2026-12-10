@@ -42,28 +42,14 @@ export class BaccaratController extends MachineBase {
 
     for (const spot of this.model.betSpots) {
       this.registerControlMesh(spot.mesh, {
-        label: () => i18n.pick(`Bet ${spot.en}`, `押注 ${spot.zh}`),
+        label: () => i18n.pick(`Select ${spot.en}`, `选择押注 ${spot.zh}`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
-          if (this.selectedSpotId === spot.id) {
-            this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
-          } else {
-            this.selectedSpotId = spot.id;
-          }
+          this.selectedSpotId = spot.id;
           this.syncSpotChips();
           this.playMachineTone(860, 0.035, 'triangle', 0.09);
-          this.redrawBetScreen();
-        },
-        onSecondary: () => {
-          if (this.roundActive) return;
-          this.enterBettingState();
-          this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-          this.syncSpotChips();
-          this.playMachineTone(520, 0.035, 'sine', 0.08);
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });
@@ -112,8 +98,25 @@ export class BaccaratController extends MachineBase {
     }
   }
 
+  hasChoiceSelected() {
+    return !!this.selectedSpotId;
+  }
+
+  getBetChoice() {
+    return { spotId: this.selectedSpotId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.spotId) {
+      this.selectedSpotId = choice.spotId;
+      this.syncSpotChips();
+    }
+  }
+
   startPhysicalRound(wager, isAllIn) {
     this.clearCards();
+    // Derive round shoe deterministically from roundSeed so Host & all Guests deal identical cards
+    this.shoe = createBaccaratShoe(this.rng, 8);
     this.syncSpotChips();
     const outcome = dealBaccaratHand(this.shoe, this.selectedSpotId, wager, this.rng);
     this.handAnim = {

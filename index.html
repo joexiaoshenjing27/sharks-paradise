@@ -170,6 +170,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SAOPass } from 'three/addons/postprocessing/SAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import * as CANNON from 'cannon-es';
 window.__SP_LANG__ = { 'en': {
   "meta": {
     "title": "Shark's Paradise",
@@ -1249,6 +1250,7 @@ function cyrb128(str) {
   h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
   return (h1 ^ h2 ^ h3 ^ h4) >>> 0;
 }
+
 class SeededRNG {
   constructor(seedInput) {
     this.seedString = String(seedInput);
@@ -1295,6 +1297,7 @@ class SeededRNG {
     return new SeededRNG(`${this.seedString}::${label}`);
   }
 }
+
 function generateDaySeed(dayNumber) {
   const randomPart = Math.floor(Math.random() * 0xffffff).toString(36).toUpperCase().padStart(5, '0');
   return `D${dayNumber}-${randomPart}`;
@@ -1492,6 +1495,7 @@ class I18nManager {
     });
   }
 }
+
 const i18n = new I18nManager();
 
 // === js/materials.js ===
@@ -1502,6 +1506,7 @@ const i18n = new I18nManager();
  * - Rounded bevelled box & high-segment lathe geometry helpers (no sharp-cornered primitives)
  * - Live reflections scaling hook for Graphics Settings
  */
+
 const FONT_STACK = '"Noto Sans SC", "Microsoft YaHei", "PingFang SC", "Inter", sans-serif';
 
 function makeCanvas(w, h) {
@@ -1630,6 +1635,7 @@ function createFeltTexture(baseColor = '#0f6a3b', repeat = 3) {
   }
   return wrapTexture(c, repeat, repeat, true);
 }
+
 function createFeltNormalMap(repeat = 3) {
   const c = makeCanvas(128, 128);
   const ctx = c.getContext('2d');
@@ -1671,6 +1677,7 @@ function createWoodTexture(base = '#5c2d16', dark = '#361708', repeatX = 2, repe
   ctx.globalAlpha = 1;
   return wrapTexture(c, repeatX, repeatY, true);
 }
+
 function createWoodMaps(repeatX = 2, repeatY = 2) {
   const hCanvas = makeCanvas(128, 128);
   const ctx = hCanvas.getContext('2d');
@@ -2120,6 +2127,7 @@ class MaterialLibrary {
     }), false);
   }
 }
+
 const MATS = new MaterialLibrary();
 
 // === js/postfx.js ===
@@ -2391,6 +2399,7 @@ class PostFXManager {
  */
 const MAX_BURST_PARTICLES = 420;
 const MAX_DUST_MOTES = 90;
+
 class ParticleSystem {
   constructor(scene) {
     this.scene = scene;
@@ -5110,7 +5119,7 @@ class GameState {
     return snap;
   }
 
-  applySharedSnapshot(snapshot, { forceRewind = false } = {}) {
+  applySharedSnapshot(snapshot, { forceRewind = false, timeRewind = false } = {}) {
     if (!snapshot || typeof snapshot !== 'object') return;
     const prevPhase = this.data.phase;
     const prevSeed = this.data.daySeed;
@@ -5119,6 +5128,10 @@ class GameState {
     const prevBal = this.data.balance;
     const prevTickets = this.data.tickets;
     const prevShopStr = JSON.stringify(this.data.shopStock || []);
+    const prevSummaryKey = JSON.stringify(
+      this.data.lastSummary ? [this.data.lastSummary.day, this.data.lastSummary.reason, this.data.lastSummary.met] : null
+    );
+    const prevModsKey = JSON.stringify([this.data.taserMachines || [], this.data.goldenChipMachine || null]);
 
     this._applyingSnapshot = true;
     try {
@@ -5135,6 +5148,10 @@ class GameState {
       prevSeed !== this.data.daySeed ||
       prevFloor !== this.data.floor ||
       prevLayoutStr !== JSON.stringify(this.data.floorLayout || []);
+    const nextSummaryKey = JSON.stringify(
+      this.data.lastSummary ? [this.data.lastSummary.day, this.data.lastSummary.reason, this.data.lastSummary.met] : null
+    );
+    const nextModsKey = JSON.stringify([this.data.taserMachines || [], this.data.goldenChipMachine || null]);
 
     if (prevBal !== this.data.balance) {
       this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal });
@@ -5145,11 +5162,61 @@ class GameState {
     if (prevShopStr !== JSON.stringify(this.data.shopStock || [])) {
       this.emit('shopChanged', this.data.shopStock);
     }
+    if (prevModsKey !== nextModsKey) {
+      this.emit('machineModifiersChanged', {
+        taserMachines: this.data.taserMachines || [],
+        goldenChipMachine: this.data.goldenChipMachine || null,
+      });
+    }
     if (layoutChanged) {
       this.emit('layoutChanged', { daySeed: this.data.daySeed, floorLayout: this.data.floorLayout });
     }
-    if (prevPhase !== this.data.phase || forceRewind) {
+    if (prevPhase !== this.data.phase || (forceRewind && !timeRewind)) {
       this.emit('phaseChanged', this.data.phase);
+    }
+    if (
+      (this.data.phase === 'summary' || this.data.phase === 'punishment') &&
+      this.data.lastSummary &&
+      (prevPhase !== this.data.phase || nextSummaryKey !== prevSummaryKey)
+    ) {
+      this.emit('daySettled', this.data.lastSummary);
+    }
+    this.emit('stateChanged', this.data);
+  }
+
+  applyAuthoritativeBank({ bank, tickets, delta = 0, ticketDelta = 0, reason = null, byPlayer = null } = {}) {
+    this._applyingSnapshot = true;
+    try {
+      if (typeof bank === 'number') this.data.balance = Math.max(0, Math.round(bank));
+      if (typeof tickets === 'number') this.data.tickets = Math.max(0, Math.round(tickets));
+    } finally {
+      this._applyingSnapshot = false;
+    }
+    this.emit('balanceChanged', { balance: this.data.balance, delta, reason, byPlayer });
+    this.emit('ticketsChanged', { tickets: this.data.tickets, delta: ticketDelta, reason, byPlayer });
+    this.emit('stateChanged', this.data);
+  }
+
+  applyTimeMachineRewind({ balance, timerRemaining, pnlHistory }) {
+    if (!this.assertAuthority('applyTimeMachineRewind')) return;
+    const prevBal = this.data.balance;
+    this.data.balance = Math.max(0, Math.round(balance));
+    this.data.timerRemaining = Math.max(0, timerRemaining);
+    if (this.data.timerRunning) {
+      this.data.timerEndsAt = Date.now() + this.data.timerRemaining * 1000;
+    }
+    if (Array.isArray(pnlHistory)) {
+      this.data.pnlHistory = pnlHistory.slice();
+    }
+    this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal, reason: 'Time Machine' });
+    this.emit('stateChanged', this.data);
+  }
+
+  setTimerRemainingForDebug(seconds) {
+    if (!this.assertAuthority('setTimerRemainingForDebug')) return;
+    this.data.timerRemaining = Math.max(0, Number(seconds) || 0);
+    if (this.data.timerRunning) {
+      this.data.timerEndsAt = Date.now() + this.data.timerRemaining * 1000;
     }
     this.emit('stateChanged', this.data);
   }
@@ -5585,6 +5652,432 @@ class GameState {
   }
 }
 
+// === js/games/floor1.js ===
+/**
+ * Pure Rules & Payout Modules for all 6 Floor 1 Tables.
+ * Zero Three.js or DOM dependencies — each game takes (bet, action, rng)
+ * and returns { payout, net, won, outcome, details }, plus a 100,000-round selfTest().
+ */
+
+// ---------------------------------------------------------------------------
+// 1. ROULETTE
+// ---------------------------------------------------------------------------
+const RouletteGame = {
+  id: 'roulette',
+  name: CONFIG.GAMES.ROULETTE.name,
+
+  play(bet, action, rng) {
+    const cfg = CONFIG.GAMES.ROULETTE;
+    const pocket = rng.int(0, cfg.wheelSize - 1);
+    const isRed = cfg.redNumbers.includes(pocket);
+    const color = pocket === 0 ? 'green' : (isRed ? 'red' : 'black');
+
+    let mult = 0;
+    const type = action.betType || 'red';
+    if (type === 'red' && color === 'red') mult = cfg.payouts.red;
+    else if (type === 'black' && color === 'black') mult = cfg.payouts.black;
+    else if (type === 'odd' && pocket !== 0 && pocket % 2 === 1) mult = cfg.payouts.odd;
+    else if (type === 'even' && pocket !== 0 && pocket % 2 === 0) mult = cfg.payouts.even;
+    else if (type === 'low' && pocket >= 1 && pocket <= 18) mult = cfg.payouts.low;
+    else if (type === 'high' && pocket >= 19 && pocket <= 36) mult = cfg.payouts.high;
+    else if (type === 'dozen1' && pocket >= 1 && pocket <= 12) mult = cfg.payouts.dozen;
+    else if (type === 'dozen2' && pocket >= 13 && pocket <= 24) mult = cfg.payouts.dozen;
+    else if (type === 'dozen3' && pocket >= 25 && pocket <= 36) mult = cfg.payouts.dozen;
+    else if (type === 'single' && pocket === Number(action.number)) mult = cfg.payouts.single;
+
+    const payout = Math.round(bet * mult);
+    return {
+      payout,
+      net: payout - bet,
+      won: payout > bet,
+      outcome: `Landed on ${pocket} (${color.toUpperCase()})`,
+      details: { pocket, color, mult },
+    };
+  },
+
+  selfTest(rounds = CONFIG.GAMES.SELF_TEST_ROUNDS) {
+    const rng = new SeededRNG('selftest-roulette');
+    const bet = 100;
+    let totalBet = 0, totalPayout = 0, payoutErrors = 0;
+    for (let i = 0; i < rounds; i++) {
+      const action = i % 2 === 0 ? { betType: 'red' } : { betType: 'single', number: 17 };
+      const r = this.play(bet, action, rng);
+      totalBet += bet;
+      totalPayout += r.payout;
+      const expected = action.betType === 'red'
+        ? (r.details.color === 'red' ? bet * CONFIG.GAMES.ROULETTE.payouts.red : 0)
+        : (r.details.pocket === 17 ? bet * CONFIG.GAMES.ROULETTE.payouts.single : 0);
+      if (r.payout !== expected) payoutErrors++;
+    }
+    const rtp = totalPayout / totalBet;
+    const [lo, hi] = CONFIG.GAMES.ROULETTE.rtpRange;
+    return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 2. WHEEL OF FORTUNE
+// ---------------------------------------------------------------------------
+const WheelOfFortuneGame = {
+  id: 'wheel_of_fortune',
+  name: CONFIG.GAMES.WHEEL_OF_FORTUNE.name,
+
+  spinSegment(rng) {
+    const segs = CONFIG.GAMES.WHEEL_OF_FORTUNE.segments;
+    const totalW = segs.reduce((s, x) => s + x.weight, 0);
+    let roll = rng.next() * totalW;
+    for (const seg of segs) {
+      roll -= seg.weight;
+      if (roll <= 0) return seg;
+    }
+    return segs[segs.length - 1];
+  },
+
+  play(bet, action, rng) {
+    const pick = action.segmentId || 'gold';
+    const landed = this.spinSegment(rng);
+    let mult = 0;
+    let status = 'Miss';
+    if (landed.id === pick) {
+      mult = landed.hitMult;
+      status = 'JACKPOT HIT';
+    } else if (landed.id === 'refund') {
+      mult = landed.refundMult;
+      status = 'Partial Refund';
+    }
+    const payout = Math.round(bet * mult);
+    return {
+      payout,
+      net: payout - bet,
+      won: payout > bet,
+      outcome: `Wheel landed on ${landed.label} — ${status}`,
+      details: { landed, mult },
+    };
+  },
+
+  selfTest(rounds = CONFIG.GAMES.SELF_TEST_ROUNDS) {
+    const rng = new SeededRNG('selftest-wof');
+    const bet = 100;
+    let totalBet = 0, totalPayout = 0, payoutErrors = 0;
+    for (let i = 0; i < rounds; i++) {
+      const r = this.play(bet, { segmentId: 'gold' }, rng);
+      totalBet += bet;
+      totalPayout += r.payout;
+      const landed = r.details.landed;
+      const expected = landed.id === 'gold' ? Math.round(bet * landed.hitMult)
+        : (landed.id === 'refund' ? Math.round(bet * landed.refundMult) : 0);
+      if (r.payout !== expected) payoutErrors++;
+    }
+    const rtp = totalPayout / totalBet;
+    const [lo, hi] = CONFIG.GAMES.WHEEL_OF_FORTUNE.rtpRange;
+    return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 3. DUCK RACE
+// ---------------------------------------------------------------------------
+const DuckRaceGame = {
+  id: 'duck_race',
+  name: CONFIG.GAMES.DUCK_RACE.name,
+
+  play(bet, action, rng) {
+    const cfg = CONFIG.GAMES.DUCK_RACE;
+    const pick = Number(action.duckId ?? 0);
+    // Simulate fair race finish times for all 4 ducks
+    const times = cfg.ducks.map((d) => ({ id: d.id, name: d.name, time: 2.2 + rng.next() * 1.4 }));
+    times.sort((a, b) => a.time - b.time);
+    const winner = times[0];
+    const won = winner.id === pick;
+    const payout = won ? Math.round(bet * cfg.winMultiplier) : 0;
+    return {
+      payout,
+      net: payout - bet,
+      won,
+      outcome: `${winner.name} won the race!`,
+      details: { winner, finishOrder: times },
+    };
+  },
+
+  selfTest(rounds = CONFIG.GAMES.SELF_TEST_ROUNDS) {
+    const rng = new SeededRNG('selftest-ducks');
+    const bet = 100;
+    let totalBet = 0, totalPayout = 0, payoutErrors = 0;
+    for (let i = 0; i < rounds; i++) {
+      const pick = i % 4;
+      const r = this.play(bet, { duckId: pick }, rng);
+      totalBet += bet;
+      totalPayout += r.payout;
+      const expected = r.details.winner.id === pick ? Math.round(bet * CONFIG.GAMES.DUCK_RACE.winMultiplier) : 0;
+      if (r.payout !== expected) payoutErrors++;
+    }
+    const rtp = totalPayout / totalBet;
+    const [lo, hi] = CONFIG.GAMES.DUCK_RACE.rtpRange;
+    return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 4. BLACKJACK (Interactive state machine + self-test)
+// ---------------------------------------------------------------------------
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const SUITS = ['♠', '♥', '♦', '♣'];
+
+function drawCard(rng) {
+  const rank = RANKS[rng.int(0, 12)];
+  const suit = SUITS[rng.int(0, 3)];
+  return { rank, suit, label: `${rank}${suit}` };
+}
+
+function handValue(cards) {
+  let total = 0, aces = 0;
+  for (const c of cards) {
+    if (c.rank === 'A') { total += 11; aces++; }
+    else if (['K', 'Q', 'J'].includes(c.rank)) total += 10;
+    else total += Number(c.rank);
+  }
+  while (total > 21 && aces > 0) { total -= 10; aces--; }
+  return { total, soft: aces > 0 };
+}
+
+const BlackjackGame = {
+  id: 'blackjack',
+  name: CONFIG.GAMES.BLACKJACK.name,
+
+  handValue,
+
+  startHand(bet, rng) {
+    const player = [drawCard(rng), drawCard(rng)];
+    const dealer = [drawCard(rng), drawCard(rng)];
+    const pv = handValue(player).total;
+    const dv = handValue(dealer).total;
+    const state = { bet, player, dealer, done: false, doubled: false, result: null };
+    if (pv === 21 || dv === 21) {
+      return this.finish(state, rng, true);
+    }
+    return state;
+  },
+
+  hit(state, rng) {
+    if (state.done) return state;
+    state.player.push(drawCard(rng));
+    if (handValue(state.player).total >= 21) {
+      return this.finish(state, rng, false);
+    }
+    return state;
+  },
+
+  double(state, rng) {
+    if (state.done || state.player.length !== 2) return state;
+    state.bet *= 2;
+    state.doubled = true;
+    state.player.push(drawCard(rng));
+    return this.finish(state, rng, false);
+  },
+
+  stand(state, rng) {
+    if (state.done) return state;
+    return this.finish(state, rng, false);
+  },
+
+  finish(state, rng, isNaturalCheck) {
+    const cfg = CONFIG.GAMES.BLACKJACK;
+    state.done = true;
+    const pv = handValue(state.player).total;
+    if (pv > 21) {
+      state.result = { payout: 0, net: -state.bet, won: false, outcome: `Bust (${pv})!` };
+      return state;
+    }
+
+    const playerBJ = isNaturalCheck && state.player.length === 2 && pv === 21;
+    const dealerBJ = isNaturalCheck && state.dealer.length === 2 && handValue(state.dealer).total === 21;
+
+    if (playerBJ && !dealerBJ) {
+      const payout = Math.round(state.bet * cfg.blackjackMultiplier);
+      state.result = { payout, net: payout - state.bet, won: true, outcome: 'BLACKJACK! (3:2)' };
+      return state;
+    }
+    if (dealerBJ && !playerBJ) {
+      state.result = { payout: 0, net: -state.bet, won: false, outcome: 'Dealer Blackjack!' };
+      return state;
+    }
+    if (playerBJ && dealerBJ) {
+      state.result = { payout: state.bet, net: 0, won: false, outcome: 'Push (Both Blackjack)' };
+      return state;
+    }
+
+    // Dealer draws to 17 (stands on soft 17)
+    while (handValue(state.dealer).total < 17) {
+      state.dealer.push(drawCard(rng));
+    }
+    const dv = handValue(state.dealer).total;
+    if (dv > 21 || pv > dv) {
+      const payout = Math.round(state.bet * cfg.winMultiplier);
+      state.result = { payout, net: payout - state.bet, won: true, outcome: dv > 21 ? `Dealer Busts (${dv})! You Win!` : `You Win (${pv} vs ${dv})!` };
+    } else if (pv === dv) {
+      const payout = Math.round(state.bet * cfg.pushMultiplier);
+      state.result = { payout, net: 0, won: false, outcome: `Push (${pv} vs ${dv})` };
+    } else {
+      state.result = { payout: 0, net: -state.bet, won: false, outcome: `Dealer Wins (${dv} vs ${pv})` };
+    }
+    return state;
+  },
+
+  selfTest(rounds = CONFIG.GAMES.SELF_TEST_ROUNDS) {
+    const rng = new SeededRNG('selftest-blackjack');
+    const baseBet = 100;
+    let totalBet = 0, totalPayout = 0, payoutErrors = 0;
+    for (let i = 0; i < rounds; i++) {
+      let st = this.startHand(baseBet, rng);
+      const upVal = handValue([st.dealer[0]]).total;
+      // Simplified basic strategy for verification
+      while (!st.done) {
+        const hv = handValue(st.player);
+        if (st.player.length === 2 && !hv.soft && (hv.total === 11 || (hv.total === 10 && upVal <= 9))) {
+          st = this.double(st, rng);
+        } else if (hv.total < 17 && (hv.total < 12 || upVal >= 7)) {
+          st = this.hit(st, rng);
+        } else {
+          st = this.stand(st, rng);
+        }
+      }
+      totalBet += st.bet;
+      totalPayout += st.result.payout;
+      if (st.result.payout < 0) payoutErrors++;
+    }
+    const rtp = totalPayout / totalBet;
+    const [lo, hi] = CONFIG.GAMES.BLACKJACK.rtpRange;
+    return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 5. EGYPTIAN SLOTS
+// ---------------------------------------------------------------------------
+const SlotsGame = {
+  id: 'slots',
+  name: CONFIG.GAMES.SLOTS.name,
+
+  spinReel(rng) {
+    const syms = CONFIG.GAMES.SLOTS.symbols;
+    const totalW = syms.reduce((s, x) => s + x.weight, 0);
+    let roll = rng.next() * totalW;
+    for (const sym of syms) {
+      roll -= sym.weight;
+      if (roll <= 0) return sym;
+    }
+    return syms[syms.length - 1];
+  },
+
+  play(bet, _action, rng) {
+    const reels = [this.spinReel(rng), this.spinReel(rng), this.spinReel(rng)];
+    let mult = 0;
+    let label = 'No Match';
+    if (reels[0].id === reels[1].id && reels[1].id === reels[2].id) {
+      mult = reels[0].threeMult;
+      label = `3× ${reels[0].name} (${mult}x!)`;
+    } else if (reels[0].id === reels[1].id || reels[1].id === reels[2].id || reels[0].id === reels[2].id) {
+      const matched = reels[0].id === reels[1].id ? reels[0] : (reels[1].id === reels[2].id ? reels[1] : reels[0]);
+      mult = matched.twoMult;
+      label = `2× ${matched.name} (${mult}x)`;
+    }
+    const payout = Math.round(bet * mult);
+    return {
+      payout,
+      net: payout - bet,
+      won: payout > bet,
+      outcome: `${reels.map(r => r.icon).join(' ')} — ${label}`,
+      details: { reels, mult },
+    };
+  },
+
+  selfTest(rounds = CONFIG.GAMES.SELF_TEST_ROUNDS) {
+    const rng = new SeededRNG('selftest-slots');
+    const bet = 100;
+    let totalBet = 0, totalPayout = 0, payoutErrors = 0;
+    for (let i = 0; i < rounds; i++) {
+      const r = this.play(bet, {}, rng);
+      totalBet += bet;
+      totalPayout += r.payout;
+      if (r.payout !== Math.round(bet * r.details.mult)) payoutErrors++;
+    }
+    const rtp = totalPayout / totalBet;
+    const [lo, hi] = CONFIG.GAMES.SLOTS.rtpRange;
+    return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// 6. STREET CRAPS
+// ---------------------------------------------------------------------------
+const StreetCrapsGame = {
+  id: 'street_craps',
+  name: CONFIG.GAMES.STREET_CRAPS.name,
+
+  rollDice(rng) {
+    const d1 = rng.int(1, 6);
+    const d2 = rng.int(1, 6);
+    return { d1, d2, sum: d1 + d2 };
+  },
+
+  play(bet, _action, rng) {
+    const cfg = CONFIG.GAMES.STREET_CRAPS;
+    const rolls = [];
+    const first = this.rollDice(rng);
+    rolls.push(first);
+
+    if (cfg.comeOutWin.includes(first.sum)) {
+      const payout = Math.round(bet * cfg.winMultiplier);
+      return { payout, net: payout - bet, won: true, outcome: `Come-out ${first.sum}! Instant Win!`, details: { rolls, point: null } };
+    }
+    if (cfg.comeOutLose.includes(first.sum)) {
+      return { payout: 0, net: -bet, won: false, outcome: `Come-out ${first.sum} — Craps Out!`, details: { rolls, point: null } };
+    }
+    if (cfg.comeOutRefund.includes(first.sum)) {
+      const payout = Math.round(bet * cfg.pushMultiplier);
+      return { payout, net: 0, won: false, outcome: `Come-out ${first.sum} — Bet Refunded!`, details: { rolls, point: null } };
+    }
+
+    const point = first.sum;
+    while (true) {
+      const r = this.rollDice(rng);
+      rolls.push(r);
+      if (r.sum === point) {
+        const payout = Math.round(bet * cfg.winMultiplier);
+        return { payout, net: payout - bet, won: true, outcome: `Point ${point} hit in ${rolls.length} rolls!`, details: { rolls, point } };
+      }
+      if (r.sum === 7) {
+        return { payout: 0, net: -bet, won: false, outcome: `Rolled 7 before Point ${point} — Seven Out!`, details: { rolls, point } };
+      }
+    }
+  },
+
+  selfTest(rounds = CONFIG.GAMES.SELF_TEST_ROUNDS) {
+    const rng = new SeededRNG('selftest-craps');
+    const bet = 100;
+    let totalBet = 0, totalPayout = 0, payoutErrors = 0;
+    for (let i = 0; i < rounds; i++) {
+      const r = this.play(bet, {}, rng);
+      totalBet += bet;
+      totalPayout += r.payout;
+      const valid = [0, Math.round(bet * CONFIG.GAMES.STREET_CRAPS.pushMultiplier), Math.round(bet * CONFIG.GAMES.STREET_CRAPS.winMultiplier)];
+      if (!valid.includes(r.payout)) payoutErrors++;
+    }
+    const rtp = totalPayout / totalBet;
+    const [lo, hi] = CONFIG.GAMES.STREET_CRAPS.rtpRange;
+    return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
+  },
+};
+
+const FLOOR1_GAMES = {
+  roulette: RouletteGame,
+  wheel_of_fortune: WheelOfFortuneGame,
+  duck_race: DuckRaceGame,
+  blackjack: BlackjackGame,
+  slots: SlotsGame,
+  street_craps: StreetCrapsGame,
+};
+
 // === js/games/floors23.js ===
 /**
  * Pure Rules & 100,000-Round Self-Test Modules for the 10 Floor 2 & Floor 3 Tables:
@@ -5964,6 +6457,7 @@ function eval4CardHand(cards) {
   if (freqs[0] === 2) return { rank: 'pair', label: 'Pair' };
   return { rank: 'none', label: 'High Card' };
 }
+
 const Poker1PGame = {
   id: 'poker_1p',
   name: CONFIG.GAMES.POKER_1P.name,
@@ -6081,6 +6575,7 @@ function drawBacCard(rng) {
   const v = rng.int(1, 13);
   return v >= 10 ? 0 : v;
 }
+
 const BaccaratGame = {
   id: 'baccarat',
   name: CONFIG.GAMES.BACCARAT.name,
@@ -6143,6 +6638,7 @@ const BaccaratGame = {
     return { id: this.id, name: this.name, rounds, rtp, range: [lo, hi], payoutErrors, pass: payoutErrors === 0 && rtp >= lo && rtp <= hi };
   },
 };
+
 const ALL_GAMES = {
   ...FLOOR1_GAMES,
   penguin_cross: PenguinCrossGame,
@@ -6162,13 +6658,16 @@ const ROULETTE_WHEEL = [
   0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
   5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
 ];
+
 const ROULETTE_RED = new Set([
   1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
 ]);
+
 function getRouletteColor(num) {
   if (num === 0) return 'green';
   return ROULETTE_RED.has(num) ? 'red' : 'black';
 }
+
 function isSpotWinner(spotId, num) {
   if (spotId.startsWith('num:')) {
     return Number(spotId.slice(4)) === num;
@@ -6190,6 +6689,7 @@ function isSpotWinner(spotId, num) {
     default:       return false;
   }
 }
+
 function getSpotMultiplier(spotId) {
   if (spotId.startsWith('num:')) return 36;
   if (spotId.startsWith('dozen') || spotId.startsWith('col')) return 3;
@@ -6698,6 +7198,7 @@ const WOF_SEGMENTS = [
   { id: '0.75x', mult: 0.75, labelEn: '0.75×', labelZh: '返还', color: '#0284c7', text: '#f8fafc', tier: '0.75x' },
   { id: '2.5x',  mult: 2.5,  labelEn: '2.5×',  labelZh: '2.5倍', color: '#d97706', text: '#f8fafc', tier: '2.5x' },
 ];
+
 const WOF_BOARD_TYPES = [
   { id: 'ALL',   en: 'WHEEL', zh: '转盘', hex: 0x0f766e, payMult: null },
   { id: '0.75x', en: '0.75×', zh: '返还', hex: 0x0284c7, payMult: 3.5 },
@@ -6706,6 +7207,7 @@ const WOF_BOARD_TYPES = [
   { id: '5x',    en: '5×',    zh: '5倍',  hex: 0x9333ea, payMult: 11.0 },
   { id: '15x',   en: '15×',   zh: '15倍', hex: 0xeab308, payMult: 22.0 },
 ];
+
 function resolveWofSpin(wager, selectedTypeId, rng) {
   const segmentIndex = rng ? rng.int(0, WOF_SEGMENTS.length - 1) : Math.floor(Math.random() * WOF_SEGMENTS.length);
   const seg = WOF_SEGMENTS[segmentIndex];
@@ -6751,6 +7253,7 @@ function segmentIndexFromWheelZ(rotZ) {
   const rel = (((rotZ - Math.PI / 2) % twoPi) + twoPi) % twoPi;
   return Math.floor(rel / step) % WOF_SEGMENTS.length;
 }
+
 function verifyWof200Rounds(seed = 'audit-wof-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -7010,6 +7513,7 @@ const SLOTS_REEL_STOPS = [
   SLOT_SYMBOLS[2],
   SLOT_SYMBOLS[3],
 ];
+
 function resolveSlotsSpin(wager, rng) {
   const pickStop = () => (rng ? rng.int(0, SLOTS_REEL_STOPS.length - 1) : Math.floor(Math.random() * SLOTS_REEL_STOPS.length));
   const stops = [pickStop(), pickStop(), pickStop()];
@@ -7052,12 +7556,14 @@ function targetReelXForStop(stopIndex) {
   const step = (Math.PI * 2) / SLOTS_REEL_STOPS.length;
   return (stopIndex + 0.5) * step;
 }
+
 function stopIndexFromReelX(rotX) {
   const twoPi = Math.PI * 2;
   const step = twoPi / SLOTS_REEL_STOPS.length;
   const norm = (((rotX % twoPi) + twoPi) % twoPi);
   return Math.floor(norm / step) % SLOTS_REEL_STOPS.length;
 }
+
 function verifySlots200Rounds(seed = 'audit-slots-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -7314,6 +7820,7 @@ const DUCK_LANES = [
   { id: 2, en: 'COBALT DUCK',  zh: '蓝电鸭', hex: 0x3b82f6, css: '#3b82f6', text: '#f8fafc' },
   { id: 3, en: 'EMERALD DUCK', zh: '翡翠鸭', hex: 0x22c55e, css: '#22c55e', text: '#0f172a' },
 ];
+
 const DUCK_RACE_PAYOUT_MULT = 3.6;
 
 /**
@@ -7390,6 +7897,7 @@ function simulateVisualWinner(plan) {
   }
   return -1;
 }
+
 function verifyDuckRace200Rounds(seed = 'audit-duck-race-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -7657,6 +8165,7 @@ function buildDuckRaceModel() {
 // === js/machines/blackjack/logic.js ===
 const BJ_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const BJ_SUITS = ['♠', '♥', '♦', '♣'];
+
 function createShuffledShoe(rng, decks = 6) {
   const shoe = [];
   for (let d = 0; d < decks; d++) {
@@ -7668,11 +8177,13 @@ function createShuffledShoe(rng, decks = 6) {
   }
   return rng ? rng.shuffle(shoe) : shoe;
 }
+
 function cardPointValue(rank) {
   if (rank === 'A') return 11;
   if (rank === 'K' || rank === 'Q' || rank === 'J') return 10;
   return Number(rank);
 }
+
 function evaluateBlackjackHand(cards) {
   let total = 0;
   let aces = 0;
@@ -7688,6 +8199,7 @@ function evaluateBlackjackHand(cards) {
   const isBust = total > 21;
   return { total, isSoft: aces > 0, isBlackjack, isBust };
 }
+
 function settleBlackjackOutcome(playerCards, dealerCards, wager) {
   const p = evaluateBlackjackHand(playerCards);
   const d = evaluateBlackjackHand(dealerCards);
@@ -8029,6 +8541,7 @@ const CRAPS_BETS = [
   { id: 'field',     en: 'FIELD',      zh: '场地',   bg: '#1d4ed8', hex: 0x2563eb },
   { id: 'seven',     en: 'ANY 7 (5×)', zh: '7点(5倍)', bg: '#b45309', hex: 0xd97706 },
 ];
+
 const CRAPS_POINT_NUMBERS = [4, 5, 6, 8, 9, 10];
 
 /**
@@ -8074,6 +8587,7 @@ function topPipFromEuler(rx, rz) {
   }
   return bestPip;
 }
+
 function rollTwoDice(rng) {
   const d1 = rng ? rng.int(1, 6) : (1 + Math.floor(Math.random() * 6));
   const d2 = rng ? rng.int(1, 6) : (1 + Math.floor(Math.random() * 6));
@@ -8155,6 +8669,7 @@ function resolveCrapsRoll(betType, wager, currentPoint, rng) {
     return { d1, d2, sum, status: 'POINT', nextPoint: currentPoint, mult: 0, payout: 0, won: false };
   }
 }
+
 function verifyCraps200Rounds(seed = 'audit-craps-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -8421,7 +8936,9 @@ const COLOR_ORDER = [
   'gold', 'green', 'blue', 'green', 'purple', 'green',
   'blue', 'green', 'blue', 'green', 'purple', 'blue',
 ];
+
 const MW_SEGMENTS = COLOR_ORDER.map((cid) => MW_COLORS.find((c) => c.id === cid));
+
 function resolveMoneyWheelSpin(wager, pickedColorId, rng) {
   const segmentIndex = rng ? rng.int(0, MW_SEGMENTS.length - 1) : Math.floor(Math.random() * MW_SEGMENTS.length);
   const seg = MW_SEGMENTS[segmentIndex];
@@ -8437,16 +8954,19 @@ function resolveMoneyWheelSpin(wager, pickedColorId, rng) {
     won,
   };
 }
+
 function targetMoneyWheelZForSegment(segmentIndex) {
   const step = (Math.PI * 2) / MW_SEGMENTS.length;
   return Math.PI / 2 + (segmentIndex + 0.5) * step;
 }
+
 function moneyWheelSegmentFromZ(rotZ) {
   const twoPi = Math.PI * 2;
   const step = twoPi / MW_SEGMENTS.length;
   const rel = (((rotZ - Math.PI / 2) % twoPi) + twoPi) % twoPi;
   return Math.floor(rel / step) % MW_SEGMENTS.length;
 }
+
 function verifyMoneyWheel200Rounds(seed = 'audit-money-wheel-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -8696,6 +9216,7 @@ function rollPenguinCrossRun(rng) {
   }
   return { maxSafeSteps };
 }
+
 function evaluatePenguinStep(maxSafeSteps, targetStep, wager) {
   const safe = targetStep <= maxSafeSteps;
   const stepMeta = PENGUIN_STEPS[targetStep - 1];
@@ -8708,6 +9229,7 @@ function evaluatePenguinStep(maxSafeSteps, targetStep, wager) {
     reachedGoal: safe && targetStep >= PENGUIN_STEPS.length,
   };
 }
+
 function verifyPenguinCross200Rounds(seed = 'audit-penguin-cross-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -8944,14 +9466,17 @@ function rollCrashPoint(rng) {
   const raw = 0.97 / Math.max(0.001, 1 - u);
   return Math.min(CRASH_MAX_MULT, Math.max(1.01, Math.floor(raw * 100) / 100));
 }
+
 function crashMultiplierAtTime(elapsedSec) {
   if (elapsedSec <= 0) return 1.00;
   return Math.min(CRASH_MAX_MULT, Math.floor(Math.exp(CRASH_GROWTH_RATE * elapsedSec) * 100) / 100);
 }
+
 function crashTimeForMultiplier(mult) {
   if (mult <= 1.0) return 0;
   return Math.log(mult) / CRASH_GROWTH_RATE;
 }
+
 function settleCrashOutcome(wager, crashPoint, cashOutMult) {
   if (cashOutMult !== null && cashOutMult > 0 && cashOutMult < crashPoint) {
     const payout = Math.round(wager * cashOutMult);
@@ -8959,6 +9484,7 @@ function settleCrashOutcome(wager, crashPoint, cashOutMult) {
   }
   return { crashed: true, cashOutMult: null, crashPoint, mult: 0, payout: 0, won: false };
 }
+
 function verifyCrash200Rounds(seed = 'audit-crash-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -9186,9 +9712,11 @@ function buildCrashModel() {
 // === js/machines/hilo/logic.js ===
 const HILO_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const HILO_SUITS = ['♠', '♥', '♦', '♣'];
+
 function rankToNumber(rank) {
   return HILO_RANKS.indexOf(rank) + 1; // A=1 .. K=13
 }
+
 function drawHiLoCard(rng) {
   const rank = rng ? rng.pick(HILO_RANKS) : HILO_RANKS[Math.floor(Math.random() * 13)];
   const suit = rng ? rng.pick(HILO_SUITS) : HILO_SUITS[Math.floor(Math.random() * 4)];
@@ -9214,6 +9742,7 @@ function getHiLoStepOdds(currentValue) {
     lowerMult: calc(lowerWins),
   };
 }
+
 function evaluateHiLoGuess(currentCard, nextCard, guess) {
   const cur = currentCard.value;
   const nxt = nextCard.value;
@@ -9237,6 +9766,7 @@ function evaluateHiLoGuess(currentCard, nextCard, guess) {
     nextValue: nxt,
   };
 }
+
 function verifyHiLo200Rounds(seed = 'audit-hilo-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -9428,12 +9958,14 @@ const KENO_PAYOUTS = {
   4: [0, 0.4, 1.8, 7.0, 32.0],
   5: [0, 0.5, 1.5, 4.5, 14.0, 45.0],
 };
+
 function drawKenoBalls(rng) {
   const pool = [];
   for (let i = 1; i <= KENO_POOL_SIZE; i++) pool.push(i);
   const shuffled = rng ? rng.shuffle(pool) : pool.sort(() => Math.random() - 0.5);
   return shuffled.slice(0, KENO_DRAW_COUNT);
 }
+
 function resolveKenoRound(picks, wager, rng) {
   const uniquePicks = Array.from(new Set(picks)).slice(0, KENO_MAX_PICKS);
   const drawn = drawKenoBalls(rng);
@@ -9452,6 +9984,7 @@ function resolveKenoRound(picks, wager, rng) {
     won: payout > wager,
   };
 }
+
 function verifyKeno200Rounds(seed = 'audit-keno-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -9636,11 +10169,13 @@ function buildKenoModel() {
 
 // === js/machines/plinko/logic.js ===
 const PLINKO_ROWS = 8;
+
 const PLINKO_RISK_MODES = [
   { id: 'LOW',  en: 'LOW',  zh: '低风险', hex: 0x16a34a, mults: [4.0, 2.0, 1.3, 1.0, 0.7, 1.0, 1.3, 2.0, 4.0] },
   { id: 'MED',  en: 'MED',  zh: '中风险', hex: 0xd97706, mults: [10.0, 4.0, 2.0, 1.0, 0.4, 1.0, 2.0, 4.0, 10.0] },
   { id: 'HIGH', en: 'HIGH', zh: '高风险', hex: 0xdc2626, mults: [25.0, 8.0, 2.5, 0.5, 0.2, 0.5, 2.5, 8.0, 25.0] },
 ];
+
 function getPlinkoMode(riskId) {
   return PLINKO_RISK_MODES.find((m) => m.id === riskId) || PLINKO_RISK_MODES[1];
 }
@@ -9679,6 +10214,7 @@ function binIndexFromPath(path) {
   for (const dir of path) x += dir * 0.5;
   return Math.round(x + path.length * 0.5);
 }
+
 function verifyPlinko200Rounds(seed = 'audit-plinko-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -9843,11 +10379,13 @@ function buildPlinkoModel() {
 // === js/machines/baccarat/logic.js ===
 const BAC_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const BAC_SUITS = ['♠', '♥', '♦', '♣'];
+
 const BAC_SPOTS = [
   { id: 'player', en: 'PLAYER (2×)',    zh: '闲家 (2倍)',    bg: '#1d4ed8', hex: 0x2563eb },
   { id: 'tie',    en: 'TIE (9×)',       zh: '和局 (9倍)',    bg: '#15803d', hex: 0x16a34a },
   { id: 'banker', en: 'BANKER (1.95×)', zh: '庄家 (1.95倍)', bg: '#991b1b', hex: 0xdc2626 },
 ];
+
 function createBaccaratShoe(rng, decks = 8) {
   const shoe = [];
   for (let d = 0; d < decks; d++) {
@@ -9859,11 +10397,13 @@ function createBaccaratShoe(rng, decks = 8) {
   }
   return rng ? rng.shuffle(shoe) : shoe;
 }
+
 function baccaratCardPoints(rank) {
   if (rank === 'A') return 1;
   if (rank === '10' || rank === 'J' || rank === 'Q' || rank === 'K') return 0;
   return Number(rank);
 }
+
 function baccaratHandTotal(cards) {
   let s = 0;
   for (const c of cards) s += baccaratCardPoints(c.rank);
@@ -9949,6 +10489,7 @@ function dealBaccaratHand(shoe, betSpot, wager, rng) {
     won: payout > wager,
   };
 }
+
 function verifyBaccarat200Rounds(seed = 'audit-baccarat-200') {
   const rng = new SeededRNG(seed);
   const shoe = createBaccaratShoe(rng, 8);
@@ -10239,6 +10780,7 @@ const P1P_RANK_VAL = {
   '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8,
   '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14,
 };
+
 const P1P_PAYTABLE = [
   { id: 'royal_flush', en: 'Royal Flush', zh: '皇家同花顺', mult: 250 },
   { id: 'straight_flush', en: 'Straight Flush', zh: '同花顺', mult: 50 },
@@ -10250,7 +10792,9 @@ const P1P_PAYTABLE = [
   { id: 'two_pair', en: 'Two Pair', zh: '两对', mult: 2 },
   { id: 'jacks_better', en: 'Jacks or Better', zh: 'J或以上对子', mult: 1 },
 ];
+
 const P1P_NO_HAND = { id: 'high_card', en: 'No Win', zh: '无奖励牌型', mult: 0 };
+
 function createPokerDeck(rng) {
   const deck = [];
   for (const suit of P1P_SUITS) {
@@ -10260,6 +10804,7 @@ function createPokerDeck(rng) {
   }
   return rng ? rng.shuffle(deck) : deck;
 }
+
 function evaluatePokerHand(cards) {
   if (!cards || cards.length !== 5) return P1P_NO_HAND;
   const vals = cards.map((c) => c.val ?? P1P_RANK_VAL[c.rank]).sort((a, b) => a - b);
@@ -10291,6 +10836,7 @@ function evaluatePokerHand(cards) {
 
   return P1P_PAYTABLE.find((p) => p.id === id) || P1P_NO_HAND;
 }
+
 function dealPokerInitial(rng) {
   const deck = createPokerDeck(rng);
   return {
@@ -10298,6 +10844,7 @@ function dealPokerInitial(rng) {
     replacementCards: deck.slice(5, 10),
   };
 }
+
 function resolvePokerDraw(initialCards, replacementCards, heldFlags, bet) {
   const finalCards = initialCards.map((c, i) => (heldFlags[i] ? c : replacementCards[i]));
   const evalResult = evaluatePokerHand(finalCards);
@@ -10311,6 +10858,7 @@ function resolvePokerDraw(initialCards, replacementCards, heldFlags, bet) {
     won: mult > 0,
   };
 }
+
 function verifyPoker1P200Rounds(seed = 202614) {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -10498,6 +11046,7 @@ function createPaytableBoard() {
   redraw(null, '');
   return { tex, redraw };
 }
+
 function buildPoker1PModel() {
   const group = new THREE.Group();
 
@@ -10727,6 +11276,7 @@ const DT_DIFFICULTIES = {
     mults: [2.85, 8.20, 23.50, 67.00, 190.00, 540.00],
   },
 };
+
 function generateDragonTowerGrid(rng, difficultyId = 'medium') {
   const cfg = DT_DIFFICULTIES[difficultyId] || DT_DIFFICULTIES.medium;
   const rows = [];
@@ -10742,6 +11292,7 @@ function generateDragonTowerGrid(rng, difficultyId = 'medium') {
   }
   return { difficultyId: cfg.id, cfg, rows };
 }
+
 function stepDragonTower(grid, rowIdx, colIdx) {
   if (!grid || rowIdx < 0 || rowIdx >= grid.cfg.rows || colIdx < 0 || colIdx >= grid.cfg.cols) {
     return { valid: false, safe: false, mult: 0 };
@@ -10757,6 +11308,7 @@ function stepDragonTower(grid, rowIdx, colIdx) {
     isTop: safe && rowIdx === grid.cfg.rows - 1,
   };
 }
+
 function verifyDragonTower200Rounds(seed = 202615) {
   const rng = new SeededRNG(seed);
   const diffs = ['easy', 'medium', 'hard'];
@@ -10863,6 +11415,7 @@ function createLadderBoard() {
   redraw('medium', 0, -1, false);
   return { tex, redraw };
 }
+
 function buildDragonTowerModel() {
   const group = new THREE.Group();
 
@@ -11061,6 +11614,7 @@ function buildDragonTowerModel() {
 // === js/machines/mine_sweeper/logic.js ===
 const MS_TOTAL_TILES = 25;
 const MS_MINE_OPTIONS = [3, 5, 10];
+
 function calcMinesMultiplier(gemsFound, mineCount) {
   if (gemsFound <= 0) return 0;
   let prob = 1;
@@ -11070,6 +11624,7 @@ function calcMinesMultiplier(gemsFound, mineCount) {
   if (prob <= 0) return 0;
   return Math.max(1.01, Math.round((0.97 / prob) * 100) / 100);
 }
+
 function generateMinesBoard(rng, mineCount = 5) {
   const count = MS_MINE_OPTIONS.includes(mineCount) ? mineCount : 5;
   const indices = Array.from({ length: MS_TOTAL_TILES }, (_, i) => i);
@@ -11081,6 +11636,7 @@ function generateMinesBoard(rng, mineCount = 5) {
   }
   return { mineCount: count, cells };
 }
+
 function verifyMineSweeper200Rounds(seed = 202616) {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
@@ -11183,6 +11739,7 @@ function createMinesHudBoard() {
   redraw();
   return { tex, redraw };
 }
+
 function buildMineSweeperModel() {
   const group = new THREE.Group();
 
@@ -11803,6 +12360,7 @@ class MachineBase {
     this.limitWarningTimer = 0;
     this.goldenChipActive = false;
     this.taserBoostActive = false;
+    this.lastInputAt = performance.now();
 
     // Visual & Audio timers
     this.ledMode = 'idle'; // 'idle' | 'playing' | 'win' | 'loss' | 'bigwin'
@@ -12173,7 +12731,7 @@ class MachineBase {
       press: () => { ctrl.pressAnim = 1.0; ctrl.flashAnim = 1.0; },
     };
 
-    const midRoundAllowedIds = ['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER', 'DRAW', 'HOLD_0', 'HOLD_1', 'HOLD_2', 'HOLD_3', 'HOLD_4'];
+    const midRoundAllowedIds = ['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER', 'DRAW', 'ROLL', 'HOLD_0', 'HOLD_1', 'HOLD_2', 'HOLD_3', 'HOLD_4'];
     this.registerControlMesh(btnGroup, {
       label: hoverLabelFn,
       onInteract: () => {
@@ -12210,14 +12768,14 @@ class MachineBase {
     const held = this.state?.data?.heldItem;
     if (!held) return;
     if (held.id === 'golden_chip' || held.id === 'taser') {
-      this.getNet?.()?.sendItemUse({ itemId: held.id, target: this.machineId });
+      this.getItems?.()?.useHeldItemOnMachine?.(this.machineId);
     }
   }
 
   // ---- Keypad Input Handling ----
   canLocalUseKeypad() {
     if (this.roundActive) {
-      this.sound?.playError?.();
+      this.showLimitWarning(i18n.pick(`In use by ${this.reservedPlayerName || 'Player'}`, `使用中：${this.reservedPlayerName || '玩家'}`));
       return false;
     }
     const localId = this.getLocalPlayerId();
@@ -12234,8 +12792,21 @@ class MachineBase {
       this.machineState = 'BETTING';
       this.reservedPlayerId = localId;
       this.reservedPlayerName = this.getLocalPlayerName();
+      this.lastInputAt = performance.now();
       this.redrawBetScreen();
     }
+  }
+
+  getKeypadSyncPayload() {
+    return {
+      machineId: this.machineId,
+      reservedBy: this.reservedPlayerId,
+      reservedName: this.reservedPlayerName,
+      typedAmount: this.typedAmount,
+      statusKind: this.roundActive ? 'playing' : (this.machineState === 'BETTING' ? 'betting' : 'available'),
+      taserBoosted: this.taserBoostActive,
+      goldenChipFree: this.goldenChipActive,
+    };
   }
 
   handleKeypadDigit(digit) {
@@ -12266,7 +12837,7 @@ class MachineBase {
     this.enterBettingState();
 
     if (!this.hasChoiceSelected()) {
-      this.showLimitWarning(i18n.pick('Select an option first', '请先选择玩法选项'));
+      this.showLimitWarning(i18n.pick('Pick a choice on the machine first', '请先在机台上选择玩法选项'));
       return;
     }
 
@@ -12277,20 +12848,20 @@ class MachineBase {
 
     if (!this.goldenChipActive) {
       if (wager <= 0 || wager < Math.min(minB, bal)) {
-        this.showLimitWarning(i18n.pick(`Min bet ${i18n.formatMoney(minB)}`, `最小下注 ${i18n.formatMoney(minB)}`));
+        this.showLimitWarning(i18n.pick('Below minimum', '低于最小下注额'));
         return;
       }
       if (wager > maxB) {
-        this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(maxB)}`, `最大下注 ${i18n.formatMoney(maxB)}`));
+        this.showLimitWarning(i18n.pick('Above maximum', '超过最大下注额'));
         return;
       }
       if (wager > bal) {
-        this.showLimitWarning(i18n.pick('Insufficient funds', '余额不足'));
+        this.showLimitWarning(i18n.pick('Not enough money in the bank', '账户余额不足'));
         return;
       }
     } else if (wager <= 0) {
-      this.typedAmount = minB;
-      this.betAmount = minB;
+      this.typedAmount = maxB;
+      this.betAmount = maxB;
     }
 
     this.machineState = 'LOCKED';
@@ -12313,38 +12884,43 @@ class MachineBase {
   }
 
   broadcastKeypadState() {
-    this.getNet?.()?.sendKeypadState({
-      machineId: this.machineId,
-      reservedBy: this.reservedPlayerId,
-      reservedName: this.reservedPlayerName,
-      typedAmount: this.typedAmount,
-      statusKind: this.machineState === 'BETTING' ? 'betting' : 'available',
-    });
+    this.getNet?.()?.sendKeypadState(this.getKeypadSyncPayload());
   }
 
   applyRemoteKeypadState(msg) {
     if (this.roundActive) return;
+    if (typeof msg.taserBoosted === 'boolean') this.taserBoostActive = msg.taserBoosted;
+    if (typeof msg.goldenChipFree === 'boolean') this.goldenChipActive = msg.goldenChipFree;
     if (msg.reservedBy === null) {
       this.machineState = 'IDLE';
       this.reservedPlayerId = null;
       this.reservedPlayerName = '';
       this.typedAmount = 0;
-    } else {
+    } else if (msg.reservedBy !== undefined) {
       this.machineState = 'BETTING';
       this.reservedPlayerId = msg.reservedBy;
       this.reservedPlayerName = msg.reservedName || 'Guest';
+      this.lastInputAt = performance.now();
       if (typeof msg.typedAmount === 'number') {
         this.typedAmount = msg.typedAmount;
         this.betAmount = msg.typedAmount;
       }
+    } else if (typeof msg.typedAmount === 'number') {
+      this.typedAmount = msg.typedAmount;
+      this.betAmount = msg.typedAmount;
     }
     this.redrawBetScreen();
   }
 
-  showBetRejected(reason) {
-    this.machineState = 'BETTING';
-    this.betKeypad.setState({ locked: false, statusKind: 'betting' });
+  showBetRejected(reason, midRound = false) {
     this.sound?.playError?.();
+    if (midRound || this.machineState === 'PLAYING' || this.machineState === 'RESOLVING') {
+      this.betKeypad.showError(reason || i18n.pick('Action rejected', '操作被拒绝'));
+      return;
+    }
+    this.machineState = 'BETTING';
+    this.lastInputAt = performance.now();
+    this.betKeypad.setState({ locked: false, statusKind: 'betting' });
     this.betKeypad.showError(reason || i18n.pick('Bet rejected', '下注被拒绝'));
   }
 
@@ -12437,7 +13013,10 @@ class MachineBase {
     this.machineState = 'PAYOUT';
     this.stateTimer = 1.6;
 
-    const mod = this.getItems?.()?.applyBetModifiers?.({ bet, payout, won }) || { finalPayout: payout };
+    const isAuth = this.state.isAuthority();
+    const mod = isAuth
+      ? (this.getItems?.()?.applyBetModifiers?.({ bet, payout, won }) || { finalPayout: payout, notes: [] })
+      : { finalPayout: payout, notes: [] };
     const finalPayout = Math.round(mod.finalPayout);
     const finalMult = mult !== null ? (bet > 0 ? finalPayout / bet : mult) : (bet > 0 ? finalPayout / bet : 0);
     const finalWon = finalPayout > bet;
@@ -12449,7 +13028,7 @@ class MachineBase {
     this.resultBanner = finalWon ? 'WIN' : (finalPayout > 0 ? 'PUSH' : 'LOSE');
 
     // ONLY authority (host or offline) mutates shared bank & records outcome
-    if (this.state.isAuthority()) {
+    if (isAuth) {
       if (finalPayout > 0) {
         this.state.addBalance(finalPayout, i18n.tableName(this.gameId), this.reservedPlayerName);
       }
@@ -12466,17 +13045,21 @@ class MachineBase {
         net.broadcast({
           type: 'ROUND_END',
           machineId: this.machineId,
+          bet,
           payout: finalPayout,
           won: finalWon,
           mult: finalMult,
           bank: this.state.data.balance,
           tickets: this.state.data.tickets,
+          notes: mod.notes || [],
         });
       }
       if (this.state.data.balance <= 0) {
         setTimeout(() => {
           if (this.state.isAuthority() && this.state.data.balance <= 0 && this.state.data.phase === 'casino') {
             this.state.settleDay('bankrupt');
+            const n = this.getNet?.();
+            if (n?.role === 'host') n.broadcastPhase(this.state.data.phase);
           }
         }, 900);
       }
@@ -12507,6 +13090,19 @@ class MachineBase {
       this.ledTimer = 1.4;
       this.sound?.playPositionalLose?.(worldPos, listener);
     }
+    this.redrawBetScreen();
+  }
+
+  applyAuthoritativeRoundEnd(msg) {
+    if (this.state.isAuthority()) return;
+    const bet = typeof msg.bet === 'number' ? msg.bet : this.betAmount;
+    const finalPayout = Math.round(msg.payout || 0);
+    this.targetPayout = finalPayout;
+    this.displayedPayout = finalPayout;
+    this.lastMult = typeof msg.mult === 'number' ? msg.mult : (bet > 0 ? finalPayout / bet : 0);
+    this.resultDelta = finalPayout - bet;
+    this.resultBanner = msg.won ? 'WIN' : (finalPayout > 0 ? 'PUSH' : 'LOSE');
+    this.goldenChipActive = false;
     this.redrawBetScreen();
   }
 
@@ -12561,14 +13157,14 @@ class MachineBase {
     }
   }
 
-  update(dt) {
-    this.attractTime += dt;
+  update(dt, isOffScreen = false) {
     const lp = this.getListenerPos();
     const dist = lp ? this.getWorldPos().distanceTo(lp) : 0;
 
-    // 4.0 m walk-away reservation release during BETTING for local player
+    // 4.0 m walk-away OR 20s idle reservation release during BETTING for local player
     if (this.machineState === 'BETTING' && this.reservedPlayerId === this.getLocalPlayerId()) {
-      if (lp && dist > 4.0) {
+      const idleExpired = (performance.now() - this.lastInputAt) >= 20000;
+      if ((lp && dist > 4.0) || idleExpired) {
         this.machineState = 'IDLE';
         this.reservedPlayerId = null;
         this.reservedPlayerName = '';
@@ -12582,6 +13178,13 @@ class MachineBase {
         this.redrawBetScreen();
       }
     }
+
+    // Pause idle animations for off-screen machines (Part 4 performance)
+    if (isOffScreen && this.machineState === 'IDLE') {
+      return;
+    }
+
+    this.attractTime += dt;
 
     // Throttle distant idle machines (>18m) to maintain 60 fps with 12-18+ machines
     if (dist > 18 && this.machineState === 'IDLE') {
@@ -12712,9 +13315,10 @@ class RouletteController extends MachineBase {
     this.model = buildRouletteModel();
     this.mechanismMount.add(this.model.group);
 
-    // Per-spot bets: Map<spotId, { amount, chips: THREE.Mesh[] }>
+    // Selected spots (choice on machine; total bet amount comes from 4x3 keypad)
     this.feltBets = new Map();
-    this.lastBetsSnapshot = new Map([['red', this.betAmount]]);
+    this.selectedSpots = new Set();
+    this.lastBetsSnapshot = new Map();
     this.lastResultText = '';
 
     // Shared chip geometry & materials
@@ -12726,15 +13330,15 @@ class RouletteController extends MachineBase {
       MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: createChipTexture('#facc15', '#0f172a'), roughness: 0.45 }), false),
     ];
 
-    // Register every clickable felt spot (LMB add chip, RMB remove top chip)
+    // Register every clickable felt spot (LMB select/toggle spot, RMB remove spot)
     for (const spot of this.model.feltSpots) {
       this.registerControlMesh(spot.mesh, {
         label: () => {
-          const cur = this.feltBets.get(spot.id)?.amount || 0;
+          const picked = this.selectedSpots.has(spot.id);
           const name = i18n.pick(spot.enLabel, spot.zhLabel);
-          return cur > 0
-            ? `${name} (${i18n.formatMoney(cur)})`
-            : i18n.pick(`Bet ${name}`, `押注 ${name}`);
+          return picked
+            ? i18n.pick(`${name} (Selected)`, `${name}（已选）`)
+            : i18n.pick(`Select ${name}`, `选择 ${name}`);
         },
         onInteract: () => this.addChipToSpot(spot),
         onSecondary: () => this.removeChipFromSpot(spot),
@@ -12754,57 +13358,27 @@ class RouletteController extends MachineBase {
   }
 
   addChipToSpot(spot) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return;
-    }
+    if (!this.canLocalUseKeypad()) return;
     this.enterBettingState();
-    const step = this.betStep;
-    const totalAfter = this.getTotalFeltBet() + step;
-    const maxAllowed = Math.min(this.getEffectiveMaxBet(), this.state.data.balance);
-    if (totalAfter > maxAllowed) {
-      this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(maxAllowed)}`, `最大下注 ${i18n.formatMoney(maxAllowed)}`));
+
+    if (this.selectedSpots.has(spot.id)) {
+      this.removeChipFromSpot(spot);
       return;
     }
-
-    let rec = this.feltBets.get(spot.id);
-    if (!rec) {
-      rec = { amount: 0, chips: [], spot };
-      this.feltBets.set(spot.id, rec);
-    }
-    rec.amount += step;
-
-    const mat = this.chipMats[rec.chips.length % this.chipMats.length];
-    const chip = new THREE.Mesh(this.chipGeo, mat);
-    chip.position.set(
-      spot.x + (Math.random() - 0.5) * 0.004,
-      0.909 + rec.chips.length * 0.0075,
-      spot.z + (Math.random() - 0.5) * 0.004
-    );
-    this.model.chipLayer.add(chip);
-    rec.chips.push(chip);
-
-    this.betAmount = this.getTotalFeltBet();
-    this.playMachineTone(920 + rec.chips.length * 45, 0.035, 'triangle', 0.10);
+    this.selectedSpots.add(spot.id);
+    this.rebuildSpotChips(this.typedAmount || this.floorCfg?.minBet || 50);
+    this.playMachineTone(920 + this.selectedSpots.size * 45, 0.035, 'triangle', 0.10);
+    this.broadcastKeypadState();
     this.redrawBetScreen();
   }
 
   removeChipFromSpot(spot) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return;
-    }
-    const rec = this.feltBets.get(spot.id);
-    if (!rec || rec.chips.length === 0) return;
-    const chip = rec.chips.pop();
-    this.model.chipLayer.remove(chip);
-    rec.amount = Math.max(0, rec.amount - this.betStep);
-    if (rec.chips.length === 0 || rec.amount <= 0) {
-      this.feltBets.delete(spot.id);
-    }
-    const tot = this.getTotalFeltBet();
-    if (tot > 0) this.betAmount = tot;
+    if (!this.canLocalUseKeypad()) return;
+    if (!this.selectedSpots.has(spot.id)) return;
+    this.selectedSpots.delete(spot.id);
+    this.rebuildSpotChips(this.typedAmount || this.floorCfg?.minBet || 50);
     this.playMachineTone(520, 0.035, 'sine', 0.08);
+    this.broadcastKeypadState();
     this.redrawBetScreen();
   }
 
@@ -12815,34 +13389,17 @@ class RouletteController extends MachineBase {
     this.feltBets.clear();
   }
 
-  ensureFeltChipsForQuickSpin(wager) {
-    if (this.getTotalFeltBet() > 0) return;
-    // Auto-place player's bet on Red (or previous spot) so SPIN button always works physically
-    const fallbackId = this.lastBetsSnapshot.keys().next().value || 'red';
-    const spot = this.model.feltSpots.find((s) => s.id === fallbackId) || this.model.feltSpots.find((s) => s.id === 'red');
-    if (!spot) return;
-    const chips = [];
-    const stackCount = Math.min(8, Math.max(1, Math.round(wager / Math.max(10, this.betStep))));
-    for (let i = 0; i < stackCount; i++) {
-      const chip = new THREE.Mesh(this.chipGeo, this.chipMats[i % this.chipMats.length]);
-      chip.position.set(spot.x, 0.909 + i * 0.0075, spot.z);
-      this.model.chipLayer.add(chip);
-      chips.push(chip);
-    }
-    this.feltBets.set(spot.id, { amount: wager, chips, spot });
-  }
-
-  getBetChoice() {
-    const entries = [];
-    for (const [id, rec] of this.feltBets.entries()) entries.push([id, rec.amount]);
-    return { felt: entries };
-  }
-  applyBetChoice(choice) {
-    if (!choice?.felt || !choice.felt.length) return;
+  rebuildSpotChips(totalWager) {
     this.clearAllFeltChips();
-    for (const [id, amt] of choice.felt) {
+    const ids = Array.from(this.selectedSpots);
+    if (ids.length === 0) return;
+    const baseAmt = Math.floor(totalWager / ids.length);
+    let rem = totalWager - baseAmt * ids.length;
+    for (const id of ids) {
       const spot = this.model.feltSpots.find((s) => s.id === id);
       if (!spot) continue;
+      const amt = baseAmt + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem--;
       const chips = [];
       const stackCount = Math.min(8, Math.max(1, Math.round(amt / Math.max(10, this.betStep))));
       for (let i = 0; i < stackCount; i++) {
@@ -12855,8 +13412,24 @@ class RouletteController extends MachineBase {
     }
   }
 
+  hasChoiceSelected() {
+    return this.selectedSpots.size > 0;
+  }
+
+  getBetChoice() {
+    return { spots: Array.from(this.selectedSpots) };
+  }
+
+  applyBetChoice(choice) {
+    if (Array.isArray(choice?.spots)) {
+      this.selectedSpots = new Set(choice.spots);
+      this.rebuildSpotChips(this.betAmount || this.floorCfg?.minBet || 50);
+    }
+  }
+
   startPhysicalRound(wager, isAllIn) {
-    this.ensureFeltChipsForQuickSpin(wager);
+    if (this.selectedSpots.size === 0) this.selectedSpots.add('red');
+    this.rebuildSpotChips(wager);
     const betMap = new Map();
     for (const [id, rec] of this.feltBets.entries()) betMap.set(id, rec.amount);
     this.lastBetsSnapshot = new Map(betMap);
@@ -13119,9 +13692,11 @@ class WheelOfFortuneController extends MachineBase {
         bt.hex,
         this.model.boardGroup,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.selectedTypeId = bt.id;
           this.updateBoardSelection();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -13168,6 +13743,21 @@ class WheelOfFortuneController extends MachineBase {
   updateBoardSelection() {
     for (const c of this.boardButtons) {
       c.selected = c.boardTypeId === this.selectedTypeId;
+    }
+  }
+
+  hasChoiceSelected() {
+    return !!this.selectedTypeId;
+  }
+
+  getBetChoice() {
+    return { typeId: this.selectedTypeId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.typeId) {
+      this.selectedTypeId = choice.typeId;
+      this.updateBoardSelection();
     }
   }
 
@@ -13586,10 +14176,12 @@ class DuckRaceController extends MachineBase {
         lane.hex,
         this.model.laneBoard,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.selectedLane = idx;
           this.updateLaneSelection();
           this.playMachineTone(540 + idx * 75, 0.06, 'triangle', 0.11, 680 + idx * 75);
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -13604,6 +14196,21 @@ class DuckRaceController extends MachineBase {
   updateLaneSelection() {
     for (const b of this.laneButtons) {
       b.selected = b.laneIdx === this.selectedLane;
+    }
+  }
+
+  hasChoiceSelected() {
+    return typeof this.selectedLane === 'number';
+  }
+
+  getBetChoice() {
+    return { lane: this.selectedLane };
+  }
+
+  applyBetChoice(choice) {
+    if (typeof choice?.lane === 'number') {
+      this.selectedLane = choice.lane;
+      this.updateLaneSelection();
     }
   }
 
@@ -13776,23 +14383,15 @@ class BlackjackController extends MachineBase {
       roughness: 0.45,
     }), false);
 
-    // Clickable betting circle on felt
+    // Clickable betting circle on felt (reserves keypad; enter bet on 4x3 keypad)
     this.registerControlMesh(this.model.betCircle, {
-      label: () => i18n.pick(`Bet Circle (${i18n.formatMoney(this.betAmount)})`, `下注区 (${i18n.formatMoney(this.betAmount)})`),
+      label: () => i18n.pick('Bet Circle (Enter amount on Keypad)', '下注区（请在右侧键盘输入金额）'),
       onInteract: () => {
-        if (this.roundActive) return;
+        if (!this.canLocalUseKeypad()) return;
         this.enterBettingState();
-        this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
         this.syncFeltChipStack();
         this.playMachineTone(880, 0.035, 'triangle', 0.09);
-        this.redrawBetScreen();
-      },
-      onSecondary: () => {
-        if (this.roundActive) return;
-        this.enterBettingState();
-        this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-        this.syncFeltChipStack();
-        this.playMachineTone(540, 0.035, 'sine', 0.08);
+        this.broadcastKeypadState();
         this.redrawBetScreen();
       },
     });
@@ -13883,6 +14482,8 @@ class BlackjackController extends MachineBase {
 
   startPhysicalRound(wager, isAllIn) {
     this.clearTableCards();
+    // Derive round shoe deterministically from roundSeed so Host & all Guests (including late joiners) deal identical cards
+    this.shoe = createShuffledShoe(this.rng, 6);
     this.syncFeltChipStack();
 
     const p1 = this.drawCard();
@@ -13956,10 +14557,7 @@ class BlackjackController extends MachineBase {
       this.sound?.playError?.();
       return;
     }
-    if (this.state.data.balance < this.hand.wager) {
-      this.showLimitWarning(i18n.pick('Insufficient funds to Double', '余额不足，无法加倍'));
-      return;
-    }
+    // Balance was already validated and deducted by Host authority in handleHostRoundAction
     this.hand.wager *= 2;
     this.hand.doubled = true;
     this.betAmount = this.hand.wager;
@@ -14170,62 +14768,64 @@ class StreetCrapsController extends MachineBase {
       roughness: 0.45,
     }), false);
 
-    // Register clickable felt zones (LMB selects & stacks chip, RMB removes chip)
+    // Register clickable felt zones (selects bet type; bet amount comes from 4x3 keypad)
     for (const z of this.model.betZones) {
       this.registerControlMesh(z.mesh, {
-        label: () => i18n.pick(`Bet ${z.en}`, `押注 ${z.zh}`),
+        label: () => i18n.pick(`Select ${z.en}`, `选择押注 ${z.zh}`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
-          if (this.selectedBetId === z.id) {
-            this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
-          } else {
-            this.selectedBetId = z.id;
-          }
+          this.selectedBetId = z.id;
           this.syncZoneHighlightAndChips();
           this.playMachineTone(860, 0.035, 'triangle', 0.09);
-          this.redrawBetScreen();
-        },
-        onSecondary: () => {
-          if (this.roundActive) return;
-          this.enterBettingState();
-          this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-          this.syncZoneHighlightAndChips();
-          this.playMachineTone(520, 0.035, 'sine', 0.08);
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });
     }
 
-    // Override PLAY round button so it can also trigger subsequent Point rolls during PLAYING
-    const playCtrl = this.buttonMap.get('PLAY');
-    if (playCtrl) {
-      this.interact.unregister(playCtrl.mesh);
-      this.registerControlMesh(playCtrl.mesh, {
-        label: () => (this.awaitingPointRoll
-          ? i18n.pick(`Roll for Point ${this.currentPoint}`, `继续掷骰 (点数 ${this.currentPoint})`)
-          : i18n.pick('Roll Dice', '掷骰')),
-        onInteract: () => {
-          if (this.awaitingPointRoll && !this.rollAnim) {
-            playCtrl.press();
-            this.launchDiceRoll();
-            return;
-          }
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
-          playCtrl.press();
-          this.handleBetPanelInput('PLAY');
-        },
-      });
-    }
+    // Physical ROLL button on sidecar rail for subsequent Point rolls during PLAYING
+    this.rollBtn = this.addPanelButton(
+      'ROLL',
+      () => (this.awaitingPointRoll
+        ? i18n.pick(`Roll for Point ${this.currentPoint}`, `继续掷骰（点数 ${this.currentPoint}）`)
+        : i18n.pick('Roll Point Dice', '继续掷骰')),
+      'ROLL',
+      '掷骰',
+      0, 0, 0.36, 0.16, 0x16a34a, this.consoleHead,
+      () => {
+        if (this.awaitingPointRoll && !this.rollAnim) {
+          this.sendSyncedAction('ROLL');
+        } else {
+          this.sound?.playError?.();
+        }
+      },
+      false
+    );
 
     this.syncZoneHighlightAndChips();
     this.redrawBetScreen();
+  }
+
+  hasChoiceSelected() {
+    return !!this.selectedBetId;
+  }
+
+  getBetChoice() {
+    return { betId: this.selectedBetId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.betId) {
+      this.selectedBetId = choice.betId;
+      this.syncZoneHighlightAndChips();
+    }
+  }
+
+  applySyncedAction(action) {
+    if (action === 'ROLL' && this.awaitingPointRoll && !this.rollAnim) {
+      this.launchDiceRoll();
+    }
   }
 
   syncZoneHighlightAndChips() {
@@ -14449,9 +15049,11 @@ class MoneyWheelController extends MachineBase {
         colMeta.hex,
         this.model.boardGroup,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.selectedColorId = colMeta.id;
           this.updateColorSelection();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -14497,6 +15099,21 @@ class MoneyWheelController extends MachineBase {
   updateColorSelection() {
     for (const b of this.colorButtons) {
       b.selected = b.colorId === this.selectedColorId;
+    }
+  }
+
+  hasChoiceSelected() {
+    return !!this.selectedColorId;
+  }
+
+  getBetChoice() {
+    return { colorId: this.selectedColorId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.colorId) {
+      this.selectedColorId = choice.colorId;
+      this.updateColorSelection();
     }
   }
 
@@ -15361,10 +15978,7 @@ class KenoController extends MachineBase {
   }
 
   togglePick(num) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return;
-    }
+    if (!this.canLocalUseKeypad()) return;
     this.enterBettingState();
     if (this.picks.has(num)) {
       this.picks.delete(num);
@@ -15379,7 +15993,24 @@ class KenoController extends MachineBase {
     }
     this.syncTileSelections();
     this.model.payoutScreen.redraw(this.picks.size, [], 0);
+    this.broadcastKeypadState();
     this.redrawBetScreen();
+  }
+
+  hasChoiceSelected() {
+    return this.picks.size > 0;
+  }
+
+  getBetChoice() {
+    return { picks: Array.from(this.picks) };
+  }
+
+  applyBetChoice(choice) {
+    if (Array.isArray(choice?.picks)) {
+      this.picks = new Set(choice.picks);
+      this.syncTileSelections();
+      this.model.payoutScreen.redraw(this.picks.size, [], 0);
+    }
   }
 
   syncTileSelections() {
@@ -15536,9 +16167,11 @@ class PlinkoController extends MachineBase {
         rm.zh,
         -0.30 + idx * 0.30, 0, 0.26, 0.11, rm.hex, this.model.riskRail,
         () => {
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.riskId = rm.id;
           this.syncRiskVisuals();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
         true
@@ -15558,6 +16191,21 @@ class PlinkoController extends MachineBase {
       const bg = m >= 10 ? '#ca8a04' : (m >= 2 ? '#be185d' : (m >= 1 ? '#1d4ed8' : '#334155'));
       this.model.bins[idx].lbl.draw(m, bg);
     });
+  }
+
+  hasChoiceSelected() {
+    return !!this.riskId;
+  }
+
+  getBetChoice() {
+    return { riskId: this.riskId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.riskId) {
+      this.riskId = choice.riskId;
+      this.syncRiskVisuals();
+    }
   }
 
   startPhysicalRound(wager, isAllIn) {
@@ -15718,28 +16366,14 @@ class BaccaratController extends MachineBase {
 
     for (const spot of this.model.betSpots) {
       this.registerControlMesh(spot.mesh, {
-        label: () => i18n.pick(`Bet ${spot.en}`, `押注 ${spot.zh}`),
+        label: () => i18n.pick(`Select ${spot.en}`, `选择押注 ${spot.zh}`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
-          if (this.selectedSpotId === spot.id) {
-            this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
-          } else {
-            this.selectedSpotId = spot.id;
-          }
+          this.selectedSpotId = spot.id;
           this.syncSpotChips();
           this.playMachineTone(860, 0.035, 'triangle', 0.09);
-          this.redrawBetScreen();
-        },
-        onSecondary: () => {
-          if (this.roundActive) return;
-          this.enterBettingState();
-          this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-          this.syncSpotChips();
-          this.playMachineTone(520, 0.035, 'sine', 0.08);
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });
@@ -15788,8 +16422,25 @@ class BaccaratController extends MachineBase {
     }
   }
 
+  hasChoiceSelected() {
+    return !!this.selectedSpotId;
+  }
+
+  getBetChoice() {
+    return { spotId: this.selectedSpotId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.spotId) {
+      this.selectedSpotId = choice.spotId;
+      this.syncSpotChips();
+    }
+  }
+
   startPhysicalRound(wager, isAllIn) {
     this.clearCards();
+    // Derive round shoe deterministically from roundSeed so Host & all Guests deal identical cards
+    this.shoe = createBaccaratShoe(this.rng, 8);
     this.syncSpotChips();
     const outcome = dealBaccaratHand(this.shoe, this.selectedSpotId, wager, this.rng);
     this.handAnim = {
@@ -16258,16 +16909,14 @@ class DragonTowerController extends MachineBase {
       this.registerControlMesh(db.mesh, {
         label: () => i18n.pick(`Difficulty: ${db.en}`, `难度：${db.zh}`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.difficultyId = db.id;
           db.mesh.position.y = db.baseY - 0.007;
           this.playMachineTone(780, 0.04, 'triangle', 0.09);
           this.resetBoardVisuals();
           this.syncControlsVisual();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });
@@ -16565,10 +17214,7 @@ class MineSweeperController extends MachineBase {
       this.registerControlMesh(mb.mesh, {
         label: () => i18n.pick(`Set ${mb.count} Mines`, `设置 ${mb.count} 颗地雷`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
           this.mineCount = mb.count;
           mb.mesh.position.y = mb.baseY - 0.007;
@@ -16576,6 +17222,7 @@ class MineSweeperController extends MachineBase {
           this.resetBoardVisuals();
           this.syncControlsVisual();
           this.refreshHud();
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });
@@ -16952,41 +17599,10 @@ class ElevatorScene {
       onInteract: () => {
         if (this.state.data.sketchyCollected) {
           this.sound.playClick();
-          this.ui.toast('Sketchy Guy: "Pocket is empty, pal. Hit the tables!"');
+          this.ui.toast(i18n.pick('Sketchy Guy: "Pocket is empty, pal. Hit the tables!"', '可疑家伙：“口袋空啦伙计，快去玩牌桌吧！”'));
           return;
         }
-        if (!this.state.isAuthority()) {
-          // Guest receives local copy of purchased items + notifies host
-          const pending = this.state.data.purchasedForElevator || [];
-          const handed = [];
-          for (const raw of pending) {
-            const entry = this.state.grantItem(raw.id);
-            if (entry) handed.push(entry);
-          }
-          if (handed.length > 0) {
-            this.sound.playCashRegister();
-            this.ui.toast(i18n.pick(
-              `Sketchy Guy handed over: ${handed.map(i => i.name).join(', ')}!`,
-              `可疑家伙交给了你：${handed.map(i => i.name).join('、')}！`
-            ));
-          } else {
-            this.sound.playClick();
-            this.ui.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
-          }
-          this.getNet?.()?.sendLobbyRequest?.('collect_sketchy');
-          return;
-        }
-        const items = this.state.collectFromSketchy();
-        if (items.length > 0) {
-          this.sound.playCashRegister();
-          this.ui.toast(i18n.pick(
-            `Sketchy Guy handed over: ${items.map(i => i.name).join(', ')}!`,
-            `可疑家伙交给了你：${items.map(i => i.name).join('、')}！`
-          ));
-        } else {
-          this.sound.playClick();
-          this.ui.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
-        }
+        this.getNet?.()?.sendLobbyRequest?.('collect_sketchy');
       },
     });
 
@@ -17055,9 +17671,15 @@ class CasinoFloorScene {
     this.quickRng = new SeededRNG(state.data.daySeed + '::quick_keypad');
     this.roundSeq = 0;
     this.animTime = 0;
+    this._frustum = new THREE.Frustum();
+    this._projMatrix = new THREE.Matrix4();
+    this._boundSphere = new THREE.Sphere(new THREE.Vector3(), 3.2);
 
     this.state.on('layoutChanged', () => {
       if (this.root.visible) this.rebuildSeededTables();
+    });
+    this.state.on('machineModifiersChanged', () => {
+      this.syncMachineModifiersFromState();
     });
 
     this.buildRoom();
@@ -17120,6 +17742,8 @@ class CasinoFloorScene {
         }
         this.sound.playElevatorDing();
         this.state.settleDay('early_exit');
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
       },
     });
   }
@@ -17193,6 +17817,10 @@ class CasinoFloorScene {
           hilo:             { w: 1.78, h: 2.05, d: 1.15, px: 1.38, pz: 0.54, pr: -0.36 },
           keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.56, pr: -0.36 },
           plinko:           { w: 1.85, h: 2.40, d: 1.12, px: 1.42, pz: 0.54, pr: -0.36 },
+          dragon_tower:     { w: 1.95, h: 2.40, d: 1.35, px: 1.44, pz: 0.56, pr: -0.36 },
+          poker_1p:         { w: 2.25, h: 1.85, d: 1.35, px: 1.52, pz: 0.58, pr: -0.36 },
+          mine_sweeper:     { w: 2.00, h: 2.15, d: 1.35, px: 1.48, pz: 0.56, pr: -0.36 },
+          baccarat:         { w: 2.35, h: 1.85, d: 1.40, px: 1.54, pz: 0.60, pr: -0.36 },
         };
         const dims = dimsMap[gameId] || { w: 3.55, h: 2.60, d: 2.35, px: 1.72, pz: 0.68, pr: -0.32 };
         this.physics.addStaticBox(slot.x, dims.h * 0.5, slot.z, dims.w, dims.h, dims.d, slot.rotY, 'casino');
@@ -17203,6 +17831,26 @@ class CasinoFloorScene {
         this.physics.addStaticBox(kx, 0.72, kz, 0.76, 1.45, 0.68, slot.rotY + dims.pr, 'casino');
       }
     });
+    this.syncMachineModifiersFromState();
+  }
+
+  syncMachineModifiersFromState() {
+    const tased = this.state.data.taserMachines || [];
+    const goldId = this.state.data.goldenChipMachine || null;
+    for (const m of this.machines) {
+      const nextTaser = tased.includes(m.machineId) || tased.includes(m.gameId);
+      const nextGold = goldId === m.machineId;
+      if (m.taserBoostActive !== nextTaser || m.goldenChipActive !== nextGold) {
+        m.taserBoostActive = nextTaser;
+        m.goldenChipActive = nextGold;
+        if (nextGold && !m.roundActive) {
+          const maxB = m.getEffectiveMaxBet();
+          m.typedAmount = maxB;
+          m.betAmount = maxB;
+        }
+        m.redrawBetScreen();
+      }
+    }
   }
 
   createTableProp(entry, floorCfg) {
@@ -17292,35 +17940,89 @@ class CasinoFloorScene {
   }
 
   // ---- Host-Authoritative Machine & Round Sync ----
+  handleHostKeypadFocus(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    if (!machine) return { rejected: false };
+    if (machine.roundActive) {
+      return {
+        rejected: true,
+        reason: i18n.pick(`In use by ${machine.reservedPlayerName || 'Player'}`, `使用中：${machine.reservedPlayerName || '玩家'}`),
+        currentState: machine.getKeypadSyncPayload(),
+      };
+    }
+    if (msg.reservedBy !== null && machine.reservedPlayerId && machine.reservedPlayerId !== msg.playerId) {
+      return {
+        rejected: true,
+        reason: i18n.pick(`In use by ${machine.reservedPlayerName}`, `使用中：${machine.reservedPlayerName}`),
+        currentState: machine.getKeypadSyncPayload(),
+      };
+    }
+    machine.applyRemoteKeypadState(msg);
+    return { rejected: false };
+  }
+
+  releasePlayerReservations(peerId) {
+    const net = this.getNet?.();
+    for (const m of this.machines) {
+      if (m.reservedPlayerId === peerId && !m.roundActive) {
+        m.machineState = 'IDLE';
+        m.reservedPlayerId = null;
+        m.reservedPlayerName = '';
+        m.typedAmount = 0;
+        m.redrawBetScreen();
+        if (net?.role === 'host') {
+          net.broadcast({
+            type: 'KEYPAD_STATE',
+            machineId: m.machineId,
+            reservedBy: null,
+            reservedName: '',
+            typedAmount: 0,
+            statusKind: 'available',
+          });
+        }
+      }
+    }
+  }
+
   handleHostBetRequest(req) {
     const machine = this.machineById.get(req.machineId);
     const reject = (reason) => {
       if (req.replyConn?.open) {
-        req.replyConn.send({ type: 'BET_REJECTED', requestId: req.requestId, machineId: req.machineId, reason });
+        req.replyConn.send({ type: 'BET_REJECTED', requestId: req.requestId, machineId: req.machineId, reason, midRound: false });
       } else {
-        machine?.showBetRejected(reason);
+        machine?.showBetRejected(reason, false);
       }
     };
     if (!machine) return reject(i18n.pick('Machine not found', '未找到机台'));
-    if (machine.roundActive) return reject(i18n.pick('Machine busy', '机台正在游戏中'));
+    if (machine.roundActive) {
+      return reject(i18n.pick(`In use by ${machine.reservedPlayerName || 'Player'}`, `使用中：${machine.reservedPlayerName || '玩家'}`));
+    }
+    if (machine.reservedPlayerId && machine.reservedPlayerId !== req.playerId) {
+      return reject(i18n.pick(`In use by ${machine.reservedPlayerName}`, `使用中：${machine.reservedPlayerName}`));
+    }
 
     const fc = this.state.getFloorConfig();
     const minB = fc.minBet || 50;
     const maxB = machine.getEffectiveMaxBet();
     const wager = Math.round(req.amount || 0);
-    const isGolden = !!req.goldenChip && machine.goldenChipActive;
+    const isGolden = !!req.goldenChip && (machine.goldenChipActive || this.state.data.goldenChipMachine === req.machineId);
 
     if (!isGolden) {
-      if (wager < Math.min(minB, this.state.data.balance) || wager <= 0) {
-        return reject(i18n.pick(`Min bet ${i18n.formatMoney(minB)}`, `最小下注 ${i18n.formatMoney(minB)}`));
+      if (wager <= 0 || wager < Math.min(minB, this.state.data.balance)) {
+        return reject(i18n.pick('Below minimum', '低于最小下注额'));
       }
       if (wager > maxB) {
-        return reject(i18n.pick(`Max bet ${i18n.formatMoney(maxB)}`, `最大下注 ${i18n.formatMoney(maxB)}`));
+        return reject(i18n.pick('Above maximum', '超过最大下注额'));
       }
       if (wager > this.state.data.balance) {
-        return reject(i18n.pick('Insufficient funds', '余额不足'));
+        return reject(i18n.pick('Not enough money in the bank', '账户余额不足'));
       }
       this.state.addBalance(-wager, null, req.playerName);
+    } else {
+      if (this.state.data.goldenChipMachine === req.machineId) {
+        this.state.data.goldenChipMachine = null;
+      }
+      machine.goldenChipActive = false;
     }
 
     const roundSeed = `${this.state.data.daySeed}::${req.machineId}::${++this.roundSeq}`;
@@ -17339,7 +18041,7 @@ class CasinoFloorScene {
 
     const net = this.getNet?.();
     if (net?.role === 'host') {
-      net.broadcastBankEvent(-wager, i18n.tableName(machine.gameId), req.playerName);
+      net.broadcastBankEvent(isGolden ? 0 : -wager, i18n.tableName(machine.gameId), req.playerName);
       net.broadcast(payload);
     }
     this.handleClientRoundStart(payload);
@@ -17350,11 +18052,15 @@ class CasinoFloorScene {
     if (!machine || !machine.roundActive || machine.activePlayerId !== req.playerId) return;
 
     if (req.action === 'DOUBLE' && machine.hand) {
+      if (machine.hand.phase !== 'PLAYER_TURN' || machine.hand.playerCards.length !== 2 || machine.hand.doubled) {
+        return;
+      }
       if (this.state.data.balance < machine.hand.wager) {
+        const reason = i18n.pick('Not enough money in the bank', '账户余额不足');
         if (req.replyConn?.open) {
-          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason: i18n.pick('Insufficient funds to Double', '余额不足，无法加倍') });
+          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason, midRound: true });
         } else {
-          machine.showBetRejected(i18n.pick('Insufficient funds to Double', '余额不足，无法加倍'));
+          machine.showBetRejected(reason, true);
         }
         return;
       }
@@ -17391,9 +18097,15 @@ class CasinoFloorScene {
     machine.applySyncedAction(msg.action, msg.data);
   }
 
+  handleClientRoundEnd(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    if (!machine) return;
+    machine.applyAuthoritativeRoundEnd?.(msg);
+  }
+
   handleClientBetRejected(msg) {
     const machine = this.machineById.get(msg.machineId);
-    machine?.showBetRejected(msg.reason);
+    machine?.showBetRejected(msg.reason, !!msg.midRound);
   }
 
   handleClientKeypadState(msg) {
@@ -17405,7 +18117,7 @@ class CasinoFloorScene {
     let best = null;
     for (const t of this.tablePositions) {
       const dist = Math.hypot(pos.x - t.x, pos.z - t.z);
-      if (!best || dist < best.dist) best = { gameId: t.gameId, dist };
+      if (!best || dist < best.dist) best = { machineId: t.machineId, gameId: t.gameId, dist };
     }
     return best;
   }
@@ -17417,7 +18129,22 @@ class CasinoFloorScene {
 
   update(dt) {
     if (!this.root.visible) return;
-    for (const m of this.machines) m.update(dt);
+    const cam = this.player?.camera;
+    let frustumReady = false;
+    if (cam) {
+      this._projMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this._frustum.setFromProjectionMatrix(this._projMatrix);
+      frustumReady = true;
+    }
+    for (const m of this.machines) {
+      let isOffScreen = false;
+      if (frustumReady) {
+        this._boundSphere.center.copy(m.getWorldPos());
+        this._boundSphere.center.y += 1.2;
+        isOffScreen = !this._frustum.intersectsSphere(this._boundSphere);
+      }
+      m.update(dt, isOffScreen);
+    }
     this.animTime += dt;
     if (this.animatedProps.roulette) this.animatedProps.roulette.rotation.y += dt * 1.4;
     if (this.animatedProps.wheel_of_fortune) this.animatedProps.wheel_of_fortune.rotation.y += dt * 0.9;
@@ -17622,6 +18349,7 @@ function makeCheckerTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
 class LobbyScene {
   constructor({ scene, physics, interact, state, sound, player, ui, particles, getNet }) {
     this.getNet = getNet;
@@ -17917,8 +18645,7 @@ class LobbyScene {
       label: () => (this.state.data.phoneAnswered ? i18n.pick('[E] Check Loan Shark Phone', '[E] 查看高利贷电话') : i18n.pick('[E] Answer Ringing Phone!', '[E] 接听响铃电话！')),
       onInteract: () => {
         this.sound.playLoanSharkVoice();
-        if (this.state.isAuthority()) this.state.answerPhone();
-        else this.getNet?.()?.sendLobbyRequest('answer_phone');
+        this.getNet?.()?.sendLobbyRequest('answer_phone');
         this.ui.openPhoneModal();
       },
     });
@@ -18080,20 +18807,7 @@ class LobbyScene {
     this.interact.register(rerollBtn, {
       label: () => i18n.pick(`[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`, `[E] 刷新商店货架 (${CONFIG.SHOP.REROLL_COST} 奖券)`),
       onInteract: () => {
-        if (!this.state.isAuthority()) {
-          this.getNet?.()?.sendLobbyRequest('shop_reroll');
-          return;
-        }
-        if (this.state.data.tickets < CONFIG.SHOP.REROLL_COST) {
-          this.sound.playError();
-          this.ui.toast(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets to reroll!`, `刷新需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`));
-          return;
-        }
-        this.state.addTickets(-CONFIG.SHOP.REROLL_COST);
-        this.state.data.shopRerolls++;
-        this.state.rollShopStock();
-        this.sound.playCashRegister();
-        this.ui.toast(i18n.pick('Shop shelves restocked!', '商店货架已刷新！'));
+        this.getNet?.()?.sendLobbyRequest('shop_reroll');
       },
     });
 
@@ -18132,8 +18846,7 @@ class LobbyScene {
         label: () => i18n.pick(`[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`, `[E] 拿取 ${i18n.itemName(item.id)} (${item.price} 奖券) — ${i18n.itemEffect(item.id)}`),
         onInteract: () => {
           if (item.inBox) {
-            item.inBox = false;
-            this.rebuildShopShelves();
+            this.getNet?.()?.sendLobbyRequest('shop_box_toggle', { slotIndex: item.slotIndex, inBox: false });
           }
           this.state.setHeldItem({ kind: 'shop_item', ...item });
           mesh.visible = false;
@@ -18147,9 +18860,8 @@ class LobbyScene {
   placeShopItemInBox(slotIndex) {
     const item = this.state.data.shopStock[slotIndex];
     if (!item || item.purchased) return;
-    item.inBox = true;
     this.state.setHeldItem(null);
-    this.rebuildShopShelves();
+    this.getNet?.()?.sendLobbyRequest('shop_box_toggle', { slotIndex, inBox: true });
     this.sound.playClick();
     this.ui.toast(i18n.pick(`${item.name} placed in checkout box! Press the green BUY button.`, `已将 ${i18n.itemName(item.id)} 放入结账箱！按绿色购买按钮结账。`));
   }
@@ -18161,25 +18873,8 @@ class LobbyScene {
       this.ui.toast(i18n.pick('Put at least one item into the checkout box first!', '请先将至少一件道具放进结账箱！'));
       return;
     }
-    const cost = queued.reduce((sum, s) => sum + s.price, 0);
-    if (!this.state.isAuthority()) {
-      this.getNet?.()?.sendLobbyRequest('shop_buy', { slotIndices: queued.map((s) => s.slotIndex) });
-      this.state.setHeldItem(null);
-      return;
-    }
-    if (this.state.data.tickets < cost) {
-      this.sound.playError();
-      this.ui.toast(i18n.pick(`Not enough Tickets! Need ${cost}, have ${this.state.data.tickets}.`, `奖券不足！需要 ${cost}，当前 ${this.state.data.tickets}。`));
-      return;
-    }
-    this.state.addTickets(-cost);
-    for (const s of queued) {
-      s.purchased = true;
-      this.state.data.purchasedForElevator.push({ id: s.id, name: s.name, color: s.color });
-    }
-    this.rebuildShopShelves();
-    this.sound.playCashRegister();
-    this.ui.toast(i18n.pick(`Bought ${queued.length} item(s)! Sketchy Guy will hand them over in the casino elevator.`, `已购买 ${queued.length} 件道具！电梯里的神秘人会交给你。`));
+    this.state.setHeldItem(null);
+    this.getNet?.()?.sendLobbyRequest('shop_buy', { slotIndices: queued.map((s) => s.slotIndex) });
   }
 
   buildClothingShop() {
@@ -18927,249 +19622,133 @@ class ItemSystem {
     return null;
   }
 
-  /** Use the currently held active item! */
+  /** Use held item directly aimed at a specific machine keypad (Golden Chip / Taser) */
+  useHeldItemOnMachine(machineId) {
+    const held = this.state.data.heldItem;
+    if (!held || held.kind !== 'item') return false;
+    if (held.id !== 'golden_chip' && held.id !== 'taser') return false;
+    const net = this.getNet?.();
+    const power = this.getPowerMultiplier();
+    net?.sendItemUse({
+      itemId: held.id,
+      itemUid: held.uid,
+      target: machineId,
+      power,
+      pos: { x: this.player.body.position.x, z: this.player.body.position.z },
+    });
+    return true;
+  }
+
+  /** Use the currently held active item! Routes both Host and Guest through Host Authority. */
   useHeldItem() {
     const held = this.state.data.heldItem;
     if (!held || held.kind !== 'item') return false;
-    const T = CONFIG.ITEM_TUNING;
     const power = this.getPowerMultiplier();
 
-    const markUsed = () => {
+    // Mystery Box opens locally into a random item in the player's own inventory
+    if (held.id === 'mystery_box') {
+      const pool = CONFIG.ITEMS.filter((i) => i.id !== 'mystery_box');
+      const prize = this.rng.pick(pool);
       this.consumeItemByUid(held.uid);
-      // Check 'item_user' challenge
-      if (this.state.isAuthority()) {
-        const ch = this.state.data.challenge;
-        if (ch && !ch.completed && ch.id === 'item_user' && this.state.data.phase === 'casino') {
-          ch.completed = true;
-          this.state.addTickets(ch.rewardTickets, 'Challenge');
-          this.state.emit('challengeCompleted', ch);
-        }
-      }
-    };
-
-    const net = this.getNet?.();
-    if (!this.state.isAuthority() && net) {
-      const targetTable = this.getCasino?.()?.findNearestTable(this.player.body.position);
-      if (held.id === 'quota_gun') {
-        const bp = this.state.data.bodyParts;
-        const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
-        if (available.length === 0) {
-          this.sound.playError();
-          this.ui.toast('Quota Gun: No body parts left to shoot off!');
-          return false;
-        }
-        this.state.setBodyPart(available[0], false);
-        this.sound.playShredder();
-      } else if (held.id === 'drink') {
-        this.drinkTimer = Math.round(T.DRINK_DURATION_SEC * power);
-        this.sound.playSplash();
-      } else if (held.id === 'microphone') {
-        if (!this.state.data.bodyParts.mouth) {
-          this.sound.playError();
-          this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
-          return false;
-        }
-        this.micTimer = Math.round(T.MIC_DURATION_SEC * power);
-        this.micAuraMesh.visible = true;
-        this.tryStartMicrophone();
-      }
-      markUsed();
-      net.sendItemUse({
-        itemId: held.id,
-        target: targetTable?.machineId || targetTable?.gameId || null,
-        power,
-      });
+      this.state.grantItem(prize.id);
+      this.sound.playWin();
+      this.ui.toast(`🎁 Mystery Box opened into: ${prize.icon} ${prize.name}!`);
       return true;
     }
 
-    switch (held.id) {
-      case 'angels_reel': {
-        if (this.lastLoss <= 0) {
-          this.sound.playError();
-          this.ui.toast("Angel's Reel: No recent loss to refund yet!");
-          return false;
-        }
-        const chance = Math.min(0.95, T.ANGELS_REEL_CHANCE * power);
-        markUsed();
-        if (this.rng.next() < chance) {
-          this.state.addBalance(this.lastLoss, "Angel's Reel");
-          this.sound.playWin();
-          this.ui.toast(`😇 Angel's Reel HIT! Refunded $${this.lastLoss.toLocaleString()}!`);
-          this.lastLoss = 0;
-        } else {
-          this.sound.playLose();
-          this.ui.toast("😇 Angel's Reel spun empty — no refund.");
-        }
-        return true;
+    // Local pre-validations (never mutate shared state here)
+    if (held.id === 'quota_gun') {
+      const bp = this.state.data.bodyParts;
+      const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
+      if (available.length === 0) {
+        this.sound.playError();
+        this.ui.toast('Quota Gun: No body parts left to shoot off!');
+        return false;
       }
-
-      case 'devils_reel': {
-        if (this.lastWin <= 0) {
-          this.sound.playError();
-          this.ui.toast("Devil's Reel: Win a bet first before spinning!");
-          return false;
-        }
-        const chance = Math.min(0.90, T.DEVILS_REEL_WIN_CHANCE * power);
-        markUsed();
-        if (this.rng.next() < chance) {
-          const bonus = Math.round(this.lastWin * (T.DEVILS_REEL_MULT - 1) * power);
-          this.state.addBalance(bonus, "Devil's Reel 3×");
-          this.sound.playWin();
-          this.ui.toast(`😈 Devil's Reel TRIPLED your win! +$${bonus.toLocaleString()}!`);
-        } else {
-          this.state.addBalance(-this.lastWin, "Devil's Reel Bust");
-          this.sound.playLose();
-          this.ui.toast(`😈 Devil's Reel took your $${this.lastWin.toLocaleString()} win!`);
-        }
-        this.lastWin = 0;
-        return true;
+    } else if (held.id === 'microphone') {
+      if (!this.state.data.bodyParts.mouth) {
+        this.sound.playError();
+        this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
+        return false;
       }
+    } else if (held.id === 'holy_statue' && this.state.data.phase !== 'casino') {
+      this.sound.playError();
+      this.ui.toast('Holy Statue: Deploy this on the casino floor near the tables!');
+      return false;
+    }
 
-      case 'taser': {
-        if (this.state.data.phase !== 'casino') {
-          this.sound.playError();
-          this.ui.toast('Taser: Use inside the casino near a betting table!');
-          return false;
-        }
-        const nearest = this.getCasino()?.findNearestTable(this.player.body.position);
-        if (!nearest || nearest.dist > 7.5) {
-          this.sound.playError();
-          this.ui.toast('Move closer to a casino table keypad to Tase it!');
-          return false;
-        }
-        this.tasedTables.add(nearest.gameId);
-        markUsed();
-        this.sound.playCashRegister();
-        this.ui.toast(`⚡ Tased ${nearest.gameId.replace('_', ' ').toUpperCase()}! Max bet boosted ${Math.round(T.TASER_MAX_BET_MULT * power)}×!`);
-        return true;
+    let targetId = null;
+    if (held.id === 'taser' || held.id === 'golden_chip') {
+      if (this.state.data.phase !== 'casino') {
+        this.sound.playError();
+        this.ui.toast('Use this inside the casino near a machine keypad!');
+        return false;
       }
-
-      case 'mystery_box': {
-        const pool = CONFIG.ITEMS.filter((i) => i.id !== 'mystery_box');
-        const prize = this.rng.pick(pool);
-        markUsed();
-        this.state.grantItem(prize.id);
-        this.sound.playWin();
-        this.ui.toast(`🎁 Mystery Box opened into: ${prize.icon} ${prize.name}!`);
-        return true;
+      const nearest = this.getCasino?.()?.findNearestTable(this.player.body.position);
+      if (!nearest || nearest.dist > 7.5) {
+        this.sound.playError();
+        this.ui.toast('Move closer to a casino machine keypad to use this item!');
+        return false;
       }
+      targetId = nearest.machineId || nearest.gameId;
+    }
 
-      case 'golden_chip': {
-        this.goldenChipArmed = true;
-        markUsed();
-        this.sound.playCashRegister();
-        this.ui.toast('🪙 Golden Chip ARMED! Your next losing bet deducts $0!');
-        return true;
-      }
+    const net = this.getNet?.();
+    if (!net) return false;
+    net.sendItemUse({
+      itemId: held.id,
+      itemUid: held.uid,
+      target: targetId,
+      power,
+      pos: { x: this.player.body.position.x, z: this.player.body.position.z },
+    });
+    return true;
+  }
 
-      case 'quota_gun': {
+  spawnHolyStatueVisual(x, z, radius, charges) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.8, 10), new THREE.MeshToonMaterial({ color: 0xfde047 }));
+    ped.position.y = 0.9;
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    halo.position.y = 2.05;
+    halo.rotation.x = Math.PI / 2;
+    const aura = this.buildAuraRing(radius, 0xfde047);
+    g.add(ped, halo, aura);
+    this.scene.add(g);
+    this.holyStatues.push({ mesh: g, pos: new THREE.Vector3(x, 0, z), radius, charges });
+  }
+
+  applyClientItemEffect(msg) {
+    if (!msg) return;
+    if (msg.consumed && msg.itemUid) {
+      this.consumeItemByUid(msg.itemUid);
+      if (msg.itemId === 'quota_gun') {
         const bp = this.state.data.bodyParts;
         const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
-        if (available.length === 0) {
-          this.sound.playError();
-          this.ui.toast('Quota Gun: No body parts left to shoot off!');
-          return false;
-        }
-        const lostPart = available[0];
-        this.state.setBodyPart(lostPart, false);
-        const payout = Math.round(this.state.data.quota * T.QUOTA_GUN_FRACTION * power);
-        this.state.addBalance(payout, 'Quota Gun');
-        markUsed();
+        if (available.length > 0) this.state.setBodyPart(available[0], false);
         this.sound.playShredder();
-        this.ui.toast(`🔫 Quota Gun blasted your ${lostPart.toUpperCase()}! +$${payout.toLocaleString()} toward quota!`);
-        return true;
-      }
-
-      case 'drink': {
-        this.drinkTimer = Math.round(T.DRINK_DURATION_SEC * power);
-        markUsed();
+      } else if (msg.itemId === 'drink') {
+        this.drinkTimer = msg.drinkSec || CONFIG.ITEM_TUNING.DRINK_DURATION_SEC;
         this.sound.playSplash();
-        this.ui.toast(`🍺 Cheers! Profit boosted for ${this.drinkTimer}s — watch the wobble!`);
-        return true;
-      }
-
-      case 'time_machine': {
-        if (this.snapshots.length === 0) {
-          this.sound.playError();
-          this.ui.toast('Time Machine: No timeline snapshot recorded yet!');
-          return false;
-        }
-        const snap = this.snapshots[0];
-        this.state.data.balance = snap.balance;
-        this.state.data.timerRemaining = snap.timerRemaining;
-        if (this.state.data.timerRunning) {
-          this.state.data.timerEndsAt = Date.now() + snap.timerRemaining * 1000;
-        }
-        this.state.data.pnlHistory = snap.pnlHistory.slice();
-        this.lastLoss = snap.lastLoss;
-        this.lastWin = snap.lastWin;
-        markUsed();
-        this.sound.playElevatorDing();
-        this.ui.toast(`⏱️ Time Machine rewound to $${snap.balance.toLocaleString()} (${Math.ceil(snap.timerRemaining)}s left)!`);
-        this.state.emit('stateChanged', this.state.data);
-        return true;
-      }
-
-      case 'camera': {
-        const ageSec = (performance.now() - this.lastWinAt) / 1000;
-        if (this.lastWin <= 0 || ageSec > T.CAMERA_WINDOW_SEC) {
-          this.sound.playError();
-          this.ui.toast(`Camera: Win a bet within the last ${T.CAMERA_WINDOW_SEC}s to snap a winning photo!`);
-          return false;
-        }
-        const bonus = Math.round(this.lastWin * T.CAMERA_BONUS_FRACTION * power);
-        this.state.addBalance(bonus, 'Camera Photo');
-        this.lastWin = 0;
-        markUsed();
-        this.sound.playCashRegister();
-        this.ui.toast(`📸 SNAP! Winning photo earned +$${bonus.toLocaleString()} bonus!`);
-        return true;
-      }
-
-      case 'microphone': {
-        if (!this.state.data.bodyParts.mouth) {
-          this.sound.playError();
-          this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
-          return false;
-        }
-        this.micTimer = Math.round(T.MIC_DURATION_SEC * power);
+      } else if (msg.itemId === 'microphone') {
+        this.micTimer = msg.micSec || CONFIG.ITEM_TUNING.MIC_DURATION_SEC;
         this.micAuraMesh.visible = true;
         this.tryStartMicrophone();
-        markUsed();
         this.sound.playWin();
-        this.ui.toast(`🎤 Microphone ON (${this.micTimer}s)! Sing into your mic (or press V to hum) for profit boost!`);
-        return true;
-      }
-
-      case 'holy_statue': {
-        if (this.state.data.phase !== 'casino') {
-          this.sound.playError();
-          this.ui.toast('Holy Statue: Deploy this on the casino floor near the tables!');
-          return false;
-        }
-        const p = this.player.body.position;
-        const radius = T.HOLY_STATUE_RADIUS * Math.sqrt(power);
-        const charges = Math.max(1, Math.round(T.HOLY_STATUE_CHARGES * power));
-        const g = new THREE.Group();
-        g.position.set(p.x, 0, p.z);
-        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.8, 10), new THREE.MeshToonMaterial({ color: 0xfde047 }));
-        ped.position.y = 0.9;
-        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-        halo.position.y = 2.05;
-        halo.rotation.x = Math.PI / 2;
-        const aura = this.buildAuraRing(radius, 0xfde047);
-        g.add(ped, halo, aura);
-        this.scene.add(g);
-        this.holyStatues.push({ mesh: g, pos: new THREE.Vector3(p.x, 0, p.z), radius, charges });
-        markUsed();
+      } else if (msg.itemId === 'time_machine') {
+        this.sound.playElevatorDing();
+      } else if (msg.itemId === 'holy_statue') {
         this.sound.playBell();
-        this.ui.toast(`🗿 Holy Statue deployed! Losses blocked inside golden aura (${charges} charges).`);
-        return true;
+      } else if (!msg.error) {
+        this.sound.playCashRegister();
       }
-
-      default:
-        return false;
     }
+    if (msg.statue && !this.state.isAuthority()) {
+      this.spawnHolyStatueVisual(msg.statue.x, msg.statue.z, msg.statue.radius, msg.statue.charges);
+    }
+    if (msg.toast) this.ui.toast(msg.toast);
+    if (msg.error) this.sound.playError();
   }
 
   tryStartMicrophone() {
@@ -19207,90 +19786,169 @@ class ItemSystem {
     const T = CONFIG.ITEM_TUNING;
     const power = req.power || this.getPowerMultiplier();
     const net = this.getNet?.();
-    const by = req.playerName || 'Guest';
+    const by = req.playerName || 'Host';
 
-    const sendRes = (toast, error = false, forceRewind = false) => {
-      if (req.replyConn?.open) req.replyConn.send({ type: 'ITEM_EFFECT', toast, error });
-      else if (toast) this.ui.toast(toast);
+    const checkItemChallenge = () => {
+      const ch = this.state.data.challenge;
+      if (ch && !ch.completed && ch.id === 'item_user' && this.state.data.phase === 'casino') {
+        ch.completed = true;
+        this.state.addTickets(ch.rewardTickets, 'Challenge', by);
+        this.state.emit('challengeCompleted', ch);
+      }
+    };
+
+    const sendRes = (toast, { error = false, consumed = !error, timeRewind = false, bankDelta = 0, bankReason = null, statue = null, drinkSec = 0, micSec = 0, broadcastAll = false } = {}) => {
+      if (consumed) checkItemChallenge();
+      const effectMsg = {
+        type: 'ITEM_EFFECT',
+        itemId: req.itemId,
+        itemUid: req.itemUid || null,
+        target: req.target || null,
+        consumed,
+        toast,
+        error,
+        byPlayer: by,
+        statue,
+        drinkSec,
+        micSec,
+        timeRewind,
+      };
+      if (req.isLocal) {
+        this.applyClientItemEffect(effectMsg);
+      } else if (req.replyConn?.open) {
+        req.replyConn.send(effectMsg);
+      }
       if (net?.role === 'host') {
-        net.broadcast({ type: 'STATE_SNAPSHOT', data: this.state.getSharedSnapshot(), forceRewind, hostName: net.localName });
+        if (broadcastAll) {
+          net.broadcast({ ...effectMsg, itemUid: null, consumed: false }, req.replyConn?.peer || null);
+        }
+        if (bankDelta !== 0 || timeRewind) {
+          net.broadcastBankEvent(bankDelta, bankReason || req.itemId, by);
+        }
+        if (consumed) {
+          net.broadcast({
+            type: 'STATE_SNAPSHOT',
+            data: this.state.getSharedSnapshot(),
+            forceRewind: false,
+            timeRewind,
+            hostName: net.localName,
+          });
+        }
       }
     };
 
     switch (req.itemId) {
       case 'angels_reel': {
-        if (this.lastLoss <= 0) return sendRes("Angel's Reel: No recent loss to refund yet!", true);
+        if (this.lastLoss <= 0) return sendRes("Angel's Reel: No recent loss to refund yet!", { error: true, consumed: false });
         const chance = Math.min(0.95, T.ANGELS_REEL_CHANCE * power);
         if (this.rng.next() < chance) {
-          this.state.addBalance(this.lastLoss, "Angel's Reel", by);
           const refunded = this.lastLoss;
+          this.state.addBalance(refunded, "Angel's Reel", by);
           this.lastLoss = 0;
-          return sendRes(`😇 ${by}: Angel's Reel HIT! Refunded $${refunded.toLocaleString()}!`);
+          return sendRes(`😇 ${by}: Angel's Reel HIT! Refunded $${refunded.toLocaleString()}!`, { bankDelta: refunded, bankReason: "Angel's Reel", broadcastAll: true });
         }
-        return sendRes(`😇 ${by}: Angel's Reel spun empty.`);
+        return sendRes(`😇 ${by}: Angel's Reel spun empty.`, { broadcastAll: true });
       }
       case 'devils_reel': {
-        if (this.lastWin <= 0) return sendRes("Devil's Reel: Win a bet first!", true);
+        if (this.lastWin <= 0) return sendRes("Devil's Reel: Win a bet first!", { error: true, consumed: false });
         const chance = Math.min(0.90, T.DEVILS_REEL_WIN_CHANCE * power);
         if (this.rng.next() < chance) {
           const bonus = Math.round(this.lastWin * (T.DEVILS_REEL_MULT - 1) * power);
           this.state.addBalance(bonus, "Devil's Reel 3×", by);
           this.lastWin = 0;
-          return sendRes(`😈 ${by}: Devil's Reel TRIPLED win! +$${bonus.toLocaleString()}!`);
+          return sendRes(`😈 ${by}: Devil's Reel TRIPLED win! +$${bonus.toLocaleString()}!`, { bankDelta: bonus, bankReason: "Devil's Reel 3×", broadcastAll: true });
         }
-        this.state.addBalance(-this.lastWin, "Devil's Reel Bust", by);
         const lost = this.lastWin;
+        this.state.addBalance(-lost, "Devil's Reel Bust", by);
         this.lastWin = 0;
-        return sendRes(`😈 ${by}: Devil's Reel took $${lost.toLocaleString()}!`);
+        return sendRes(`😈 ${by}: Devil's Reel took $${lost.toLocaleString()}!`, { bankDelta: -lost, bankReason: "Devil's Reel Bust", broadcastAll: true });
       }
       case 'quota_gun': {
         const payout = Math.round(this.state.data.quota * T.QUOTA_GUN_FRACTION * power);
         this.state.addBalance(payout, 'Quota Gun', by);
-        return sendRes(`🔫 ${by}: Quota Gun +$${payout.toLocaleString()}!`);
+        return sendRes(`🔫 ${by}: Quota Gun +$${payout.toLocaleString()}!`, { bankDelta: payout, bankReason: 'Quota Gun', broadcastAll: true });
       }
       case 'camera': {
-        if (this.lastWin <= 0) return sendRes('Camera: No recent win to snap!', true);
+        const ageSec = (performance.now() - this.lastWinAt) / 1000;
+        if (this.lastWin <= 0 || ageSec > T.CAMERA_WINDOW_SEC) {
+          return sendRes(`Camera: Win a bet within the last ${T.CAMERA_WINDOW_SEC}s to snap a winning photo!`, { error: true, consumed: false });
+        }
         const bonus = Math.round(this.lastWin * T.CAMERA_BONUS_FRACTION * power);
         this.state.addBalance(bonus, 'Camera Photo', by);
         this.lastWin = 0;
-        return sendRes(`📸 ${by}: Camera earned +$${bonus.toLocaleString()}!`);
+        return sendRes(`📸 ${by}: Camera earned +$${bonus.toLocaleString()}!`, { bankDelta: bonus, bankReason: 'Camera Photo', broadcastAll: true });
       }
       case 'golden_chip': {
-        const m = this.getCasino?.()?.machineById?.get(req.target);
+        const casino = this.getCasino?.();
+        const m = casino?.machineById?.get(req.target) || casino?.machines?.find((x) => x.gameId === req.target);
         if (m) {
+          this.state.data.goldenChipMachine = m.machineId;
           m.goldenChipActive = true;
+          const maxB = m.getEffectiveMaxBet();
+          m.typedAmount = maxB;
+          m.betAmount = maxB;
+          m.reservedPlayerId = req.playerId || m.reservedPlayerId;
+          m.reservedPlayerName = by;
+          m.machineState = 'BETTING';
+          m.lastInputAt = performance.now();
           m.redrawBetScreen();
+          if (net?.role === 'host') net.broadcast({ type: 'KEYPAD_STATE', ...m.getKeypadSyncPayload() });
         }
         this.goldenChipArmed = true;
-        return sendRes(`🪙 ${by} armed Golden Chip!`);
+        return sendRes(`🪙 ${by} armed Golden Chip: free max bet!`, { broadcastAll: true });
       }
       case 'taser': {
-        const m = this.getCasino?.()?.machineById?.get(req.target);
+        const casino = this.getCasino?.();
+        const m = casino?.machineById?.get(req.target) || casino?.machines?.find((x) => x.gameId === req.target);
+        if (!Array.isArray(this.state.data.taserMachines)) this.state.data.taserMachines = [];
         if (m) {
+          if (!this.state.data.taserMachines.includes(m.machineId)) this.state.data.taserMachines.push(m.machineId);
           m.taserBoostActive = true;
-          m.redrawBetScreen();
           this.tasedTables.add(m.gameId);
+          m.redrawBetScreen();
+          if (net?.role === 'host') net.broadcast({ type: 'KEYPAD_STATE', ...m.getKeypadSyncPayload() });
         } else if (req.target) {
+          if (!this.state.data.taserMachines.includes(req.target)) this.state.data.taserMachines.push(req.target);
           this.tasedTables.add(req.target);
         }
-        return sendRes(`⚡ ${by} Tased keypad! Max bet boosted!`);
+        return sendRes(`⚡ ${by} Tased keypad! Max bet boosted!`, { broadcastAll: true });
+      }
+      case 'drink': {
+        const drinkSec = Math.round(T.DRINK_DURATION_SEC * power);
+        this.drinkTimer = Math.max(this.drinkTimer, drinkSec);
+        return sendRes(`🍺 ${by}: Cheers! Profit boosted for ${drinkSec}s!`, { drinkSec, broadcastAll: true });
+      }
+      case 'microphone': {
+        const micSec = Math.round(T.MIC_DURATION_SEC * power);
+        this.micTimer = Math.max(this.micTimer, micSec);
+        return sendRes(`🎤 ${by}: Microphone ON (${micSec}s)!`, { micSec, broadcastAll: true });
+      }
+      case 'holy_statue': {
+        const pos = req.pos || this.player.body.position;
+        const radius = T.HOLY_STATUE_RADIUS * Math.sqrt(power);
+        const charges = Math.max(1, Math.round(T.HOLY_STATUE_CHARGES * power));
+        this.spawnHolyStatueVisual(pos.x, pos.z, radius, charges);
+        return sendRes(`🗿 ${by} deployed Holy Statue (${charges} charges)!`, {
+          statue: { x: pos.x, z: pos.z, radius, charges },
+          broadcastAll: true,
+        });
       }
       case 'time_machine': {
-        if (this.snapshots.length === 0) return sendRes('Time Machine: No snapshot yet!', true);
+        if (this.snapshots.length === 0) return sendRes('Time Machine: No snapshot yet!', { error: true, consumed: false });
         const snap = this.snapshots[0];
-        this.state.data.balance = snap.balance;
-        this.state.data.timerRemaining = snap.timerRemaining;
-        if (this.state.data.timerRunning) {
-          this.state.data.timerEndsAt = Date.now() + snap.timerRemaining * 1000;
-        }
-        this.state.data.pnlHistory = snap.pnlHistory.slice();
+        const prevBal = this.state.data.balance;
+        this.state.applyTimeMachineRewind(snap);
         this.lastLoss = snap.lastLoss;
         this.lastWin = snap.lastWin;
-        this.state.emit('stateChanged', this.state.data);
-        return sendRes(`⏱️ ${by} rewound Time Machine to $${snap.balance.toLocaleString()}!`, false, true);
+        return sendRes(`⏱️ ${by} rewound Time Machine to $${snap.balance.toLocaleString()} (${Math.ceil(snap.timerRemaining)}s left)!`, {
+          timeRewind: true,
+          bankDelta: snap.balance - prevBal,
+          bankReason: 'Time Machine',
+          broadcastAll: true,
+        });
       }
       default:
-        return sendRes(null);
+        return sendRes(null, { consumed: false });
     }
   }
 
@@ -19410,6 +20068,7 @@ class MultiplayerManager {
     this._reconnectTimer = null;
     this._reconnectDeadline = 0;
     this._hostRetryCount = 0;
+    this._dialInFlight = false;
 
     // Periodic timers
     this._poseAccum = 0;
@@ -19441,9 +20100,15 @@ class MultiplayerManager {
       onClientItemEffect: null,
       onClientBankEvent: null,
       onHostLeftModal: null,
+      onPeerLeft: null,
+      onClientLobbyRes: null,
+      onClientSketchyGrant: null,
     };
 
     this.state.on('bodyPartsChanged', () => this.syncMicMuteFromBodyParts());
+    window.addEventListener('beforeunload', () => {
+      if (this.role === 'host') this.broadcast({ type: 'HOST_CLOSING' });
+    });
   }
 
   registerHandlers(map) {
@@ -19641,11 +20306,13 @@ class MultiplayerManager {
 
     this.roomCode = code;
     this.role = 'client';
+    this._dialInFlight = true;
     this.state.setAuthorityRole('client');
     const hostPeerId = `sp-room-${code}`;
 
     clearTimeout(this._joinTimeout);
     this._joinTimeout = setTimeout(() => {
+      this._dialInFlight = false;
       if (this.connStatus !== 'joined') {
         this.sound.playError();
         const msg = i18n.pick(
@@ -19675,6 +20342,7 @@ class MultiplayerManager {
     this.peer.on('call', (call) => this.handleIncomingVoiceCall(call));
     this.peer.on('error', (err) => {
       clearTimeout(this._joinTimeout);
+      this._dialInFlight = false;
       this.sound.playError();
       let errMsg;
       if (err?.type === 'peer-unavailable') {
@@ -19724,6 +20392,7 @@ class MultiplayerManager {
       this.recentlyLeft.set(meta.name, { leftAt: Date.now(), peerId });
     }
     this.removeRemoteAvatar(peerId);
+    this.handlers.onPeerLeft?.(peerId);
     this.broadcast({ type: 'PEER_LEFT', id: peerId, name: meta.name, reason });
     this.broadcastReadyState();
     this.notifyUI();
@@ -19748,6 +20417,7 @@ class MultiplayerManager {
 
     conn.on('data', (msg) => this.handleClientMessage(msg));
     conn.on('close', () => {
+      this._dialInFlight = false;
       if (this.role !== 'client') return;
       this.startClientReconnectLoop();
     });
@@ -19772,7 +20442,9 @@ class MultiplayerManager {
         this.handleHostLostForever();
         return;
       }
-      this.joinRoom(savedCode, true);
+      if (!this._dialInFlight) {
+        this.joinRoom(savedCode, true);
+      }
     }, 3000);
   }
 
@@ -19808,21 +20480,31 @@ class MultiplayerManager {
   broadcastPhase(phase) {
     if (this.role !== 'host' || this.connections.size === 0) return;
     this.lastSnapshotAt = Date.now();
+    const d = this.state.data;
     this.broadcast({
       type: 'PHASE',
       phase,
+      day: d.day,
+      floor: d.floor,
+      daySeed: d.daySeed,
+      floorLayout: d.floorLayout,
+      quota: d.quota,
+      bank: d.balance,
+      tickets: d.tickets,
+      timerEndsAt: d.timerEndsAt,
       data: this.state.getSharedSnapshot(),
       serverTime: Date.now(),
     });
   }
 
-  broadcastBankEvent(delta, reason, byPlayer = null) {
+  broadcastBankEvent(delta, reason, byPlayer = null, ticketDelta = 0) {
     if (this.role !== 'host' || this.connections.size === 0) return;
     this.broadcast({
       type: 'BANK',
       bank: this.state.data.balance,
       tickets: this.state.data.tickets,
       delta,
+      ticketDelta,
       reason,
       byPlayer: byPlayer || this.localName,
     });
@@ -20066,8 +20748,19 @@ class MultiplayerManager {
     } else if (msg.type === 'READY_TOGGLE') {
       this._applyHostReadyToggle(conn.peer, msg.zone, !!msg.ready);
     } else if (msg.type === 'KEYPAD_STATE') {
-      this.handlers.onHostKeypadFocus?.({ ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' });
-      this.broadcast({ type: 'KEYPAD_STATE', ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' }, conn.peer);
+      const res = this.handlers.onHostKeypadFocus?.({
+        ...msg,
+        playerId: conn.peer,
+        playerName: meta?.name || 'Guest',
+      });
+      if (res?.rejected) {
+        if (conn.open) {
+          conn.send({ type: 'BET_REJECTED', machineId: msg.machineId, reason: res.reason, midRound: false });
+          if (res.currentState) conn.send({ type: 'KEYPAD_STATE', ...res.currentState });
+        }
+      } else {
+        this.broadcast({ type: 'KEYPAD_STATE', ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' }, conn.peer);
+      }
     } else if (msg.type === 'BET_REQUEST') {
       this.handlers.onHostBetRequest?.({
         ...msg,
@@ -20109,12 +20802,14 @@ class MultiplayerManager {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'REJECT') {
       clearTimeout(this._joinTimeout);
+      this._dialInFlight = false;
       this.sound.playError();
       this.setConnStatus('error', msg.reason);
       this.ui.toast(msg.reason);
       this.disconnect({ silent: true, keepStatus: true });
     } else if (msg.type === 'WELCOME') {
       clearTimeout(this._joinTimeout);
+      this._dialInFlight = false;
       if (this._reconnectTimer) {
         clearInterval(this._reconnectTimer);
         this._reconnectTimer = null;
@@ -20135,19 +20830,13 @@ class MultiplayerManager {
       this.handleHostLostForever();
     } else if (msg.type === 'STATE_SNAPSHOT') {
       this.lastSnapshotAt = Date.now();
-      this.state.applySharedSnapshot(msg.data, { forceRewind: !!msg.forceRewind });
+      this.state.applySharedSnapshot(msg.data, { forceRewind: !!msg.forceRewind, timeRewind: !!msg.timeRewind });
     } else if (msg.type === 'PHASE') {
       this.lastSnapshotAt = Date.now();
       if (msg.serverTime) this.clockOffsetMs = msg.serverTime - Date.now();
       this.state.applySharedSnapshot(msg.data, { forceRewind: true });
     } else if (msg.type === 'BANK') {
-      this.state._applyingSnapshot = true;
-      this.state.data.balance = msg.bank;
-      this.state.data.tickets = msg.tickets;
-      this.state._applyingSnapshot = false;
-      this.state.emit('balanceChanged', { balance: msg.bank, delta: msg.delta, reason: msg.reason, byPlayer: msg.byPlayer });
-      this.state.emit('ticketsChanged', { tickets: msg.tickets, delta: 0 });
-      this.state.emit('stateChanged', this.state.data);
+      this.state.applyAuthoritativeBank(msg);
       this.handlers.onClientBankEvent?.(msg);
     } else if (msg.type === 'CHECKSUM') {
       const local = this.state.computeChecksum();
@@ -20214,8 +20903,11 @@ class MultiplayerManager {
     } else if (msg.type === 'ITEM_EFFECT') {
       this.handlers.onClientItemEffect?.(msg);
     } else if (msg.type === 'LOBBY_RES') {
+      this.handlers.onClientLobbyRes?.(msg);
       if (msg.toast) this.ui.toast(msg.toast);
       if (msg.error) this.sound.playError();
+    } else if (msg.type === 'SKETCHY_GRANT') {
+      this.handlers.onClientSketchyGrant?.(msg);
     }
   }
 
@@ -20630,6 +21322,7 @@ function formatTime(sec) {
   const r = s % 60;
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
+
 class HudManager {
   constructor({ state, sound, player, postfx, particles, getLobby, getItems, getNet, getRenderer, onTriggerDebugDrink, onEnterElevator, onEnterCasino }) {
     this.state = state;
@@ -20684,6 +21377,12 @@ class HudManager {
     this.state.on('daySettled', (summary) => {
       if (summary.met) this.openSummaryModal(summary);
       else this.openPunishmentModal(summary);
+    });
+    this.state.on('phaseChanged', (ph) => {
+      if ((this.activeModal === 'summary' || this.activeModal === 'punishment') && ph !== 'summary' && ph !== 'punishment') {
+        this.modalLocked = false;
+        this.closeModal();
+      }
     });
   }
 
@@ -20954,15 +21653,14 @@ class HudManager {
     this.openModal('summary', i18n.t('summary.title', { day: summary.day }), html, (root) => {
       this.drawPnlGraph(root.querySelector('#pnl-canvas'), summary.pnlHistory, summary.quota);
       root.querySelector('#btn-next-day').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('next_day');
+          this.toast(i18n.pick('Requested host to start next day…', '已请求房主进入下一天…'));
+          return;
+        }
         this.modalLocked = false;
         this.closeModal();
-        if (this.state.isAuthority()) {
-          const net = this.getNet?.();
-          this.state.advanceToNextDay(net?.getPlayerCount?.() || 1);
-          if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
-        } else {
-          this.getNet?.()?.sendLobbyRequest('next_day');
-        }
+        this.getNet?.()?.sendLobbyRequest('next_day');
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.sound.playCardboardOut();
         this.toast(i18n.t('toasts.welcomeDay', { day: this.state.data.day, quota: formatMoney(this.state.data.quota) }));
@@ -21034,9 +21732,14 @@ class HudManager {
     `;
     this.openModal('punishment', i18n.t('summary.punishmentTitle'), html, (root) => {
       root.querySelector('#btn-restart-run').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('restart_run');
+          this.toast(i18n.pick('Requested host to restart run…', '已请求房主重新开始…'));
+          return;
+        }
         this.modalLocked = false;
         this.closeModal();
-        this.state.resetRun();
+        this.getNet?.()?.sendLobbyRequest('restart_run');
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.toast(i18n.t('toasts.freshRun'));
       });
@@ -21281,9 +21984,13 @@ class HudManager {
     `;
     this.openModal('ending', endings.title, html, (root) => {
       root.querySelector('#btn-end-newrun').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('restart_run');
+          return;
+        }
         this.modalLocked = false;
         this.closeModal();
-        this.state.resetRun();
+        this.getNet?.()?.sendLobbyRequest('restart_run');
       });
     }, true);
   }
@@ -21313,21 +22020,7 @@ class HudManager {
     `;
     this.openModal('phone', i18n.pick('📞 Loan Shark Hotline', '📞 高利贷鲨鱼热线'), html, (root) => {
       root.querySelector('#btn-reroll-challenge').addEventListener('click', () => {
-        if (!this.state.isAuthority()) {
-          this.getNet?.()?.sendLobbyRequest('challenge_reroll');
-          setTimeout(() => { if (this.activeModal === 'phone') this.openPhoneModal(); }, 250);
-          return;
-        }
-        if (this.state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
-          this.sound.playError();
-          this.toast(i18n.pick('Not enough Tickets to reroll challenge!', '奖券不足，无法刷新挑战！'));
-          return;
-        }
-        this.state.addTickets(-CONFIG.SHOP.CHALLENGE_REROLL_COST);
-        this.state.data.challengeRerolls++;
-        this.state.rollChallenge();
-        this.sound.playCashRegister();
-        this.openPhoneModal();
+        this.getNet?.()?.sendLobbyRequest('challenge_reroll');
       });
     });
   }
@@ -21358,27 +22051,21 @@ class HudManager {
         btn.addEventListener('click', () => {
           const key = btn.dataset.sell;
           const info = CONFIG.BODY_PARTS[key];
-          this.state.setBodyPart(key, false);
-          if (this.state.isAuthority()) this.state.addTickets(info.sellTickets, 'Body Shredder');
-          else this.getNet?.()?.sendLobbyRequest('body_shredder_sell', { value: info.sellTickets });
-          this.sound.playShredder();
-          this.openShredderModal();
+          if (!info || !this.state.data.bodyParts[key]) return;
+          this.getNet?.()?.sendLobbyRequest('body_shredder_sell', { partKey: key, value: info.sellTickets });
         });
       });
       root.querySelectorAll('[data-buy]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const key = btn.dataset.buy;
           const info = CONFIG.BODY_PARTS[key];
+          if (!info || this.state.data.bodyParts[key]) return;
           if (this.state.data.tickets < info.buybackTickets) {
             this.sound.playError();
             this.toast(i18n.pick(`Need ${info.buybackTickets} Tickets!`, `需要 ${info.buybackTickets} 张奖券！`));
             return;
           }
-          if (this.state.isAuthority()) this.state.addTickets(-info.buybackTickets, 'Body Restore');
-          else this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { cost: info.buybackTickets });
-          this.state.setBodyPart(key, true);
-          this.sound.playCashRegister();
-          this.openShredderModal();
+          this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { partKey: key, cost: info.buybackTickets });
         });
       });
     });
@@ -21464,12 +22151,12 @@ class HudManager {
         btn.addEventListener('click', () => {
           const [type, id, priceStr] = btn.dataset.buyCos.split(':');
           const price = Number(priceStr);
-          if (this.state.data.tickets < price) { this.sound.playError(); this.toast(`Need ${price} Tickets!`); return; }
-          if (this.state.isAuthority()) this.state.addTickets(-price, 'Wardrobe');
-          else this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { cost: price });
-          if (type === 'hat') { c.ownedHats.push(id); c.equippedHat = id; } else if (type === 'outfit') { c.ownedOutfits.push(id); c.equippedOutfit = id; } else { c.ownedAccessories.push(id); c.equippedAccessory = id; }
-          this.sound.playCashRegister();
-          this.openWardrobeModal();
+          if (this.state.data.tickets < price) {
+            this.sound.playError();
+            this.toast(i18n.pick(`Need ${price} Tickets!`, `需要 ${price} 张奖券！`));
+            return;
+          }
+          this.getNet?.()?.sendLobbyRequest('wardrobe_buy', { type, id, price });
         });
       });
     });
@@ -21726,11 +22413,42 @@ class HudManager {
         </div>
       </div>
     `, (root) => {
-      root.querySelector('#dbg-money').addEventListener('click', () => { if (!this.state.isAuthority()) return this.toast('Host only!'); this.state.addBalance(500, 'Debug'); this.sound.playCashRegister(); });
-      root.querySelector('#dbg-tix').addEventListener('click', () => { if (!this.state.isAuthority()) return this.toast('Host only!'); this.state.addTickets(5, 'Debug'); this.sound.playCashRegister(); });
-      root.querySelectorAll('[data-jump-floor]').forEach((b) => b.addEventListener('click', () => { this.state.answerPhone(); this.closeModal(); this.state.jumpToFloorForDebug(Number(b.dataset.jumpFloor)); }));
-      root.querySelector('#dbg-day13').addEventListener('click', () => { this.closeModal(); this.state.jumpToDay13ForDebug(); });
-      root.querySelector('#dbg-timer10').addEventListener('click', () => { this.state.data.timerRemaining = 10; this.state.emit('stateChanged', this.state.data); this.toast('Timer set to 10s!'); });
+      root.querySelector('#dbg-money').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.state.addBalance(500, 'Debug');
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastBankEvent(500, 'Debug');
+        this.sound.playCashRegister();
+      });
+      root.querySelector('#dbg-tix').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.state.addTickets(5, 'Debug');
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastBankEvent(0, 'Debug', null, 5);
+        this.sound.playCashRegister();
+      });
+      root.querySelectorAll('[data-jump-floor]').forEach((b) => b.addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        const net = this.getNet?.();
+        this.state.answerPhone();
+        this.closeModal();
+        this.state.jumpToFloorForDebug(Number(b.dataset.jumpFloor), net?.getPlayerCount?.() || 1);
+        if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
+      }));
+      root.querySelector('#dbg-day13').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.closeModal();
+        this.state.jumpToDay13ForDebug();
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
+      });
+      root.querySelector('#dbg-timer10').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.state.setTimerRemainingForDebug(10);
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastStateSnapshot();
+        this.toast(i18n.pick('Timer set to 10s!', '倒计时已设为 10 秒！'));
+      });
       root.querySelector('#dbg-ragdoll').addEventListener('click', () => { this.getLobby()?.resetRagdolls(); this.toast('Ragdoll reset!'); });
       root.querySelector('#dbg-bot').addEventListener('click', () => { this.getNet?.()?.spawnTestBot(); this.toast('Spawned simulated Co-op teammate with cosmetics & missing eye!'); });
       root.querySelector('#dbg-vfx').addEventListener('click', () => {
@@ -21780,6 +22498,42 @@ class HudManager {
         }, 20);
       });
     });
+  }
+
+  handleLobbyResult(msg) {
+    if (!msg) return;
+    if (!msg.ok) return;
+    const { action, payload } = msg;
+    if (action === 'challenge_reroll') {
+      this.sound.playCashRegister();
+      if (this.activeModal === 'phone') this.openPhoneModal();
+    } else if (action === 'body_shredder_sell' && payload?.partKey) {
+      this.state.setBodyPart(payload.partKey, false);
+      this.sound.playShredder();
+      if (this.activeModal === 'shredder') this.openShredderModal();
+    } else if (action === 'body_shredder_buy' && payload?.partKey) {
+      this.state.setBodyPart(payload.partKey, true);
+      this.sound.playCashRegister();
+      if (this.activeModal === 'shredder') this.openShredderModal();
+    } else if (action === 'wardrobe_buy' && payload?.type && payload?.id) {
+      const c = this.state.data.cosmetics;
+      if (payload.type === 'hat') {
+        if (!c.ownedHats.includes(payload.id)) c.ownedHats.push(payload.id);
+        c.equippedHat = payload.id;
+      } else if (payload.type === 'outfit') {
+        if (!c.ownedOutfits.includes(payload.id)) c.ownedOutfits.push(payload.id);
+        c.equippedOutfit = payload.id;
+      } else {
+        c.ownedAccessories = c.ownedAccessories || ['none'];
+        if (!c.ownedAccessories.includes(payload.id)) c.ownedAccessories.push(payload.id);
+        c.equippedAccessory = payload.id;
+      }
+      this.state.emit('stateChanged', this.state.data);
+      this.sound.playCashRegister();
+      if (this.activeModal === 'wardrobe') this.openWardrobeModal();
+    } else if (action === 'shop_reroll' || action === 'shop_buy') {
+      this.sound.playCashRegister();
+    }
   }
 
   showBankDelta(msg) {
@@ -22032,11 +22786,30 @@ async function boot() {
   });
 
   // Wire host-authoritative multiplayer handlers
+  const grantSketchyItemsLocal = (itemsList) => {
+    const handed = [];
+    for (const raw of itemsList || []) {
+      const entry = state.grantItem(raw.id);
+      if (entry) handed.push(entry);
+    }
+    if (handed.length > 0) {
+      sound.playCashRegister();
+      hud.toast(i18n.pick(
+        `Sketchy Guy handed over: ${handed.map((i) => i.name).join(', ')}!`,
+        `可疑家伙交给了你：${handed.map((i) => i18n.itemName(i.id)).join('、')}！`
+      ));
+    } else {
+      sound.playClick();
+      hud.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
+    }
+  };
+
   net.registerHandlers({
     onHostBetRequest: (req) => casino.handleHostBetRequest(req),
     onHostRoundAction: (req) => casino.handleHostRoundAction(req),
-    onHostKeypadFocus: (msg) => casino.handleClientKeypadState(msg),
+    onHostKeypadFocus: (msg) => casino.handleHostKeypadFocus(msg),
     onHostItemUse: (req) => items.executeHostItemUse(req),
+    onPeerLeft: (peerId) => casino.releasePlayerReservations(peerId),
     onGroupTransition: (zone) => {
       if (!state.isAuthority()) return;
       if (zone === 'lobby_limo') {
@@ -22049,72 +22822,129 @@ async function boot() {
         net.broadcastPhase('casino');
       }
     },
-    onHostLobbyAction: ({ action, payload, playerName, replyConn }) => {
+    onHostLobbyAction: ({ action, payload, playerName, replyConn, isLocal }) => {
       if (!state.isAuthority()) return;
-      const reply = (toast, error = false) => {
-        if (replyConn?.open) replyConn.send({ type: 'LOBBY_RES', toast, error });
-        else if (toast) hud.toast(toast);
+      const reply = (toast, { ok = true, error = false, resPayload = null } = {}) => {
+        const msg = { type: 'LOBBY_RES', ok, action, payload: resPayload, toast, error };
+        if (replyConn?.open) {
+          replyConn.send(msg);
+        } else if (isLocal) {
+          hud.handleLobbyResult(msg);
+          if (toast) hud.toast(toast);
+          if (error) sound.playError();
+        }
       };
+
       if (action === 'answer_phone') {
         state.answerPhone();
         net.broadcastStateSnapshot();
+        reply(null, { ok: true });
+      } else if (action === 'shop_box_toggle') {
+        const idx = payload?.slotIndex;
+        const slot = state.data.shopStock.find((s) => s.slotIndex === idx && !s.purchased);
+        if (slot) {
+          slot.inBox = !!payload.inBox;
+          state.emit('shopChanged', state.data.shopStock);
+          net.broadcastStateSnapshot();
+        }
+        reply(null, { ok: true });
       } else if (action === 'shop_reroll') {
         if (state.data.tickets < CONFIG.SHOP.REROLL_COST) {
-          return reply(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets!`, `需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`), true);
+          return reply(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets!`, `需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`), { ok: false, error: true });
         }
         state.addTickets(-CONFIG.SHOP.REROLL_COST, 'Shop Reroll', playerName);
         state.data.shopRerolls++;
         state.rollShopStock();
+        net.broadcastBankEvent(0, 'Shop Reroll', playerName, -CONFIG.SHOP.REROLL_COST);
         net.broadcastStateSnapshot();
-        reply(i18n.pick(`${playerName} rerolled the shop!`, `${playerName} 刷新了商店！`));
+        reply(i18n.pick(`${playerName} rerolled the shop!`, `${playerName} 刷新了商店！`), { ok: true });
       } else if (action === 'shop_buy') {
         const indices = payload?.slotIndices || [];
         const queued = state.data.shopStock.filter((s) => indices.includes(s.slotIndex) && !s.purchased);
-        if (queued.length === 0) return reply(i18n.pick('No items selected.', '未选择任何道具。'), true);
+        if (queued.length === 0) {
+          return reply(i18n.pick('No items selected.', '未选择任何道具。'), { ok: false, error: true });
+        }
         const cost = queued.reduce((sum, s) => sum + s.price, 0);
-        if (state.data.tickets < cost) return reply(i18n.pick(`Need ${cost} Tickets!`, `奖券不足，需要 ${cost} 张！`), true);
+        if (state.data.tickets < cost) {
+          return reply(i18n.pick(`Need ${cost} Tickets!`, `奖券不足，需要 ${cost} 张！`), { ok: false, error: true });
+        }
         state.addTickets(-cost, 'Shop Purchase', playerName);
         for (const s of queued) {
           s.purchased = true;
+          s.inBox = false;
           state.data.purchasedForElevator.push({ id: s.id, name: s.name, color: s.color });
         }
+        state.emit('shopChanged', state.data.shopStock);
+        net.broadcastBankEvent(0, 'Shop Purchase', playerName, -cost);
         net.broadcastStateSnapshot();
-        reply(i18n.pick(`${playerName} bought ${queued.length} item(s)!`, `${playerName} 购买了 ${queued.length} 件道具！`));
+        reply(i18n.pick(`${playerName} bought ${queued.length} item(s)!`, `${playerName} 购买了 ${queued.length} 件道具！`), { ok: true });
       } else if (action === 'challenge_reroll') {
         if (state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
-          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), true);
+          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), { ok: false, error: true });
         }
         state.addTickets(-CONFIG.SHOP.CHALLENGE_REROLL_COST, 'Challenge Reroll', playerName);
         state.data.challengeRerolls++;
         state.rollChallenge();
+        net.broadcastBankEvent(0, 'Challenge Reroll', playerName, -CONFIG.SHOP.CHALLENGE_REROLL_COST);
         net.broadcastStateSnapshot();
-        reply(i18n.pick(`${playerName} rerolled the challenge!`, `${playerName} 刷新了今日挑战！`));
+        reply(i18n.pick(`${playerName} rerolled the challenge!`, `${playerName} 刷新了今日挑战！`), { ok: true });
       } else if (action === 'body_shredder_sell') {
-        const val = payload?.value || 2;
+        const partKey = payload?.partKey;
+        const info = CONFIG.BODY_PARTS[partKey];
+        const val = info ? info.sellTickets : (payload?.value || 2);
         state.addTickets(val, 'Body Shredder', playerName);
+        net.broadcastBankEvent(0, 'Body Shredder', playerName, val);
         net.broadcastStateSnapshot();
+        reply(null, { ok: true, resPayload: { partKey } });
       } else if (action === 'body_shredder_buy') {
-        const cost = payload?.cost || 3;
-        if (state.data.tickets < cost) return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), true);
+        const partKey = payload?.partKey;
+        const info = CONFIG.BODY_PARTS[partKey];
+        const cost = info ? info.buybackTickets : (payload?.cost || 3);
+        if (state.data.tickets < cost) {
+          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), { ok: false, error: true });
+        }
         state.addTickets(-cost, 'Body Restore', playerName);
+        net.broadcastBankEvent(0, 'Body Restore', playerName, -cost);
         net.broadcastStateSnapshot();
+        reply(null, { ok: true, resPayload: { partKey } });
+      } else if (action === 'wardrobe_buy') {
+        const cost = Math.max(0, Number(payload?.price) || 0);
+        if (state.data.tickets < cost) {
+          return reply(i18n.pick(`Need ${cost} Tickets!`, `需要 ${cost} 张奖券！`), { ok: false, error: true });
+        }
+        state.addTickets(-cost, 'Wardrobe', playerName);
+        net.broadcastBankEvent(0, 'Wardrobe', playerName, -cost);
+        net.broadcastStateSnapshot();
+        reply(null, { ok: true, resPayload: { type: payload?.type, id: payload?.id } });
       } else if (action === 'collect_sketchy') {
-        state.collectFromSketchy();
-        net.broadcastStateSnapshot();
+        if (state.data.sketchyCollected) {
+          return reply(i18n.pick('Sketchy Guy: "Pocket is empty, pal!"', '可疑家伙：“口袋已经空了！”'), { ok: false });
+        }
+        const pending = state.data.purchasedForElevator.slice();
+        state.data.sketchyCollected = true;
+        state.data.purchasedForElevator = [];
+        state.emit('stateChanged', state.data);
+        grantSketchyItemsLocal(pending);
+        if (net.role === 'host') {
+          net.broadcast({ type: 'SKETCHY_GRANT', items: pending, byPlayer: playerName });
+          net.broadcastStateSnapshot();
+        }
       } else if (action === 'next_day') {
         state.advanceToNextDay(net.getPlayerCount());
+        net.broadcastPhase(state.data.phase);
+      } else if (action === 'restart_run') {
+        state.resetRun();
         net.broadcastPhase(state.data.phase);
       }
     },
     onClientRoundStart: (msg) => casino.handleClientRoundStart(msg),
     onClientRoundStep: (msg) => casino.handleClientRoundStep(msg),
-    onClientRoundEnd: () => {},
+    onClientRoundEnd: (msg) => casino.handleClientRoundEnd(msg),
     onClientBetRejected: (msg) => casino.handleClientBetRejected(msg),
     onClientKeypadState: (msg) => casino.handleClientKeypadState(msg),
-    onClientItemEffect: (msg) => {
-      if (msg.toast) hud.toast(msg.toast);
-      if (msg.error) sound.playError();
-    },
+    onClientItemEffect: (msg) => items.applyClientItemEffect(msg),
+    onClientLobbyRes: (msg) => hud.handleLobbyResult(msg),
+    onClientSketchyGrant: (msg) => grantSketchyItemsLocal(msg.items),
     onClientBankEvent: (msg) => hud.showBankDelta?.(msg),
     onHostLeftModal: (lastSnapshot) => hud.openHostLeftModal?.(lastSnapshot),
   });
@@ -22233,6 +23063,7 @@ if (document.readyState === 'loading') {
 } else {
   boot();
 }
+
   </script>
 </body>
 </html>

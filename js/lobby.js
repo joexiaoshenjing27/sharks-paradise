@@ -383,8 +383,7 @@ export class LobbyScene {
       label: () => (this.state.data.phoneAnswered ? i18n.pick('[E] Check Loan Shark Phone', '[E] 查看高利贷电话') : i18n.pick('[E] Answer Ringing Phone!', '[E] 接听响铃电话！')),
       onInteract: () => {
         this.sound.playLoanSharkVoice();
-        if (this.state.isAuthority()) this.state.answerPhone();
-        else this.getNet?.()?.sendLobbyRequest('answer_phone');
+        this.getNet?.()?.sendLobbyRequest('answer_phone');
         this.ui.openPhoneModal();
       },
     });
@@ -546,20 +545,7 @@ export class LobbyScene {
     this.interact.register(rerollBtn, {
       label: () => i18n.pick(`[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`, `[E] 刷新商店货架 (${CONFIG.SHOP.REROLL_COST} 奖券)`),
       onInteract: () => {
-        if (!this.state.isAuthority()) {
-          this.getNet?.()?.sendLobbyRequest('shop_reroll');
-          return;
-        }
-        if (this.state.data.tickets < CONFIG.SHOP.REROLL_COST) {
-          this.sound.playError();
-          this.ui.toast(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets to reroll!`, `刷新需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`));
-          return;
-        }
-        this.state.addTickets(-CONFIG.SHOP.REROLL_COST);
-        this.state.data.shopRerolls++;
-        this.state.rollShopStock();
-        this.sound.playCashRegister();
-        this.ui.toast(i18n.pick('Shop shelves restocked!', '商店货架已刷新！'));
+        this.getNet?.()?.sendLobbyRequest('shop_reroll');
       },
     });
 
@@ -598,8 +584,7 @@ export class LobbyScene {
         label: () => i18n.pick(`[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`, `[E] 拿取 ${i18n.itemName(item.id)} (${item.price} 奖券) — ${i18n.itemEffect(item.id)}`),
         onInteract: () => {
           if (item.inBox) {
-            item.inBox = false;
-            this.rebuildShopShelves();
+            this.getNet?.()?.sendLobbyRequest('shop_box_toggle', { slotIndex: item.slotIndex, inBox: false });
           }
           this.state.setHeldItem({ kind: 'shop_item', ...item });
           mesh.visible = false;
@@ -613,9 +598,8 @@ export class LobbyScene {
   placeShopItemInBox(slotIndex) {
     const item = this.state.data.shopStock[slotIndex];
     if (!item || item.purchased) return;
-    item.inBox = true;
     this.state.setHeldItem(null);
-    this.rebuildShopShelves();
+    this.getNet?.()?.sendLobbyRequest('shop_box_toggle', { slotIndex, inBox: true });
     this.sound.playClick();
     this.ui.toast(i18n.pick(`${item.name} placed in checkout box! Press the green BUY button.`, `已将 ${i18n.itemName(item.id)} 放入结账箱！按绿色购买按钮结账。`));
   }
@@ -627,25 +611,8 @@ export class LobbyScene {
       this.ui.toast(i18n.pick('Put at least one item into the checkout box first!', '请先将至少一件道具放进结账箱！'));
       return;
     }
-    const cost = queued.reduce((sum, s) => sum + s.price, 0);
-    if (!this.state.isAuthority()) {
-      this.getNet?.()?.sendLobbyRequest('shop_buy', { slotIndices: queued.map((s) => s.slotIndex) });
-      this.state.setHeldItem(null);
-      return;
-    }
-    if (this.state.data.tickets < cost) {
-      this.sound.playError();
-      this.ui.toast(i18n.pick(`Not enough Tickets! Need ${cost}, have ${this.state.data.tickets}.`, `奖券不足！需要 ${cost}，当前 ${this.state.data.tickets}。`));
-      return;
-    }
-    this.state.addTickets(-cost);
-    for (const s of queued) {
-      s.purchased = true;
-      this.state.data.purchasedForElevator.push({ id: s.id, name: s.name, color: s.color });
-    }
-    this.rebuildShopShelves();
-    this.sound.playCashRegister();
-    this.ui.toast(i18n.pick(`Bought ${queued.length} item(s)! Sketchy Guy will hand them over in the casino elevator.`, `已购买 ${queued.length} 件道具！电梯里的神秘人会交给你。`));
+    this.state.setHeldItem(null);
+    this.getNet?.()?.sendLobbyRequest('shop_buy', { slotIndices: queued.map((s) => s.slotIndex) });
   }
 
   buildClothingShop() {

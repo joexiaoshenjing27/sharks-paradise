@@ -86,6 +86,12 @@ export class HudManager {
       if (summary.met) this.openSummaryModal(summary);
       else this.openPunishmentModal(summary);
     });
+    this.state.on('phaseChanged', (ph) => {
+      if ((this.activeModal === 'summary' || this.activeModal === 'punishment') && ph !== 'summary' && ph !== 'punishment') {
+        this.modalLocked = false;
+        this.closeModal();
+      }
+    });
   }
 
   cacheEls() {
@@ -355,15 +361,14 @@ export class HudManager {
     this.openModal('summary', i18n.t('summary.title', { day: summary.day }), html, (root) => {
       this.drawPnlGraph(root.querySelector('#pnl-canvas'), summary.pnlHistory, summary.quota);
       root.querySelector('#btn-next-day').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('next_day');
+          this.toast(i18n.pick('Requested host to start next day…', '已请求房主进入下一天…'));
+          return;
+        }
         this.modalLocked = false;
         this.closeModal();
-        if (this.state.isAuthority()) {
-          const net = this.getNet?.();
-          this.state.advanceToNextDay(net?.getPlayerCount?.() || 1);
-          if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
-        } else {
-          this.getNet?.()?.sendLobbyRequest('next_day');
-        }
+        this.getNet?.()?.sendLobbyRequest('next_day');
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.sound.playCardboardOut();
         this.toast(i18n.t('toasts.welcomeDay', { day: this.state.data.day, quota: formatMoney(this.state.data.quota) }));
@@ -435,9 +440,14 @@ export class HudManager {
     `;
     this.openModal('punishment', i18n.t('summary.punishmentTitle'), html, (root) => {
       root.querySelector('#btn-restart-run').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('restart_run');
+          this.toast(i18n.pick('Requested host to restart run…', '已请求房主重新开始…'));
+          return;
+        }
         this.modalLocked = false;
         this.closeModal();
-        this.state.resetRun();
+        this.getNet?.()?.sendLobbyRequest('restart_run');
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.toast(i18n.t('toasts.freshRun'));
       });
@@ -682,9 +692,13 @@ export class HudManager {
     `;
     this.openModal('ending', endings.title, html, (root) => {
       root.querySelector('#btn-end-newrun').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('restart_run');
+          return;
+        }
         this.modalLocked = false;
         this.closeModal();
-        this.state.resetRun();
+        this.getNet?.()?.sendLobbyRequest('restart_run');
       });
     }, true);
   }
@@ -714,21 +728,7 @@ export class HudManager {
     `;
     this.openModal('phone', i18n.pick('📞 Loan Shark Hotline', '📞 高利贷鲨鱼热线'), html, (root) => {
       root.querySelector('#btn-reroll-challenge').addEventListener('click', () => {
-        if (!this.state.isAuthority()) {
-          this.getNet?.()?.sendLobbyRequest('challenge_reroll');
-          setTimeout(() => { if (this.activeModal === 'phone') this.openPhoneModal(); }, 250);
-          return;
-        }
-        if (this.state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
-          this.sound.playError();
-          this.toast(i18n.pick('Not enough Tickets to reroll challenge!', '奖券不足，无法刷新挑战！'));
-          return;
-        }
-        this.state.addTickets(-CONFIG.SHOP.CHALLENGE_REROLL_COST);
-        this.state.data.challengeRerolls++;
-        this.state.rollChallenge();
-        this.sound.playCashRegister();
-        this.openPhoneModal();
+        this.getNet?.()?.sendLobbyRequest('challenge_reroll');
       });
     });
   }
@@ -759,27 +759,21 @@ export class HudManager {
         btn.addEventListener('click', () => {
           const key = btn.dataset.sell;
           const info = CONFIG.BODY_PARTS[key];
-          this.state.setBodyPart(key, false);
-          if (this.state.isAuthority()) this.state.addTickets(info.sellTickets, 'Body Shredder');
-          else this.getNet?.()?.sendLobbyRequest('body_shredder_sell', { value: info.sellTickets });
-          this.sound.playShredder();
-          this.openShredderModal();
+          if (!info || !this.state.data.bodyParts[key]) return;
+          this.getNet?.()?.sendLobbyRequest('body_shredder_sell', { partKey: key, value: info.sellTickets });
         });
       });
       root.querySelectorAll('[data-buy]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const key = btn.dataset.buy;
           const info = CONFIG.BODY_PARTS[key];
+          if (!info || this.state.data.bodyParts[key]) return;
           if (this.state.data.tickets < info.buybackTickets) {
             this.sound.playError();
             this.toast(i18n.pick(`Need ${info.buybackTickets} Tickets!`, `需要 ${info.buybackTickets} 张奖券！`));
             return;
           }
-          if (this.state.isAuthority()) this.state.addTickets(-info.buybackTickets, 'Body Restore');
-          else this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { cost: info.buybackTickets });
-          this.state.setBodyPart(key, true);
-          this.sound.playCashRegister();
-          this.openShredderModal();
+          this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { partKey: key, cost: info.buybackTickets });
         });
       });
     });
@@ -865,12 +859,12 @@ export class HudManager {
         btn.addEventListener('click', () => {
           const [type, id, priceStr] = btn.dataset.buyCos.split(':');
           const price = Number(priceStr);
-          if (this.state.data.tickets < price) { this.sound.playError(); this.toast(`Need ${price} Tickets!`); return; }
-          if (this.state.isAuthority()) this.state.addTickets(-price, 'Wardrobe');
-          else this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { cost: price });
-          if (type === 'hat') { c.ownedHats.push(id); c.equippedHat = id; } else if (type === 'outfit') { c.ownedOutfits.push(id); c.equippedOutfit = id; } else { c.ownedAccessories.push(id); c.equippedAccessory = id; }
-          this.sound.playCashRegister();
-          this.openWardrobeModal();
+          if (this.state.data.tickets < price) {
+            this.sound.playError();
+            this.toast(i18n.pick(`Need ${price} Tickets!`, `需要 ${price} 张奖券！`));
+            return;
+          }
+          this.getNet?.()?.sendLobbyRequest('wardrobe_buy', { type, id, price });
         });
       });
     });
@@ -1127,11 +1121,42 @@ export class HudManager {
         </div>
       </div>
     `, (root) => {
-      root.querySelector('#dbg-money').addEventListener('click', () => { if (!this.state.isAuthority()) return this.toast('Host only!'); this.state.addBalance(500, 'Debug'); this.sound.playCashRegister(); });
-      root.querySelector('#dbg-tix').addEventListener('click', () => { if (!this.state.isAuthority()) return this.toast('Host only!'); this.state.addTickets(5, 'Debug'); this.sound.playCashRegister(); });
-      root.querySelectorAll('[data-jump-floor]').forEach((b) => b.addEventListener('click', () => { this.state.answerPhone(); this.closeModal(); this.state.jumpToFloorForDebug(Number(b.dataset.jumpFloor)); }));
-      root.querySelector('#dbg-day13').addEventListener('click', () => { this.closeModal(); this.state.jumpToDay13ForDebug(); });
-      root.querySelector('#dbg-timer10').addEventListener('click', () => { this.state.data.timerRemaining = 10; this.state.emit('stateChanged', this.state.data); this.toast('Timer set to 10s!'); });
+      root.querySelector('#dbg-money').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.state.addBalance(500, 'Debug');
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastBankEvent(500, 'Debug');
+        this.sound.playCashRegister();
+      });
+      root.querySelector('#dbg-tix').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.state.addTickets(5, 'Debug');
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastBankEvent(0, 'Debug', null, 5);
+        this.sound.playCashRegister();
+      });
+      root.querySelectorAll('[data-jump-floor]').forEach((b) => b.addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        const net = this.getNet?.();
+        this.state.answerPhone();
+        this.closeModal();
+        this.state.jumpToFloorForDebug(Number(b.dataset.jumpFloor), net?.getPlayerCount?.() || 1);
+        if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
+      }));
+      root.querySelector('#dbg-day13').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.closeModal();
+        this.state.jumpToDay13ForDebug();
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
+      });
+      root.querySelector('#dbg-timer10').addEventListener('click', () => {
+        if (!this.state.isAuthority()) return this.toast(i18n.pick('Host only!', '仅限房主操作！'));
+        this.state.setTimerRemainingForDebug(10);
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastStateSnapshot();
+        this.toast(i18n.pick('Timer set to 10s!', '倒计时已设为 10 秒！'));
+      });
       root.querySelector('#dbg-ragdoll').addEventListener('click', () => { this.getLobby()?.resetRagdolls(); this.toast('Ragdoll reset!'); });
       root.querySelector('#dbg-bot').addEventListener('click', () => { this.getNet?.()?.spawnTestBot(); this.toast('Spawned simulated Co-op teammate with cosmetics & missing eye!'); });
       root.querySelector('#dbg-vfx').addEventListener('click', () => {
@@ -1181,6 +1206,42 @@ export class HudManager {
         }, 20);
       });
     });
+  }
+
+  handleLobbyResult(msg) {
+    if (!msg) return;
+    if (!msg.ok) return;
+    const { action, payload } = msg;
+    if (action === 'challenge_reroll') {
+      this.sound.playCashRegister();
+      if (this.activeModal === 'phone') this.openPhoneModal();
+    } else if (action === 'body_shredder_sell' && payload?.partKey) {
+      this.state.setBodyPart(payload.partKey, false);
+      this.sound.playShredder();
+      if (this.activeModal === 'shredder') this.openShredderModal();
+    } else if (action === 'body_shredder_buy' && payload?.partKey) {
+      this.state.setBodyPart(payload.partKey, true);
+      this.sound.playCashRegister();
+      if (this.activeModal === 'shredder') this.openShredderModal();
+    } else if (action === 'wardrobe_buy' && payload?.type && payload?.id) {
+      const c = this.state.data.cosmetics;
+      if (payload.type === 'hat') {
+        if (!c.ownedHats.includes(payload.id)) c.ownedHats.push(payload.id);
+        c.equippedHat = payload.id;
+      } else if (payload.type === 'outfit') {
+        if (!c.ownedOutfits.includes(payload.id)) c.ownedOutfits.push(payload.id);
+        c.equippedOutfit = payload.id;
+      } else {
+        c.ownedAccessories = c.ownedAccessories || ['none'];
+        if (!c.ownedAccessories.includes(payload.id)) c.ownedAccessories.push(payload.id);
+        c.equippedAccessory = payload.id;
+      }
+      this.state.emit('stateChanged', this.state.data);
+      this.sound.playCashRegister();
+      if (this.activeModal === 'wardrobe') this.openWardrobeModal();
+    } else if (action === 'shop_reroll' || action === 'shop_buy') {
+      this.sound.playCashRegister();
+    }
   }
 
   showBankDelta(msg) {

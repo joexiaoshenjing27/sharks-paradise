@@ -41,62 +41,64 @@ export class StreetCrapsController extends MachineBase {
       roughness: 0.45,
     }), false);
 
-    // Register clickable felt zones (LMB selects & stacks chip, RMB removes chip)
+    // Register clickable felt zones (selects bet type; bet amount comes from 4x3 keypad)
     for (const z of this.model.betZones) {
       this.registerControlMesh(z.mesh, {
-        label: () => i18n.pick(`Bet ${z.en}`, `押注 ${z.zh}`),
+        label: () => i18n.pick(`Select ${z.en}`, `选择押注 ${z.zh}`),
         onInteract: () => {
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
+          if (!this.canLocalUseKeypad()) return;
           this.enterBettingState();
-          if (this.selectedBetId === z.id) {
-            this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
-          } else {
-            this.selectedBetId = z.id;
-          }
+          this.selectedBetId = z.id;
           this.syncZoneHighlightAndChips();
           this.playMachineTone(860, 0.035, 'triangle', 0.09);
-          this.redrawBetScreen();
-        },
-        onSecondary: () => {
-          if (this.roundActive) return;
-          this.enterBettingState();
-          this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-          this.syncZoneHighlightAndChips();
-          this.playMachineTone(520, 0.035, 'sine', 0.08);
+          this.broadcastKeypadState();
           this.redrawBetScreen();
         },
       });
     }
 
-    // Override PLAY round button so it can also trigger subsequent Point rolls during PLAYING
-    const playCtrl = this.buttonMap.get('PLAY');
-    if (playCtrl) {
-      this.interact.unregister(playCtrl.mesh);
-      this.registerControlMesh(playCtrl.mesh, {
-        label: () => (this.awaitingPointRoll
-          ? i18n.pick(`Roll for Point ${this.currentPoint}`, `继续掷骰 (点数 ${this.currentPoint})`)
-          : i18n.pick('Roll Dice', '掷骰')),
-        onInteract: () => {
-          if (this.awaitingPointRoll && !this.rollAnim) {
-            playCtrl.press();
-            this.launchDiceRoll();
-            return;
-          }
-          if (this.roundActive) {
-            this.sound?.playError?.();
-            return;
-          }
-          playCtrl.press();
-          this.handleBetPanelInput('PLAY');
-        },
-      });
-    }
+    // Physical ROLL button on sidecar rail for subsequent Point rolls during PLAYING
+    this.rollBtn = this.addPanelButton(
+      'ROLL',
+      () => (this.awaitingPointRoll
+        ? i18n.pick(`Roll for Point ${this.currentPoint}`, `继续掷骰（点数 ${this.currentPoint}）`)
+        : i18n.pick('Roll Point Dice', '继续掷骰')),
+      'ROLL',
+      '掷骰',
+      0, 0, 0.36, 0.16, 0x16a34a, this.consoleHead,
+      () => {
+        if (this.awaitingPointRoll && !this.rollAnim) {
+          this.sendSyncedAction('ROLL');
+        } else {
+          this.sound?.playError?.();
+        }
+      },
+      false
+    );
 
     this.syncZoneHighlightAndChips();
     this.redrawBetScreen();
+  }
+
+  hasChoiceSelected() {
+    return !!this.selectedBetId;
+  }
+
+  getBetChoice() {
+    return { betId: this.selectedBetId };
+  }
+
+  applyBetChoice(choice) {
+    if (choice?.betId) {
+      this.selectedBetId = choice.betId;
+      this.syncZoneHighlightAndChips();
+    }
+  }
+
+  applySyncedAction(action) {
+    if (action === 'ROLL' && this.awaitingPointRoll && !this.rollAnim) {
+      this.launchDiceRoll();
+    }
   }
 
   syncZoneHighlightAndChips() {

@@ -26,9 +26,10 @@ export class RouletteController extends MachineBase {
     this.model = buildRouletteModel();
     this.mechanismMount.add(this.model.group);
 
-    // Per-spot bets: Map<spotId, { amount, chips: THREE.Mesh[] }>
+    // Selected spots (choice on machine; total bet amount comes from 4x3 keypad)
     this.feltBets = new Map();
-    this.lastBetsSnapshot = new Map([['red', this.betAmount]]);
+    this.selectedSpots = new Set();
+    this.lastBetsSnapshot = new Map();
     this.lastResultText = '';
 
     // Shared chip geometry & materials
@@ -40,15 +41,15 @@ export class RouletteController extends MachineBase {
       MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: createChipTexture('#facc15', '#0f172a'), roughness: 0.45 }), false),
     ];
 
-    // Register every clickable felt spot (LMB add chip, RMB remove top chip)
+    // Register every clickable felt spot (LMB select/toggle spot, RMB remove spot)
     for (const spot of this.model.feltSpots) {
       this.registerControlMesh(spot.mesh, {
         label: () => {
-          const cur = this.feltBets.get(spot.id)?.amount || 0;
+          const picked = this.selectedSpots.has(spot.id);
           const name = i18n.pick(spot.enLabel, spot.zhLabel);
-          return cur > 0
-            ? `${name} (${i18n.formatMoney(cur)})`
-            : i18n.pick(`Bet ${name}`, `押注 ${name}`);
+          return picked
+            ? i18n.pick(`${name} (Selected)`, `${name}（已选）`)
+            : i18n.pick(`Select ${name}`, `选择 ${name}`);
         },
         onInteract: () => this.addChipToSpot(spot),
         onSecondary: () => this.removeChipFromSpot(spot),
@@ -68,57 +69,27 @@ export class RouletteController extends MachineBase {
   }
 
   addChipToSpot(spot) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return;
-    }
+    if (!this.canLocalUseKeypad()) return;
     this.enterBettingState();
-    const step = this.betStep;
-    const totalAfter = this.getTotalFeltBet() + step;
-    const maxAllowed = Math.min(this.getEffectiveMaxBet(), this.state.data.balance);
-    if (totalAfter > maxAllowed) {
-      this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(maxAllowed)}`, `最大下注 ${i18n.formatMoney(maxAllowed)}`));
+
+    if (this.selectedSpots.has(spot.id)) {
+      this.removeChipFromSpot(spot);
       return;
     }
-
-    let rec = this.feltBets.get(spot.id);
-    if (!rec) {
-      rec = { amount: 0, chips: [], spot };
-      this.feltBets.set(spot.id, rec);
-    }
-    rec.amount += step;
-
-    const mat = this.chipMats[rec.chips.length % this.chipMats.length];
-    const chip = new THREE.Mesh(this.chipGeo, mat);
-    chip.position.set(
-      spot.x + (Math.random() - 0.5) * 0.004,
-      0.909 + rec.chips.length * 0.0075,
-      spot.z + (Math.random() - 0.5) * 0.004
-    );
-    this.model.chipLayer.add(chip);
-    rec.chips.push(chip);
-
-    this.betAmount = this.getTotalFeltBet();
-    this.playMachineTone(920 + rec.chips.length * 45, 0.035, 'triangle', 0.10);
+    this.selectedSpots.add(spot.id);
+    this.rebuildSpotChips(this.typedAmount || this.floorCfg?.minBet || 50);
+    this.playMachineTone(920 + this.selectedSpots.size * 45, 0.035, 'triangle', 0.10);
+    this.broadcastKeypadState();
     this.redrawBetScreen();
   }
 
   removeChipFromSpot(spot) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return;
-    }
-    const rec = this.feltBets.get(spot.id);
-    if (!rec || rec.chips.length === 0) return;
-    const chip = rec.chips.pop();
-    this.model.chipLayer.remove(chip);
-    rec.amount = Math.max(0, rec.amount - this.betStep);
-    if (rec.chips.length === 0 || rec.amount <= 0) {
-      this.feltBets.delete(spot.id);
-    }
-    const tot = this.getTotalFeltBet();
-    if (tot > 0) this.betAmount = tot;
+    if (!this.canLocalUseKeypad()) return;
+    if (!this.selectedSpots.has(spot.id)) return;
+    this.selectedSpots.delete(spot.id);
+    this.rebuildSpotChips(this.typedAmount || this.floorCfg?.minBet || 50);
     this.playMachineTone(520, 0.035, 'sine', 0.08);
+    this.broadcastKeypadState();
     this.redrawBetScreen();
   }
 
@@ -129,34 +100,17 @@ export class RouletteController extends MachineBase {
     this.feltBets.clear();
   }
 
-  ensureFeltChipsForQuickSpin(wager) {
-    if (this.getTotalFeltBet() > 0) return;
-    // Auto-place player's bet on Red (or previous spot) so SPIN button always works physically
-    const fallbackId = this.lastBetsSnapshot.keys().next().value || 'red';
-    const spot = this.model.feltSpots.find((s) => s.id === fallbackId) || this.model.feltSpots.find((s) => s.id === 'red');
-    if (!spot) return;
-    const chips = [];
-    const stackCount = Math.min(8, Math.max(1, Math.round(wager / Math.max(10, this.betStep))));
-    for (let i = 0; i < stackCount; i++) {
-      const chip = new THREE.Mesh(this.chipGeo, this.chipMats[i % this.chipMats.length]);
-      chip.position.set(spot.x, 0.909 + i * 0.0075, spot.z);
-      this.model.chipLayer.add(chip);
-      chips.push(chip);
-    }
-    this.feltBets.set(spot.id, { amount: wager, chips, spot });
-  }
-
-  getBetChoice() {
-    const entries = [];
-    for (const [id, rec] of this.feltBets.entries()) entries.push([id, rec.amount]);
-    return { felt: entries };
-  }
-  applyBetChoice(choice) {
-    if (!choice?.felt || !choice.felt.length) return;
+  rebuildSpotChips(totalWager) {
     this.clearAllFeltChips();
-    for (const [id, amt] of choice.felt) {
+    const ids = Array.from(this.selectedSpots);
+    if (ids.length === 0) return;
+    const baseAmt = Math.floor(totalWager / ids.length);
+    let rem = totalWager - baseAmt * ids.length;
+    for (const id of ids) {
       const spot = this.model.feltSpots.find((s) => s.id === id);
       if (!spot) continue;
+      const amt = baseAmt + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem--;
       const chips = [];
       const stackCount = Math.min(8, Math.max(1, Math.round(amt / Math.max(10, this.betStep))));
       for (let i = 0; i < stackCount; i++) {
@@ -169,8 +123,24 @@ export class RouletteController extends MachineBase {
     }
   }
 
+  hasChoiceSelected() {
+    return this.selectedSpots.size > 0;
+  }
+
+  getBetChoice() {
+    return { spots: Array.from(this.selectedSpots) };
+  }
+
+  applyBetChoice(choice) {
+    if (Array.isArray(choice?.spots)) {
+      this.selectedSpots = new Set(choice.spots);
+      this.rebuildSpotChips(this.betAmount || this.floorCfg?.minBet || 50);
+    }
+  }
+
   startPhysicalRound(wager, isAllIn) {
-    this.ensureFeltChipsForQuickSpin(wager);
+    if (this.selectedSpots.size === 0) this.selectedSpots.add('red');
+    this.rebuildSpotChips(wager);
     const betMap = new Map();
     for (const [id, rec] of this.feltBets.entries()) betMap.set(id, rec.amount);
     this.lastBetsSnapshot = new Map(betMap);

@@ -142,41 +142,10 @@ export class ElevatorScene {
       onInteract: () => {
         if (this.state.data.sketchyCollected) {
           this.sound.playClick();
-          this.ui.toast('Sketchy Guy: "Pocket is empty, pal. Hit the tables!"');
+          this.ui.toast(i18n.pick('Sketchy Guy: "Pocket is empty, pal. Hit the tables!"', '可疑家伙：“口袋空啦伙计，快去玩牌桌吧！”'));
           return;
         }
-        if (!this.state.isAuthority()) {
-          // Guest receives local copy of purchased items + notifies host
-          const pending = this.state.data.purchasedForElevator || [];
-          const handed = [];
-          for (const raw of pending) {
-            const entry = this.state.grantItem(raw.id);
-            if (entry) handed.push(entry);
-          }
-          if (handed.length > 0) {
-            this.sound.playCashRegister();
-            this.ui.toast(i18n.pick(
-              `Sketchy Guy handed over: ${handed.map(i => i.name).join(', ')}!`,
-              `可疑家伙交给了你：${handed.map(i => i.name).join('、')}！`
-            ));
-          } else {
-            this.sound.playClick();
-            this.ui.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
-          }
-          this.getNet?.()?.sendLobbyRequest?.('collect_sketchy');
-          return;
-        }
-        const items = this.state.collectFromSketchy();
-        if (items.length > 0) {
-          this.sound.playCashRegister();
-          this.ui.toast(i18n.pick(
-            `Sketchy Guy handed over: ${items.map(i => i.name).join(', ')}!`,
-            `可疑家伙交给了你：${items.map(i => i.name).join('、')}！`
-          ));
-        } else {
-          this.sound.playClick();
-          this.ui.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
-        }
+        this.getNet?.()?.sendLobbyRequest?.('collect_sketchy');
       },
     });
 
@@ -245,9 +214,15 @@ export class CasinoFloorScene {
     this.quickRng = new SeededRNG(state.data.daySeed + '::quick_keypad');
     this.roundSeq = 0;
     this.animTime = 0;
+    this._frustum = new THREE.Frustum();
+    this._projMatrix = new THREE.Matrix4();
+    this._boundSphere = new THREE.Sphere(new THREE.Vector3(), 3.2);
 
     this.state.on('layoutChanged', () => {
       if (this.root.visible) this.rebuildSeededTables();
+    });
+    this.state.on('machineModifiersChanged', () => {
+      this.syncMachineModifiersFromState();
     });
 
     this.buildRoom();
@@ -310,6 +285,8 @@ export class CasinoFloorScene {
         }
         this.sound.playElevatorDing();
         this.state.settleDay('early_exit');
+        const net = this.getNet?.();
+        if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
       },
     });
   }
@@ -383,6 +360,10 @@ export class CasinoFloorScene {
           hilo:             { w: 1.78, h: 2.05, d: 1.15, px: 1.38, pz: 0.54, pr: -0.36 },
           keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.56, pr: -0.36 },
           plinko:           { w: 1.85, h: 2.40, d: 1.12, px: 1.42, pz: 0.54, pr: -0.36 },
+          dragon_tower:     { w: 1.95, h: 2.40, d: 1.35, px: 1.44, pz: 0.56, pr: -0.36 },
+          poker_1p:         { w: 2.25, h: 1.85, d: 1.35, px: 1.52, pz: 0.58, pr: -0.36 },
+          mine_sweeper:     { w: 2.00, h: 2.15, d: 1.35, px: 1.48, pz: 0.56, pr: -0.36 },
+          baccarat:         { w: 2.35, h: 1.85, d: 1.40, px: 1.54, pz: 0.60, pr: -0.36 },
         };
         const dims = dimsMap[gameId] || { w: 3.55, h: 2.60, d: 2.35, px: 1.72, pz: 0.68, pr: -0.32 };
         this.physics.addStaticBox(slot.x, dims.h * 0.5, slot.z, dims.w, dims.h, dims.d, slot.rotY, 'casino');
@@ -393,6 +374,26 @@ export class CasinoFloorScene {
         this.physics.addStaticBox(kx, 0.72, kz, 0.76, 1.45, 0.68, slot.rotY + dims.pr, 'casino');
       }
     });
+    this.syncMachineModifiersFromState();
+  }
+
+  syncMachineModifiersFromState() {
+    const tased = this.state.data.taserMachines || [];
+    const goldId = this.state.data.goldenChipMachine || null;
+    for (const m of this.machines) {
+      const nextTaser = tased.includes(m.machineId) || tased.includes(m.gameId);
+      const nextGold = goldId === m.machineId;
+      if (m.taserBoostActive !== nextTaser || m.goldenChipActive !== nextGold) {
+        m.taserBoostActive = nextTaser;
+        m.goldenChipActive = nextGold;
+        if (nextGold && !m.roundActive) {
+          const maxB = m.getEffectiveMaxBet();
+          m.typedAmount = maxB;
+          m.betAmount = maxB;
+        }
+        m.redrawBetScreen();
+      }
+    }
   }
 
   createTableProp(entry, floorCfg) {
@@ -482,35 +483,89 @@ export class CasinoFloorScene {
   }
 
   // ---- Host-Authoritative Machine & Round Sync ----
+  handleHostKeypadFocus(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    if (!machine) return { rejected: false };
+    if (machine.roundActive) {
+      return {
+        rejected: true,
+        reason: i18n.pick(`In use by ${machine.reservedPlayerName || 'Player'}`, `使用中：${machine.reservedPlayerName || '玩家'}`),
+        currentState: machine.getKeypadSyncPayload(),
+      };
+    }
+    if (msg.reservedBy !== null && machine.reservedPlayerId && machine.reservedPlayerId !== msg.playerId) {
+      return {
+        rejected: true,
+        reason: i18n.pick(`In use by ${machine.reservedPlayerName}`, `使用中：${machine.reservedPlayerName}`),
+        currentState: machine.getKeypadSyncPayload(),
+      };
+    }
+    machine.applyRemoteKeypadState(msg);
+    return { rejected: false };
+  }
+
+  releasePlayerReservations(peerId) {
+    const net = this.getNet?.();
+    for (const m of this.machines) {
+      if (m.reservedPlayerId === peerId && !m.roundActive) {
+        m.machineState = 'IDLE';
+        m.reservedPlayerId = null;
+        m.reservedPlayerName = '';
+        m.typedAmount = 0;
+        m.redrawBetScreen();
+        if (net?.role === 'host') {
+          net.broadcast({
+            type: 'KEYPAD_STATE',
+            machineId: m.machineId,
+            reservedBy: null,
+            reservedName: '',
+            typedAmount: 0,
+            statusKind: 'available',
+          });
+        }
+      }
+    }
+  }
+
   handleHostBetRequest(req) {
     const machine = this.machineById.get(req.machineId);
     const reject = (reason) => {
       if (req.replyConn?.open) {
-        req.replyConn.send({ type: 'BET_REJECTED', requestId: req.requestId, machineId: req.machineId, reason });
+        req.replyConn.send({ type: 'BET_REJECTED', requestId: req.requestId, machineId: req.machineId, reason, midRound: false });
       } else {
-        machine?.showBetRejected(reason);
+        machine?.showBetRejected(reason, false);
       }
     };
     if (!machine) return reject(i18n.pick('Machine not found', '未找到机台'));
-    if (machine.roundActive) return reject(i18n.pick('Machine busy', '机台正在游戏中'));
+    if (machine.roundActive) {
+      return reject(i18n.pick(`In use by ${machine.reservedPlayerName || 'Player'}`, `使用中：${machine.reservedPlayerName || '玩家'}`));
+    }
+    if (machine.reservedPlayerId && machine.reservedPlayerId !== req.playerId) {
+      return reject(i18n.pick(`In use by ${machine.reservedPlayerName}`, `使用中：${machine.reservedPlayerName}`));
+    }
 
     const fc = this.state.getFloorConfig();
     const minB = fc.minBet || 50;
     const maxB = machine.getEffectiveMaxBet();
     const wager = Math.round(req.amount || 0);
-    const isGolden = !!req.goldenChip && machine.goldenChipActive;
+    const isGolden = !!req.goldenChip && (machine.goldenChipActive || this.state.data.goldenChipMachine === req.machineId);
 
     if (!isGolden) {
-      if (wager < Math.min(minB, this.state.data.balance) || wager <= 0) {
-        return reject(i18n.pick(`Min bet ${i18n.formatMoney(minB)}`, `最小下注 ${i18n.formatMoney(minB)}`));
+      if (wager <= 0 || wager < Math.min(minB, this.state.data.balance)) {
+        return reject(i18n.pick('Below minimum', '低于最小下注额'));
       }
       if (wager > maxB) {
-        return reject(i18n.pick(`Max bet ${i18n.formatMoney(maxB)}`, `最大下注 ${i18n.formatMoney(maxB)}`));
+        return reject(i18n.pick('Above maximum', '超过最大下注额'));
       }
       if (wager > this.state.data.balance) {
-        return reject(i18n.pick('Insufficient funds', '余额不足'));
+        return reject(i18n.pick('Not enough money in the bank', '账户余额不足'));
       }
       this.state.addBalance(-wager, null, req.playerName);
+    } else {
+      if (this.state.data.goldenChipMachine === req.machineId) {
+        this.state.data.goldenChipMachine = null;
+      }
+      machine.goldenChipActive = false;
     }
 
     const roundSeed = `${this.state.data.daySeed}::${req.machineId}::${++this.roundSeq}`;
@@ -529,7 +584,7 @@ export class CasinoFloorScene {
 
     const net = this.getNet?.();
     if (net?.role === 'host') {
-      net.broadcastBankEvent(-wager, i18n.tableName(machine.gameId), req.playerName);
+      net.broadcastBankEvent(isGolden ? 0 : -wager, i18n.tableName(machine.gameId), req.playerName);
       net.broadcast(payload);
     }
     this.handleClientRoundStart(payload);
@@ -540,11 +595,15 @@ export class CasinoFloorScene {
     if (!machine || !machine.roundActive || machine.activePlayerId !== req.playerId) return;
 
     if (req.action === 'DOUBLE' && machine.hand) {
+      if (machine.hand.phase !== 'PLAYER_TURN' || machine.hand.playerCards.length !== 2 || machine.hand.doubled) {
+        return;
+      }
       if (this.state.data.balance < machine.hand.wager) {
+        const reason = i18n.pick('Not enough money in the bank', '账户余额不足');
         if (req.replyConn?.open) {
-          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason: i18n.pick('Insufficient funds to Double', '余额不足，无法加倍') });
+          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason, midRound: true });
         } else {
-          machine.showBetRejected(i18n.pick('Insufficient funds to Double', '余额不足，无法加倍'));
+          machine.showBetRejected(reason, true);
         }
         return;
       }
@@ -581,9 +640,15 @@ export class CasinoFloorScene {
     machine.applySyncedAction(msg.action, msg.data);
   }
 
+  handleClientRoundEnd(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    if (!machine) return;
+    machine.applyAuthoritativeRoundEnd?.(msg);
+  }
+
   handleClientBetRejected(msg) {
     const machine = this.machineById.get(msg.machineId);
-    machine?.showBetRejected(msg.reason);
+    machine?.showBetRejected(msg.reason, !!msg.midRound);
   }
 
   handleClientKeypadState(msg) {
@@ -595,7 +660,7 @@ export class CasinoFloorScene {
     let best = null;
     for (const t of this.tablePositions) {
       const dist = Math.hypot(pos.x - t.x, pos.z - t.z);
-      if (!best || dist < best.dist) best = { gameId: t.gameId, dist };
+      if (!best || dist < best.dist) best = { machineId: t.machineId, gameId: t.gameId, dist };
     }
     return best;
   }
@@ -607,7 +672,22 @@ export class CasinoFloorScene {
 
   update(dt) {
     if (!this.root.visible) return;
-    for (const m of this.machines) m.update(dt);
+    const cam = this.player?.camera;
+    let frustumReady = false;
+    if (cam) {
+      this._projMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this._frustum.setFromProjectionMatrix(this._projMatrix);
+      frustumReady = true;
+    }
+    for (const m of this.machines) {
+      let isOffScreen = false;
+      if (frustumReady) {
+        this._boundSphere.center.copy(m.getWorldPos());
+        this._boundSphere.center.y += 1.2;
+        isOffScreen = !this._frustum.intersectsSphere(this._boundSphere);
+      }
+      m.update(dt, isOffScreen);
+    }
     this.animTime += dt;
     if (this.animatedProps.roulette) this.animatedProps.roulette.rotation.y += dt * 1.4;
     if (this.animatedProps.wheel_of_fortune) this.animatedProps.wheel_of_fortune.rotation.y += dt * 0.9;
