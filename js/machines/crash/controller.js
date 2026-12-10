@@ -36,7 +36,7 @@ export class CrashController extends MachineBase {
       'EJECT / CASH OUT',
       '弹射提现',
       0, 0, 0.56, 0.125, 0xdc2626, this.model.ejectDeck,
-      () => this.onCashOutPressed(),
+      () => this.sendSyncedAction('EJECT'),
       false
     );
 
@@ -71,6 +71,10 @@ export class CrashController extends MachineBase {
     this.playMachineTone(220, 0.16, 'sawtooth', 0.12, 460);
     this.model.liveScreen.redraw({ mult: 1.0, state: 'FLYING', history: [1.0] });
     this.redrawBetScreen();
+  }
+
+  applySyncedAction(action) {
+    if (action === 'EJECT') this.onCashOutPressed();
   }
 
   onCashOutPressed() {

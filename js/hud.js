@@ -134,7 +134,13 @@ export class HudManager {
     this.el.startBtn.addEventListener('click', () => {
       this.sound.ensure();
       this.sound.playClick();
+      this.el.startBtn.blur();
       this.el.startOverlay.classList.add('hidden');
+      if (this.state.data.inCardboardBox) {
+        this.state.data.inCardboardBox = false;
+        this.player.teleport(0, 0.1, 8.2);
+      }
+      this.player.domElement?.focus?.({ preventScroll: true });
       this.player.setPaused(false, { relock: true, viaEsc: false });
       this.toast(i18n.t('toasts.welcomeLobby'));
     });
@@ -351,7 +357,13 @@ export class HudManager {
       root.querySelector('#btn-next-day').addEventListener('click', () => {
         this.modalLocked = false;
         this.closeModal();
-        this.state.advanceToNextDay();
+        if (this.state.isAuthority()) {
+          const net = this.getNet?.();
+          this.state.advanceToNextDay(net?.getPlayerCount?.() || 1);
+          if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
+        } else {
+          this.getNet?.()?.sendLobbyRequest('next_day');
+        }
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.sound.playCardboardOut();
         this.toast(i18n.t('toasts.welcomeDay', { day: this.state.data.day, quota: formatMoney(this.state.data.quota) }));
@@ -439,10 +451,46 @@ export class HudManager {
 
   updateCoopBadge(status) {
     if (!this.el.btnCoop) return;
+    const sigDot = status.signal === 'red' ? '🔴' : (status.signal === 'yellow' ? '🟡' : '🟢');
+    const pingStr = status.role === 'client' && status.pingMs > 0 ? ` · ${status.pingMs}ms` : '';
     const tag = status.role === 'host'
-      ? `${i18n.pick('Host', '房主')} ${status.roomCode}`
-      : (status.role === 'client' ? `${i18n.pick('Room', '房间')} ${status.roomCode}` : i18n.t('hud.coopBtn'));
-    this.el.btnCoop.textContent = `👥 ${tag} (${status.playerCount}/${status.maxPlayers})`;
+      ? `${sigDot} ${i18n.pick('Host', '房主')} ${status.roomCode}`
+      : (status.role === 'client' ? `${sigDot} ${i18n.pick('Guest', '成员')} ${status.roomCode}` : i18n.t('hud.coopBtn'));
+    this.el.btnCoop.textContent = `👥 ${tag} (${status.playerCount}/${status.maxPlayers}${pingStr})`;
+
+    const rs = status.readyState;
+    if (status.role !== 'offline' && rs && rs.readyCount > 0 && rs.zone) {
+      const cd = rs.countdown > 0 ? ` · ${rs.countdown}s` : '';
+      this.setReadyBanner(i18n.pick(
+        `⏳ Waiting for players ${rs.readyCount}/${rs.totalPlayers}${cd}`,
+        `⏳ 等待玩家就绪 ${rs.readyCount}/${rs.totalPlayers}${cd}`
+      ));
+    } else {
+      this.setReadyBanner(null);
+    }
+    if (this.activeModal === 'coop' && !this._refreshingCoop) {
+      this._refreshingCoop = true;
+      setTimeout(() => {
+        this._refreshingCoop = false;
+        if (this.activeModal === 'coop') this.openCoopModal();
+      }, 60);
+    }
+  }
+
+  setReadyBanner(text) {
+    let el = document.getElementById('sp-ready-banner');
+    if (!text) {
+      if (el) el.classList.add('hidden');
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sp-ready-banner';
+      el.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-amber-400/95 text-slate-950 font-black text-xs shadow-lg pointer-events-none';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.remove('hidden');
   }
 
   openCoopModal() {
@@ -464,6 +512,7 @@ export class HudManager {
           <button id="coop-save-name" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold">${i18n.pick('Set', '设置')}</button>
         </div>
 
+        ${st.connMessage ? `<div class="px-3 py-2 rounded-lg bg-slate-900 border border-sky-500/40 text-sky-200 font-bold">${st.connMessage}</div>` : ''}
         ${st.role === 'offline' ? `
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="p-3.5 rounded-xl bg-indigo-950/70 border border-indigo-400/50 space-y-2">
@@ -665,6 +714,11 @@ export class HudManager {
     `;
     this.openModal('phone', i18n.pick('📞 Loan Shark Hotline', '📞 高利贷鲨鱼热线'), html, (root) => {
       root.querySelector('#btn-reroll-challenge').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('challenge_reroll');
+          setTimeout(() => { if (this.activeModal === 'phone') this.openPhoneModal(); }, 250);
+          return;
+        }
         if (this.state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
           this.sound.playError();
           this.toast(i18n.pick('Not enough Tickets to reroll challenge!', '奖券不足，无法刷新挑战！'));
@@ -706,7 +760,8 @@ export class HudManager {
           const key = btn.dataset.sell;
           const info = CONFIG.BODY_PARTS[key];
           this.state.setBodyPart(key, false);
-          this.state.addTickets(info.sellTickets);
+          if (this.state.isAuthority()) this.state.addTickets(info.sellTickets, 'Body Shredder');
+          else this.getNet?.()?.sendLobbyRequest('body_shredder_sell', { value: info.sellTickets });
           this.sound.playShredder();
           this.openShredderModal();
         });
@@ -720,7 +775,8 @@ export class HudManager {
             this.toast(i18n.pick(`Need ${info.buybackTickets} Tickets!`, `需要 ${info.buybackTickets} 张奖券！`));
             return;
           }
-          this.state.addTickets(-info.buybackTickets);
+          if (this.state.isAuthority()) this.state.addTickets(-info.buybackTickets, 'Body Restore');
+          else this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { cost: info.buybackTickets });
           this.state.setBodyPart(key, true);
           this.sound.playCashRegister();
           this.openShredderModal();
@@ -810,7 +866,8 @@ export class HudManager {
           const [type, id, priceStr] = btn.dataset.buyCos.split(':');
           const price = Number(priceStr);
           if (this.state.data.tickets < price) { this.sound.playError(); this.toast(`Need ${price} Tickets!`); return; }
-          this.state.addTickets(-price);
+          if (this.state.isAuthority()) this.state.addTickets(-price, 'Wardrobe');
+          else this.getNet?.()?.sendLobbyRequest('body_shredder_buy', { cost: price });
           if (type === 'hat') { c.ownedHats.push(id); c.equippedHat = id; } else if (type === 'outfit') { c.ownedOutfits.push(id); c.equippedOutfit = id; } else { c.ownedAccessories.push(id); c.equippedAccessory = id; }
           this.sound.playCashRegister();
           this.openWardrobeModal();
@@ -1070,8 +1127,8 @@ export class HudManager {
         </div>
       </div>
     `, (root) => {
-      root.querySelector('#dbg-money').addEventListener('click', () => { this.state.addBalance(500); this.sound.playCashRegister(); });
-      root.querySelector('#dbg-tix').addEventListener('click', () => { this.state.addTickets(5); this.sound.playCashRegister(); });
+      root.querySelector('#dbg-money').addEventListener('click', () => { if (!this.state.isAuthority()) return this.toast('Host only!'); this.state.addBalance(500, 'Debug'); this.sound.playCashRegister(); });
+      root.querySelector('#dbg-tix').addEventListener('click', () => { if (!this.state.isAuthority()) return this.toast('Host only!'); this.state.addTickets(5, 'Debug'); this.sound.playCashRegister(); });
       root.querySelectorAll('[data-jump-floor]').forEach((b) => b.addEventListener('click', () => { this.state.answerPhone(); this.closeModal(); this.state.jumpToFloorForDebug(Number(b.dataset.jumpFloor)); }));
       root.querySelector('#dbg-day13').addEventListener('click', () => { this.closeModal(); this.state.jumpToDay13ForDebug(); });
       root.querySelector('#dbg-timer10').addEventListener('click', () => { this.state.data.timerRemaining = 10; this.state.emit('stateChanged', this.state.data); this.toast('Timer set to 10s!'); });
@@ -1126,6 +1183,77 @@ export class HudManager {
     });
   }
 
+  showBankDelta(msg) {
+    if (!msg || !msg.delta) return;
+    const sign = msg.delta > 0 ? '+' : '-';
+    const amt = formatMoney(Math.abs(msg.delta));
+    if (msg.delta > 0) {
+      this.toast(`${sign}${amt} · ${msg.reason || ''} (${msg.byPlayer || ''})`);
+    }
+  }
+
+  openHostLeftModal(lastSnapshot) {
+    const html = `
+      <div class="space-y-4 text-sm">
+        <p class="text-rose-300 font-bold">${i18n.pick(
+          'The host has left the room. You can return to the main menu or continue this exact day solo from the last synchronized snapshot.',
+          '房主已离开房间。你可以返回主菜单，或从最后一次同步的进度快照继续单人游玩本日。'
+        )}</p>
+        <div class="flex gap-3">
+          <button id="hl-solo" class="flex-1 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black">${i18n.pick('Continue Solo from Snapshot', '从快照继续单人游玩')}</button>
+          <button id="hl-menu" class="flex-1 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-black">${i18n.pick('Main Menu', '返回主菜单')}</button>
+        </div>
+      </div>
+    `;
+    this.openModal('host_left', i18n.pick('🔌 Host Left the Room', '🔌 房主已离开房间'), html, (root) => {
+      root.querySelector('#hl-solo').addEventListener('click', () => {
+        if (lastSnapshot) this.state.applySharedSnapshot(lastSnapshot, { forceRewind: true });
+        this.closeModal();
+      });
+      root.querySelector('#hl-menu').addEventListener('click', () => {
+        this.closeModal();
+        this.state.resetRun();
+        this.el.startOverlay.classList.remove('hidden');
+        this.player.setPaused(true);
+      });
+    });
+  }
+
+  toggleNetDebugOverlay() {
+    this._netDebugOpen = !this._netDebugOpen;
+    let el = document.getElementById('sp-net-debug');
+    if (!this._netDebugOpen) {
+      if (el) el.classList.add('hidden');
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sp-net-debug';
+      el.className = 'fixed bottom-16 left-4 z-40 px-3 py-2.5 rounded-xl bg-slate-950/88 border border-sky-500/50 text-sky-200 font-mono text-[11px] leading-relaxed shadow-xl pointer-events-none';
+      document.body.appendChild(el);
+    }
+    el.classList.remove('hidden');
+    this.renderNetDebugOverlay();
+  }
+
+  renderNetDebugOverlay() {
+    if (!this._netDebugOpen) return;
+    const el = document.getElementById('sp-net-debug');
+    if (!el) return;
+    const net = this.getNet?.();
+    const d = this.state.data;
+    const cs = this.state.computeChecksum();
+    const age = net ? net.getSnapshotAgeSeconds().toFixed(1) : '0.0';
+    const ping = net ? `${net.pingMs}ms` : '0ms';
+    el.innerHTML = [
+      `<div class="text-amber-300 font-bold">NET DEBUG (F3) · ${net?.role?.toUpperCase() || 'OFFLINE'} ${net?.roomCode || ''}</div>`,
+      `Phase: <b>${d.phase}</b> | Day: <b>${d.day}</b> (F${d.floor}) | Seed: <b>${d.daySeed}</b>`,
+      `Bank: <b>${formatMoney(d.balance)}</b> | Tickets: <b>${d.tickets}</b> | Timer: <b>${Math.ceil(d.timerRemaining)}s</b>`,
+      `Last Snap: <b>${age}s ago</b> | Ping: <b>${ping}</b> | Desyncs: <b>${net?.desyncCount || 0}</b>`,
+      `Checksum: <b>${cs.hash}</b> | Machines: <b>${d.floorLayout?.length || 0}</b>`,
+    ].join('<br>');
+  }
+
   update(dt, fps) {
     const target = this.state.data.balance;
     if (Math.abs(this.displayedBalance - target) > 0.5) {
@@ -1143,6 +1271,7 @@ export class HudManager {
     }
 
     if (fps) this.el.fps.textContent = `${Math.round(fps)} ${i18n.t('hud.fpsSuffix')}`;
+    if (this._netDebugOpen) this.renderNetDebugOverlay();
     const it = this.getItems?.();
     if (it && (it.drinkTimer > 0 || it.micTimer > 0)) this.renderHotbarAndBuffs();
   }

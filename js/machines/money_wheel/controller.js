@@ -70,7 +70,7 @@ export class MoneyWheelController extends MachineBase {
       onInteract: () => {
         if (!this.roundActive) {
           this.pendingPullPower = 0.55;
-          this.tryStartRound(this.betAmount, false);
+          this.handleKeypadConfirm();
         }
       },
       onDragStart: () => {
@@ -89,7 +89,7 @@ export class MoneyWheelController extends MachineBase {
         this.pullDrag = 0;
         if (!this.roundActive && power > 0.18) {
           this.pendingPullPower = power;
-          this.tryStartRound(this.betAmount, false);
+          this.handleKeypadConfirm();
         }
       },
     });

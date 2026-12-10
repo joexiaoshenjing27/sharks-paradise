@@ -30,15 +30,15 @@ export class HiLoController extends MachineBase {
 
     this.btnHigher = this.addPanelButton(
       'HIGHER', () => i18n.pick('Guess Higher (▲)', '猜更大 (▲)'), '▲ HIGHER', '▲ 更大',
-      -0.34, 0, 0.30, 0.115, 0x16a34a, this.model.actionRail, () => this.onGuess('HIGHER'), false
+      -0.34, 0, 0.30, 0.115, 0x16a34a, this.model.actionRail, () => this.sendSyncedAction('HIGHER'), false
     );
     this.btnLower = this.addPanelButton(
       'LOWER', () => i18n.pick('Guess Lower (▼)', '猜更小 (▼)'), '▼ LOWER', '▼ 更小',
-      0.0, 0, 0.30, 0.115, 0xdc2626, this.model.actionRail, () => this.onGuess('LOWER'), false
+      0.0, 0, 0.30, 0.115, 0xdc2626, this.model.actionRail, () => this.sendSyncedAction('LOWER'), false
     );
     this.btnCashOut = this.addPanelButton(
       'CASH_OUT', () => i18n.pick('Cash Out Streak', '连胜提现'), 'CASH OUT', '提现',
-      0.34, 0, 0.30, 0.115, 0xd97706, this.model.actionRail, () => this.onCashOut(), false
+      0.34, 0, 0.30, 0.115, 0xd97706, this.model.actionRail, () => this.sendSyncedAction('CASH_OUT'), false
     );
 
     this.model.oddsScreen.redraw({});
@@ -91,6 +91,11 @@ export class HiLoController extends MachineBase {
     this.playMachineTone(640, 0.06, 'triangle', 0.09, 440);
     this.refreshOddsScreen();
     this.redrawBetScreen();
+  }
+
+  applySyncedAction(action) {
+    if (action === 'HIGHER' || action === 'LOWER') this.onGuess(action);
+    else if (action === 'CASH_OUT') this.onCashOut();
   }
 
   onGuess(guess) {

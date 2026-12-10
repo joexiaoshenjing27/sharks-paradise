@@ -78,8 +78,9 @@ const TABLE_VISUALS = {
  * Elevator Scene (Jeff Booth's Paradise) — updates floor banner dynamically.
  */
 export class ElevatorScene {
-  constructor({ scene, physics, interact, state, sound, ui, onStepOntoFloor }) {
+  constructor({ scene, physics, interact, state, sound, ui, getNet, onStepOntoFloor }) {
     this.scene = scene;
+    this.getNet = getNet;
     this.physics = physics;
     this.interact = interact;
     this.state = state;
@@ -144,13 +145,37 @@ export class ElevatorScene {
           this.ui.toast('Sketchy Guy: "Pocket is empty, pal. Hit the tables!"');
           return;
         }
+        if (!this.state.isAuthority()) {
+          // Guest receives local copy of purchased items + notifies host
+          const pending = this.state.data.purchasedForElevator || [];
+          const handed = [];
+          for (const raw of pending) {
+            const entry = this.state.grantItem(raw.id);
+            if (entry) handed.push(entry);
+          }
+          if (handed.length > 0) {
+            this.sound.playCashRegister();
+            this.ui.toast(i18n.pick(
+              `Sketchy Guy handed over: ${handed.map(i => i.name).join(', ')}!`,
+              `可疑家伙交给了你：${handed.map(i => i.name).join('、')}！`
+            ));
+          } else {
+            this.sound.playClick();
+            this.ui.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
+          }
+          this.getNet?.()?.sendLobbyRequest?.('collect_sketchy');
+          return;
+        }
         const items = this.state.collectFromSketchy();
         if (items.length > 0) {
           this.sound.playCashRegister();
-          this.ui.toast(`Sketchy Guy handed over: ${items.map(i => i.name).join(', ')}!`);
+          this.ui.toast(i18n.pick(
+            `Sketchy Guy handed over: ${items.map(i => i.name).join(', ')}!`,
+            `可疑家伙交给了你：${items.map(i => i.name).join('、')}！`
+          ));
         } else {
           this.sound.playClick();
-          this.ui.toast('Sketchy Guy: "No gear today? Good luck out there."');
+          this.ui.toast(i18n.pick('Sketchy Guy: "No gear today? Good luck out there."', '可疑家伙：“今天没买装备？祝你好运。”'));
         }
       },
     });
@@ -214,10 +239,16 @@ export class CasinoFloorScene {
 
     this.tableMeshes = [];
     this.machines = [];
+    this.machineById = new Map();
     this.tablePositions = [];
     this.animatedProps = {};
     this.quickRng = new SeededRNG(state.data.daySeed + '::quick_keypad');
+    this.roundSeq = 0;
     this.animTime = 0;
+
+    this.state.on('layoutChanged', () => {
+      if (this.root.visible) this.rebuildSeededTables();
+    });
 
     this.buildRoom();
   }
@@ -227,13 +258,14 @@ export class CasinoFloorScene {
     this.wallMat = new THREE.MeshToonMaterial({ color: 0x1e1b4b });
     this.stripMat = new THREE.MeshBasicMaterial({ color: 0xec4899 });
 
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 32), this.floorMat);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(46, 48), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
+    this.floorMesh = floor;
     this.root.add(floor);
 
-    for (const z of [-10, 0, 10]) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(32, 0.35), this.stripMat);
+    for (const z of [-14, -6, 2, 10, 18]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(42, 0.35), this.stripMat);
       strip.rotation.x = -Math.PI / 2;
       strip.position.set(0, 0.02, z);
       this.root.add(strip);
@@ -244,25 +276,25 @@ export class CasinoFloorScene {
       m.position.set(x, y, z);
       this.root.add(m);
     };
-    makeWall(36, 8, 0.6, 0, 4, -15.5);
-    makeWall(36, 8, 0.6, 0, 4, 15.5);
-    makeWall(0.6, 8, 32, -17.5, 4, 0);
-    makeWall(0.6, 8, 32, 17.5, 4, 0);
+    makeWall(46, 8, 0.6, 0, 4, -23.5);
+    makeWall(46, 8, 0.6, 0, 4, 23.5);
+    makeWall(0.6, 8, 48, -22.5, 4, 0);
+    makeWall(0.6, 8, 48, 22.5, 4, 0);
 
     this.marquee = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.5, 2.2),
+      new THREE.PlaneGeometry(13.5, 2.4),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#0f172a', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
-    this.marquee.position.set(0, 5.8, -15.1);
+    this.marquee.position.set(0, 5.8, -23.1);
     this.root.add(this.marquee);
 
     const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.6, 0.3), new THREE.MeshToonMaterial({ color: 0xfacc15 }));
-    exitDoor.position.set(0, 1.8, 15.1);
+    exitDoor.position.set(0, 1.8, 23.1);
     const exitSign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.6, 0.9),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')), side: THREE.DoubleSide })
     );
-    exitSign.position.set(0, 4.2, 15.0);
+    exitSign.position.set(0, 4.2, 23.0);
     this.root.add(exitDoor, exitSign);
 
     this.interact.register(exitDoor, {
@@ -271,6 +303,11 @@ export class CasinoFloorScene {
         ? i18n.pick('[E] Quota Met! Cash Out & End Day Early', '[E] 配额已达标！提前提现并结束本日')
         : i18n.pick('[E] End Day Early (Warning: Quota Not Met Yet!)', '[E] 提前结束本日（警告：尚未达到配额！）')),
       onInteract: () => {
+        if (!this.state.isAuthority()) {
+          this.sound.playError();
+          this.ui.toast(i18n.pick('Only the host can end the day early.', '只有房主可以提前结束本日。'));
+          return;
+        }
         this.sound.playElevatorDing();
         this.state.settleDay('early_exit');
       },
@@ -287,8 +324,10 @@ export class CasinoFloorScene {
     }
     this.tableMeshes = [];
     this.machines = [];
+    this.machineById = new Map();
     this.tablePositions = [];
     this.animatedProps = {};
+    this.quickRng = new SeededRNG((this.state.data.daySeed || 'seed') + '::quick_keypad');
 
     const fc = this.state.getFloorConfig();
     if (this.floorMesh) this.floorMesh.material = MATS.carpet(fc.floor);
@@ -296,33 +335,39 @@ export class CasinoFloorScene {
     this.stripMat.color.setHex(fc.accentHex);
     i18n.redrawAllSigns();
 
-    const slots = [
-      { x: -10.5, z: -7.5, rotY: 0.35 },
-      { x:   0.0, z: -9.0, rotY: 0.0 },
-      { x:  10.5, z: -7.5, rotY: -0.35 },
-      { x: -10.5, z:  4.5, rotY: 0.35 },
-      { x:   0.0, z:  4.5, rotY: 0.0 },
-      { x:  10.5, z:  4.5, rotY: -0.35 },
-    ];
+    // Clear grid layout (4 columns x 5 rows = 20 slots) with >= 3.5m walkways for 6 players
+    const cols = [-15.6, -5.2, 5.2, 15.6];
+    const rows = [-17.0, -9.5, -2.0, 5.5, 13.0];
+    const slots = [];
+    for (const z of rows) {
+      for (const x of cols) {
+        slots.push({ x, z, rotY: 0 });
+      }
+    }
 
     if (this.physics) {
       this.physics.clearGroup('casino');
-      // Solid room walls
-      this.physics.addStaticBox(0, 4, -15.5, 36, 8, 0.8, 0, 'casino');
-      this.physics.addStaticBox(0, 4,  15.5, 36, 8, 0.8, 0, 'casino');
-      this.physics.addStaticBox(-17.5, 4, 0, 0.8, 8, 32, 0, 'casino');
-      this.physics.addStaticBox( 17.5, 4, 0, 0.8, 8, 32, 0, 'casino');
+      // Solid room walls (46 x 48)
+      this.physics.addStaticBox(0, 4, -23.5, 46, 8, 0.8, 0, 'casino');
+      this.physics.addStaticBox(0, 4,  23.5, 46, 8, 0.8, 0, 'casino');
+      this.physics.addStaticBox(-22.5, 4, 0, 0.8, 8, 48, 0, 'casino');
+      this.physics.addStaticBox( 22.5, 4, 0, 0.8, 8, 48, 0, 'casino');
     }
 
-    this.state.data.floorTableOrder.slice(0, 6).forEach((gameId, idx) => {
+    const layoutList = (this.state.data.floorLayout && this.state.data.floorLayout.length)
+      ? this.state.data.floorLayout
+      : (this.state.data.floorTableOrder || []).map((gid, i) => ({ machineId: `${gid}_${i + 1}`, gameId: gid, copyIndex: i + 1 }));
+
+    layoutList.slice(0, slots.length).forEach((entry, idx) => {
       const slot = slots[idx];
       if (!slot) return;
-      const g = this.createTableProp(gameId, fc);
+      const gameId = entry.gameId;
+      const g = this.createTableProp(entry, fc);
       g.position.set(slot.x, 0, slot.z);
       g.rotation.y = slot.rotY;
       this.tablesGroup.add(g);
       this.tableMeshes.push(g);
-      this.tablePositions.push({ gameId, x: slot.x, z: slot.z });
+      this.tablePositions.push({ machineId: entry.machineId, gameId, x: slot.x, z: slot.z });
 
       if (this.physics) {
         const dimsMap = {
@@ -350,9 +395,14 @@ export class CasinoFloorScene {
     });
   }
 
-  createTableProp(gameId, floorCfg) {
+  createTableProp(entry, floorCfg) {
+    const gameId = typeof entry === 'string' ? entry : entry.gameId;
+    const machineId = typeof entry === 'string' ? `${gameId}_1` : entry.machineId;
+    const copyIndex = typeof entry === 'string' ? 1 : (entry.copyIndex || 1);
     const meta = TABLE_VISUALS[gameId] || { title: gameId.toUpperCase(), color: 0x334155, accent: 0xfacc15 };
     const commonOpts = {
+      machineId,
+      copyIndex,
       gameId,
       accentHex: meta.accent,
       floorCfg,
@@ -427,13 +477,118 @@ export class CasinoFloorScene {
     }
 
     this.machines.push(machine);
+    this.machineById.set(machineId, machine);
     return machine.root;
   }
 
-  triggerRemoteMachineFX(payload) {
-    if (!payload) return;
-    const m = this.machines.find((x) => x.gameId === payload.gameId);
-    if (m) m.triggerRemoteMachineFX(payload);
+  // ---- Host-Authoritative Machine & Round Sync ----
+  handleHostBetRequest(req) {
+    const machine = this.machineById.get(req.machineId);
+    const reject = (reason) => {
+      if (req.replyConn?.open) {
+        req.replyConn.send({ type: 'BET_REJECTED', requestId: req.requestId, machineId: req.machineId, reason });
+      } else {
+        machine?.showBetRejected(reason);
+      }
+    };
+    if (!machine) return reject(i18n.pick('Machine not found', '未找到机台'));
+    if (machine.roundActive) return reject(i18n.pick('Machine busy', '机台正在游戏中'));
+
+    const fc = this.state.getFloorConfig();
+    const minB = fc.minBet || 50;
+    const maxB = machine.getEffectiveMaxBet();
+    const wager = Math.round(req.amount || 0);
+    const isGolden = !!req.goldenChip && machine.goldenChipActive;
+
+    if (!isGolden) {
+      if (wager < Math.min(minB, this.state.data.balance) || wager <= 0) {
+        return reject(i18n.pick(`Min bet ${i18n.formatMoney(minB)}`, `最小下注 ${i18n.formatMoney(minB)}`));
+      }
+      if (wager > maxB) {
+        return reject(i18n.pick(`Max bet ${i18n.formatMoney(maxB)}`, `最大下注 ${i18n.formatMoney(maxB)}`));
+      }
+      if (wager > this.state.data.balance) {
+        return reject(i18n.pick('Insufficient funds', '余额不足'));
+      }
+      this.state.addBalance(-wager, null, req.playerName);
+    }
+
+    const roundSeed = `${this.state.data.daySeed}::${req.machineId}::${++this.roundSeq}`;
+    const payload = {
+      type: 'ROUND_START',
+      machineId: req.machineId,
+      playerId: req.playerId,
+      playerName: req.playerName,
+      amount: wager,
+      choice: req.choice ?? null,
+      roundSeed,
+      goldenChip: isGolden,
+      bank: this.state.data.balance,
+      tickets: this.state.data.tickets,
+    };
+
+    const net = this.getNet?.();
+    if (net?.role === 'host') {
+      net.broadcastBankEvent(-wager, i18n.tableName(machine.gameId), req.playerName);
+      net.broadcast(payload);
+    }
+    this.handleClientRoundStart(payload);
+  }
+
+  handleHostRoundAction(req) {
+    const machine = this.machineById.get(req.machineId);
+    if (!machine || !machine.roundActive || machine.activePlayerId !== req.playerId) return;
+
+    if (req.action === 'DOUBLE' && machine.hand) {
+      if (this.state.data.balance < machine.hand.wager) {
+        if (req.replyConn?.open) {
+          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason: i18n.pick('Insufficient funds to Double', '余额不足，无法加倍') });
+        } else {
+          machine.showBetRejected(i18n.pick('Insufficient funds to Double', '余额不足，无法加倍'));
+        }
+        return;
+      }
+      this.state.addBalance(-machine.hand.wager, null, req.playerName);
+    }
+
+    const stepMsg = {
+      type: 'ROUND_STEP',
+      machineId: req.machineId,
+      action: req.action,
+      data: req.data || {},
+      bank: this.state.data.balance,
+      tickets: this.state.data.tickets,
+    };
+    const net = this.getNet?.();
+    if (net?.role === 'host') {
+      if (req.action === 'DOUBLE' && machine.hand) {
+        net.broadcastBankEvent(-machine.hand.wager, i18n.tableName(machine.gameId), req.playerName);
+      }
+      net.broadcast(stepMsg);
+    }
+    this.handleClientRoundStep(stepMsg);
+  }
+
+  handleClientRoundStart(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    if (!machine) return;
+    machine.beginSyncedRound(msg);
+  }
+
+  handleClientRoundStep(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    if (!machine) return;
+    machine.applySyncedAction(msg.action, msg.data);
+  }
+
+  handleClientBetRejected(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    machine?.showBetRejected(msg.reason);
+  }
+
+  handleClientKeypadState(msg) {
+    const machine = this.machineById.get(msg.machineId);
+    machine?.applyRemoteKeypadState(msg);
   }
 
   findNearestTable(pos) {

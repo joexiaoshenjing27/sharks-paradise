@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { CONFIG } from './config.js';
 import { i18n } from './i18n.js';
 import { MATS, createRoundedBoxGeometry, createHighResLathe } from './materials.js';
+import { createMuppetHand } from './characters.js';
 
 /**
  * First-Person Player Controller
@@ -15,6 +16,10 @@ export class PlayerController {
   constructor({ camera, domElement, physics, state, sound, onInteract, onTogglePause, onEmoteWheel }) {
     this.camera = camera;
     this.domElement = domElement;
+    if (this.domElement) {
+      this.domElement.tabIndex = 0;
+      this.domElement.style.outline = 'none';
+    }
     this.physics = physics;
     this.state = state;
     this.sound = sound;
@@ -77,6 +82,7 @@ export class PlayerController {
     this.throwCharge = 0;
     this.batCooldown = 0;
     this.batSwingAnim = 0;
+    this.handPokeAnim = 0;
 
     this.spawnBoxPos = new THREE.Vector3(0, 0.1, 10);
     this.body = physics.createPlayerBody(0, 0.1, 10);
@@ -100,6 +106,8 @@ export class PlayerController {
     this.createResumeHint();
 
     this.state.on('heldItemChanged', () => this.refreshViewModel());
+    this.state.on('bodyPartsChanged', () => this.refreshViewModel());
+    this.state.on('stateChanged', () => this.syncHandColor());
     i18n.onChange(() => this.updateResumeHintText());
     this.bindEvents();
   }
@@ -167,7 +175,7 @@ export class PlayerController {
             this.suppressNextClickAction = false;
           } else {
             this.isLocked = false;
-            this.suppressNextClickAction = true;
+            this.suppressNextClickAction = false;
           }
           this.syncResumeHint();
         });
@@ -177,7 +185,7 @@ export class PlayerController {
         this.pointerLockUnsupported = true;
         this.suppressNextClickAction = false;
       } else {
-        this.suppressNextClickAction = true;
+        this.suppressNextClickAction = false;
       }
       this.isLocked = false;
       this.syncResumeHint();
@@ -247,16 +255,50 @@ export class PlayerController {
     itemGroup.visible = false;
     this.vmItem = itemGroup;
     this.viewModel.add(this.vmItem);
+
+    // First-Person Smooth Rounded 4-Digit Plush Hands (compact corner framing so view stays clear)
+    const startColor = this.getEquippedHandColor();
+    this.vmLeftHand = createMuppetHand(startColor, -1, 0.86);
+    this.vmLeftHand.position.set(-0.35, -0.35, -0.50);
+    this.vmLeftHand.rotation.set(0.18, 0.32, -0.18);
+    this.viewModel.add(this.vmLeftHand);
+
+    this.vmRightHand = createMuppetHand(startColor, 1, 0.86);
+    this.vmRightHand.position.set(0.35, -0.35, -0.50);
+    this.vmRightHand.rotation.set(0.18, -0.32, 0.18);
+    this.viewModel.add(this.vmRightHand);
+
+    // Smooth grip blend states for natural hand-item transitions
+    this.leftCurl = 0.14;
+    this.rightCurl = 0.14;
+  }
+
+  getEquippedHandColor() {
+    const outfitId = this.state?.data?.cosmetics?.equippedOutfit || 'hoodie_teal';
+    const found = CONFIG.COSMETICS.outfits.find((o) => o.id === outfitId);
+    if (!found) return 0xd96cb8;
+    // Midnight Tux uses mint-sage plush hands just like the tuxedo character
+    return found.id === 'tux_midnight' ? 0xb8d4ba : found.color;
+  }
+
+  syncHandColor() {
+    const hex = this.getEquippedHandColor();
+    if (this.vmLeftHand?.userData?.handMat) this.vmLeftHand.userData.handMat.color.setHex(hex);
+    if (this.vmRightHand?.userData?.handMat) this.vmRightHand.userData.handMat.color.setHex(hex);
   }
 
   refreshViewModel() {
     const held = this.state.data.heldItem;
+    const hasBody = this.state.data.bodyParts?.body !== false;
     this.vmBall.visible = held?.kind === 'ball';
     this.vmBat.visible = held?.kind === 'bat';
     this.vmItem.visible = held?.kind === 'shop_item' || held?.kind === 'item';
     if ((held?.kind === 'shop_item' || held?.kind === 'item') && held.color) {
       this.vmItemCore.material.color.setHex(held.color);
     }
+    if (this.vmLeftHand) this.vmLeftHand.visible = hasBody;
+    if (this.vmRightHand) this.vmRightHand.visible = hasBody;
+    this.syncHandColor();
   }
 
   bindEvents() {
@@ -283,6 +325,7 @@ export class PlayerController {
 
     this.domElement.addEventListener('mousedown', (e) => {
       if (this.paused) return;
+      this.domElement.focus?.({ preventScroll: true });
       this.sound.ensure();
       this.lastMouseX = e.clientX;
       this.lastMouseY = e.clientY;
@@ -406,7 +449,17 @@ export class PlayerController {
       }
       if (this.paused) return;
       const kb = this.state.settings.keybinds;
-      this.keys.add(e.code);
+      if (e.code) this.keys.add(e.code);
+      if (e.key) {
+        const k = e.key.toLowerCase();
+        if (k === 'w') this.keys.add('KeyW');
+        else if (k === 'a') this.keys.add('KeyA');
+        else if (k === 's') this.keys.add('KeyS');
+        else if (k === 'd') this.keys.add('KeyD');
+      }
+      if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        e.preventDefault();
+      }
 
       if (e.code === kb.jump) {
         e.preventDefault();
@@ -424,7 +477,14 @@ export class PlayerController {
     });
 
     window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
+      if (e.code) this.keys.delete(e.code);
+      if (e.key) {
+        const k = e.key.toLowerCase();
+        if (k === 'w') this.keys.delete('KeyW');
+        else if (k === 'a') this.keys.delete('KeyA');
+        else if (k === 's') this.keys.delete('KeyS');
+        else if (k === 'd') this.keys.delete('KeyD');
+      }
       if (e.code === this.state.settings.keybinds.emote) {
         this.onEmoteWheel(false);
       }
@@ -432,6 +492,7 @@ export class PlayerController {
   }
 
   handlePrimaryDown() {
+    this.handPokeAnim = 1.0;
     const held = this.state.data.heldItem;
     if (!held) return;
     if (held.kind === 'item') {
@@ -471,7 +532,10 @@ export class PlayerController {
   }
 
   tryJump() {
-    if (this.state.data.inCardboardBox) return;
+    if (this.state.data.inCardboardBox) {
+      this.state.data.inCardboardBox = false;
+      this.teleport(0, 0.1, 8.2);
+    }
     if (!this.state.data.bodyParts.body) {
       if (this.grounded) {
         this.body.velocity.y = 3.8;
@@ -532,6 +596,8 @@ export class PlayerController {
       this.syncResumeHint();
     } else {
       this.wantsPointerLock = true;
+      this.isDragging = false;
+      this.domElement?.focus?.({ preventScroll: true });
       const alreadyLocked = document.pointerLockElement === this.domElement;
       this.isLocked = alreadyLocked;
       if (alreadyLocked) {
@@ -593,6 +659,10 @@ export class PlayerController {
     let strafeInput = 0;
     let isSprinting = false;
 
+    if (this.state.data.inCardboardBox && (this.keys.has(kb.forward) || this.keys.has(kb.backward) || this.keys.has(kb.left) || this.keys.has(kb.right))) {
+      this.state.data.inCardboardBox = false;
+      this.teleport(0, 0.1, 8.2);
+    }
     if (this.state.data.inCardboardBox) {
       this.body.position.set(this.spawnBoxPos.x, this.spawnBoxPos.y, this.spawnBoxPos.z);
       this.body.velocity.set(0, 0, 0);
@@ -766,24 +836,129 @@ export class PlayerController {
 
     if (this.chargingThrow) {
       this.throwCharge = Math.min(CONFIG.PLAYER.THROW_CHARGE_TIME, this.throwCharge + dt);
-      const pull = (this.throwCharge / CONFIG.PLAYER.THROW_CHARGE_TIME) * 0.16;
-      this.vmBall.position.set(0.32 + this.swayX + floatX, -0.28 - pull * 0.5 + this.swayY + floatY, -0.52 + pull);
-      this.vmItem.position.set(0.34 + this.swayX + floatX, -0.28 - pull * 0.5 + this.swayY + floatY, -0.52 + pull);
-    } else {
-      this.vmBall.position.set(0.32 + this.swayX + floatX, -0.28 + this.swayY + floatY, -0.52);
-      this.vmItem.position.set(0.34 + this.swayX + floatX, -0.28 + this.swayY + floatY, -0.52);
     }
-    this.vmBall.rotation.y += dt * 0.6;
-    this.vmItem.rotation.y = Math.sin(this.floatTime * 1.5) * 0.18;
+    const chargePull = this.chargingThrow ? (this.throwCharge / CONFIG.PLAYER.THROW_CHARGE_TIME) * 0.15 : 0;
 
     if (this.batCooldown > 0) this.batCooldown -= dt;
     if (this.batSwingAnim > 0) {
       this.batSwingAnim = Math.max(0, this.batSwingAnim - dt * 4.5);
-      const swing = Math.sin(this.batSwingAnim * Math.PI);
-      this.vmBat.rotation.set(0.3 - swing * 1.4, swing * 0.9, -0.25 + swing * 0.6);
+    }
+    if (this.handPokeAnim > 0) {
+      this.handPokeAnim = Math.max(0, this.handPokeAnim - dt * 5.2);
+    }
+
+    const poke = Math.sin(this.handPokeAnim * Math.PI);
+    const batSwing = this.batSwingAnim > 0 ? Math.sin(this.batSwingAnim * Math.PI) : 0;
+    const held = this.state.data.heldItem;
+    const heldKind = held?.kind || null;
+    const isBall = heldKind === 'ball';
+    const isBat = heldKind === 'bat';
+    const isCrate = heldKind === 'shop_item' || heldKind === 'item';
+
+    const lerpK = Math.min(1, dt * 14);
+    const breathL = Math.sin(this.floatTime * 2.1) * 0.006;
+    const breathR = Math.cos(this.floatTime * 2.1) * 0.006;
+
+    // Target hand poses & finger curls tailored to each held item
+    let lPos, lRot, lCurlTarget = 0.14, lThumb = 0;
+    let rPos, rRot, rCurlTarget = 0.14, rThumb = 0;
+
+    if (isBall) {
+      // Two-handed basketball cradle: both palms turn inward and cup the left & right sides of the ball
+      const bx = 0.0 + this.swayX + floatX;
+      const by = -0.27 - chargePull * 0.45 + this.swayY + floatY;
+      const bz = -0.54 + chargePull;
+      this.vmBall.position.set(bx, by, bz);
+      this.vmBall.rotation.y += dt * 0.35;
+
+      lPos = new THREE.Vector3(bx - 0.175, by - 0.015, bz + 0.03);
+      lRot = new THREE.Euler(0.18 + this.swayY * 0.6, 1.32, -0.14);
+      lCurlTarget = 0.46;
+
+      rPos = new THREE.Vector3(bx + 0.175, by - 0.015, bz + 0.03);
+      rRot = new THREE.Euler(0.18 + this.swayY * 0.6, -1.32, 0.14);
+      rCurlTarget = 0.46;
+    } else if (isBat) {
+      // Right fist wrapped tightly around the bat handle; bat & fist swing together as one unit
+      const swingX = -batSwing * 0.24;
+      const swingY = batSwing * 0.06;
+      const swingZ = -batSwing * 0.10;
+      const gx = 0.31 + this.swayX + floatX + swingX;
+      const gy = -0.30 + this.swayY + floatY + swingY;
+      const gz = -0.47 + swingZ;
+
+      this.vmBat.position.set(gx, gy, gz);
+      this.vmBat.rotation.set(
+        0.26 + this.swayY * 1.1 - batSwing * 1.35,
+        this.swayX * 1.2 + batSwing * 0.95,
+        -0.22 + batSwing * 0.55
+      );
+
+      // Left hand relaxed in bottom-left corner
+      lPos = new THREE.Vector3(-0.36 + this.swayX * 0.7 - floatX * 0.7, -0.36 + this.swayY * 0.7 + floatY * 0.8 + breathL, -0.50);
+      lRot = new THREE.Euler(0.16 + this.swayY * 0.7, 0.30 + this.swayX * 0.6, -0.16);
+      lCurlTarget = 0.16;
+
+      // Right hand wraps directly around bat grip tape (y ~ -0.01 in bat local space)
+      rPos = new THREE.Vector3(gx + 0.01, gy - 0.015, gz + 0.025);
+      rRot = new THREE.Euler(
+        0.26 + this.swayY * 1.1 - batSwing * 1.35,
+        -1.25 + batSwing * 0.95,
+        0.18 + batSwing * 0.55
+      );
+      rCurlTarget = 1.28;
+      rThumb = 0.95;
+    } else if (isCrate) {
+      // Right hand cradles the shop item / gadget from underneath like holding a box
+      const ix = 0.29 + this.swayX + floatX;
+      const iy = -0.26 - chargePull * 0.45 + this.swayY + floatY;
+      const iz = -0.52 + chargePull;
+      this.vmItem.position.set(ix, iy, iz);
+      this.vmItem.rotation.y = Math.sin(this.floatTime * 1.5) * 0.14;
+
+      lPos = new THREE.Vector3(-0.36 + this.swayX * 0.7 - floatX * 0.7, -0.36 + this.swayY * 0.7 + floatY * 0.8 + breathL, -0.50);
+      lRot = new THREE.Euler(0.16 + this.swayY * 0.7, 0.30 + this.swayX * 0.6, -0.16);
+      lCurlTarget = 0.14;
+
+      // Right palm tilted upward right beneath the crate
+      rPos = new THREE.Vector3(ix + 0.015, iy - 0.105, iz + 0.045);
+      rRot = new THREE.Euler(-0.78 + this.swayY * 0.7, -0.45 + this.swayX * 0.6, 0.15);
+      rCurlTarget = 0.48;
+      rThumb = 0.35;
     } else {
-      this.vmBat.rotation.set(0.3 + this.swayY * 1.2, this.swayX * 1.4, -0.25);
-      this.vmBat.position.set(0.36 + this.swayX + floatX, -0.35 + this.swayY + floatY, -0.52);
+      // Empty hands: small, rounded, neatly tucked in bottom-left & bottom-right corners
+      lPos = new THREE.Vector3(
+        -0.35 + this.swayX * 0.75 - floatX * 0.75,
+        -0.355 + this.swayY * 0.75 + floatY * 0.85 + breathL,
+        -0.50
+      );
+      lRot = new THREE.Euler(0.18 + this.swayY * 0.75, 0.32 + this.swayX * 0.65, -0.18 + breathL * 3.0);
+      lCurlTarget = 0.14;
+
+      rPos = new THREE.Vector3(
+        0.35 + this.swayX * 0.75 + floatX * 0.75 - poke * 0.05,
+        -0.355 + this.swayY * 0.75 + floatY * 0.85 + breathR + poke * 0.05,
+        -0.50 - poke * 0.11
+      );
+      rRot = new THREE.Euler(0.18 + this.swayY * 0.75 - poke * 0.38, -0.32 + this.swayX * 0.65, 0.18 - breathR * 3.0);
+      rCurlTarget = 0.14 + poke * 0.32;
+    }
+
+    if (this.vmLeftHand) {
+      this.vmLeftHand.position.lerp(lPos, lerpK);
+      this.vmLeftHand.rotation.x = THREE.MathUtils.lerp(this.vmLeftHand.rotation.x, lRot.x, lerpK);
+      this.vmLeftHand.rotation.y = THREE.MathUtils.lerp(this.vmLeftHand.rotation.y, lRot.y, lerpK);
+      this.vmLeftHand.rotation.z = THREE.MathUtils.lerp(this.vmLeftHand.rotation.z, lRot.z, lerpK);
+      this.leftCurl = THREE.MathUtils.lerp(this.leftCurl ?? 0.14, lCurlTarget, lerpK);
+      this.vmLeftHand.userData.setCurl?.(this.leftCurl, lThumb);
+    }
+    if (this.vmRightHand) {
+      this.vmRightHand.position.lerp(rPos, lerpK);
+      this.vmRightHand.rotation.x = THREE.MathUtils.lerp(this.vmRightHand.rotation.x, rRot.x, lerpK);
+      this.vmRightHand.rotation.y = THREE.MathUtils.lerp(this.vmRightHand.rotation.y, rRot.y, lerpK);
+      this.vmRightHand.rotation.z = THREE.MathUtils.lerp(this.vmRightHand.rotation.z, rRot.z, lerpK);
+      this.rightCurl = THREE.MathUtils.lerp(this.rightCurl ?? 0.14, rCurlTarget, lerpK);
+      this.vmRightHand.userData.setCurl?.(this.rightCurl, rThumb);
     }
   }
 }

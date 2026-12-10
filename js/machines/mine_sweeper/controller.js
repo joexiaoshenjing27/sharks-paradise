@@ -52,14 +52,14 @@ export class MineSweeperController extends MachineBase {
     // Register physical CASH OUT button
     this.registerControlMesh(this.model.cashoutButton.mesh, {
       label: () => i18n.pick('Cash Out Gems', '兑现当前宝石奖励'),
-      onInteract: () => this.triggerCashOut(),
+      onInteract: () => this.sendSyncedAction('CASH_OUT'),
     });
 
     // Register 25 physical pressure-plate tiles
     for (const tile of this.model.tiles) {
       this.registerControlMesh(tile.plate, {
         label: () => i18n.pick(`Uncover Tile ${tile.index + 1}`, `翻开第 ${tile.index + 1} 格`),
-        onInteract: () => this.handleTileClick(tile.index),
+        onInteract: () => this.sendSyncedAction('PICK', { idx: tile.index }),
       });
     }
 
@@ -76,7 +76,7 @@ export class MineSweeperController extends MachineBase {
 
   onMidRoundAction() {
     if (this.runState && !this.runState.ending && this.runState.gems > 0) {
-      this.triggerCashOut();
+      this.sendSyncedAction('CASH_OUT');
       return true;
     }
     return false;
@@ -124,6 +124,20 @@ export class MineSweeperController extends MachineBase {
       nextMult,
       status: this.lastResultText || i18n.pick('SELECT MINES & PRESS START', '选择雷数后按开始'),
     });
+  }
+
+  getBetChoice() { return { mineCount: this.mineCount }; }
+  applyBetChoice(choice) {
+    if (choice?.mineCount) {
+      this.mineCount = choice.mineCount;
+      this.resetBoardVisuals();
+      this.syncControlsVisual();
+      this.refreshHud();
+    }
+  }
+  applySyncedAction(action, data) {
+    if (action === 'PICK' && data) this.handleTileClick(data.idx);
+    else if (action === 'CASH_OUT') this.triggerCashOut();
   }
 
   startPhysicalRound(wager, isAllIn) {

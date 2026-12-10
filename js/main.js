@@ -115,7 +115,8 @@ async function boot() {
       scene.fog.color.setHex(floorCfg.bgHex);
       player.yaw = 0;
       player.pitch = 0;
-      player.teleport(0, 0.2, 12.2);
+      // Place at elevator exit in expanded 46x48 hall
+      player.teleport(0, 0.2, 20.5);
       sound.setMusicTrack('floor' + floorCfg.floor);
       hud.toast(i18n.t('toasts.enteredFloor', {
         floor: floorCfg.floor,
@@ -143,11 +144,11 @@ async function boot() {
     getNet: () => net,
     getRenderer: () => renderer,
     onTriggerDebugDrink: () => { debugDrinkTimer = 8.0; },
-    onEnterElevator: () => state.enterElevator(),
-    onEnterCasino: () => state.enterCasino(),
+    onEnterElevator: () => net.setReady('lobby_limo', true),
+    onEnterCasino: () => net.setReady('elevator_exit', true),
   });
 
-  lobby = new LobbyScene({ scene, physics, interact, state, sound, player, ui: hud, particles });
+  lobby = new LobbyScene({ scene, physics, interact, state, sound, player, ui: hud, particles, getNet: () => net });
   elevator = new ElevatorScene({
     scene,
     physics,
@@ -155,13 +156,105 @@ async function boot() {
     state,
     sound,
     ui: hud,
-    onStepOntoFloor: () => state.enterCasino(),
+    getNet: () => net,
+    onStepOntoFloor: () => net.setReady('elevator_exit', true),
   });
   casino = new CasinoFloorScene({ scene, physics, interact, state, sound, ui: hud, particles, player, postfx, getNet: () => net, getItems: () => items });
   day13 = new Day13Scene({ scene, physics, interact, state, sound, ui: hud, particles });
-  items = new ItemSystem({ scene, state, sound, player, ui: hud, getCasino: () => casino });
+  items = new ItemSystem({ scene, state, sound, player, ui: hud, getCasino: () => casino, getNet: () => net });
   net = new MultiplayerManager({ scene, state, sound, player, ui: hud, getCasino: () => casino });
-  net.onChange((st) => hud.updateCoopBadge(st));
+  net.onChange((st) => {
+    hud.updateCoopBadge(st);
+    i18n.redrawAllSigns();
+  });
+
+  // Wire host-authoritative multiplayer handlers
+  net.registerHandlers({
+    onHostBetRequest: (req) => casino.handleHostBetRequest(req),
+    onHostRoundAction: (req) => casino.handleHostRoundAction(req),
+    onHostKeypadFocus: (msg) => casino.handleClientKeypadState(msg),
+    onHostItemUse: (req) => items.executeHostItemUse(req),
+    onGroupTransition: (zone) => {
+      if (!state.isAuthority()) return;
+      if (zone === 'lobby_limo') {
+        state.enterElevator();
+        net.broadcastPhase('elevator');
+      } else if (zone === 'elevator_exit') {
+        const n = net.getPlayerCount();
+        state.rollFloorLayout(null, n);
+        state.enterCasino(n);
+        net.broadcastPhase('casino');
+      }
+    },
+    onHostLobbyAction: ({ action, payload, playerName, replyConn }) => {
+      if (!state.isAuthority()) return;
+      const reply = (toast, error = false) => {
+        if (replyConn?.open) replyConn.send({ type: 'LOBBY_RES', toast, error });
+        else if (toast) hud.toast(toast);
+      };
+      if (action === 'answer_phone') {
+        state.answerPhone();
+        net.broadcastStateSnapshot();
+      } else if (action === 'shop_reroll') {
+        if (state.data.tickets < CONFIG.SHOP.REROLL_COST) {
+          return reply(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets!`, `需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`), true);
+        }
+        state.addTickets(-CONFIG.SHOP.REROLL_COST, 'Shop Reroll', playerName);
+        state.data.shopRerolls++;
+        state.rollShopStock();
+        net.broadcastStateSnapshot();
+        reply(i18n.pick(`${playerName} rerolled the shop!`, `${playerName} 刷新了商店！`));
+      } else if (action === 'shop_buy') {
+        const indices = payload?.slotIndices || [];
+        const queued = state.data.shopStock.filter((s) => indices.includes(s.slotIndex) && !s.purchased);
+        if (queued.length === 0) return reply(i18n.pick('No items selected.', '未选择任何道具。'), true);
+        const cost = queued.reduce((sum, s) => sum + s.price, 0);
+        if (state.data.tickets < cost) return reply(i18n.pick(`Need ${cost} Tickets!`, `奖券不足，需要 ${cost} 张！`), true);
+        state.addTickets(-cost, 'Shop Purchase', playerName);
+        for (const s of queued) {
+          s.purchased = true;
+          state.data.purchasedForElevator.push({ id: s.id, name: s.name, color: s.color });
+        }
+        net.broadcastStateSnapshot();
+        reply(i18n.pick(`${playerName} bought ${queued.length} item(s)!`, `${playerName} 购买了 ${queued.length} 件道具！`));
+      } else if (action === 'challenge_reroll') {
+        if (state.data.tickets < CONFIG.SHOP.CHALLENGE_REROLL_COST) {
+          return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), true);
+        }
+        state.addTickets(-CONFIG.SHOP.CHALLENGE_REROLL_COST, 'Challenge Reroll', playerName);
+        state.data.challengeRerolls++;
+        state.rollChallenge();
+        net.broadcastStateSnapshot();
+        reply(i18n.pick(`${playerName} rerolled the challenge!`, `${playerName} 刷新了今日挑战！`));
+      } else if (action === 'body_shredder_sell') {
+        const val = payload?.value || 2;
+        state.addTickets(val, 'Body Shredder', playerName);
+        net.broadcastStateSnapshot();
+      } else if (action === 'body_shredder_buy') {
+        const cost = payload?.cost || 3;
+        if (state.data.tickets < cost) return reply(i18n.pick('Not enough Tickets!', '奖券不足！'), true);
+        state.addTickets(-cost, 'Body Restore', playerName);
+        net.broadcastStateSnapshot();
+      } else if (action === 'collect_sketchy') {
+        state.collectFromSketchy();
+        net.broadcastStateSnapshot();
+      } else if (action === 'next_day') {
+        state.advanceToNextDay(net.getPlayerCount());
+        net.broadcastPhase(state.data.phase);
+      }
+    },
+    onClientRoundStart: (msg) => casino.handleClientRoundStart(msg),
+    onClientRoundStep: (msg) => casino.handleClientRoundStep(msg),
+    onClientRoundEnd: () => {},
+    onClientBetRejected: (msg) => casino.handleClientBetRejected(msg),
+    onClientKeypadState: (msg) => casino.handleClientKeypadState(msg),
+    onClientItemEffect: (msg) => {
+      if (msg.toast) hud.toast(msg.toast);
+      if (msg.error) sound.playError();
+    },
+    onClientBankEvent: (msg) => hud.showBankDelta?.(msg),
+    onHostLeftModal: (lastSnapshot) => hud.openHostLeftModal?.(lastSnapshot),
+  });
 
   const origBatSwing = player.onBatSwing;
   player.onBatSwing = (origin, dir) => {
@@ -181,6 +274,13 @@ async function boot() {
       sound.tone(440 + Math.random() * 120, 0.14, 'sine', 0.15);
     }
   };
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'F3') {
+      e.preventDefault();
+      hud.toggleNetDebugOverlay?.();
+    }
+  });
 
   state.on('phaseChanged', (ph) => applyPhaseScene(ph));
   applyPhaseScene(state.data.phase);
@@ -204,8 +304,17 @@ async function boot() {
     lastTime = now;
     if (dt > 0) fpsSmooth = fpsSmooth * 0.92 + (1 / dt) * 0.08;
 
+    // Single authoritative timer: only host/offline counts down and settles day
     if (state.data.phase === 'casino' && state.data.timerRunning && state.data.rules.timerEnabled) {
-      state.data.timerRemaining = Math.max(0, state.data.timerRemaining - dt);
+      if (state.isAuthority()) {
+        state.data.timerRemaining = Math.max(0, state.data.timerRemaining - dt);
+        if (state.data.timerRemaining <= 0) {
+          state.settleDay('timer');
+          if (net.role === 'host') net.broadcastPhase(state.data.phase);
+        }
+      } else {
+        state.data.timerRemaining = net.getRemainingSeconds();
+      }
       const whole = Math.ceil(state.data.timerRemaining);
       if (whole !== lastWholeSec) {
         lastWholeSec = whole;
@@ -213,9 +322,6 @@ async function boot() {
         if (whole <= CONFIG.CAMPAIGN.WARNING_TIMER_SECONDS && whole > 0) {
           sound.playCountdownTick(whole <= 10);
         }
-      }
-      if (state.data.timerRemaining <= 0) {
-        state.settleDay('timer');
       }
     }
 
@@ -228,7 +334,10 @@ async function boot() {
       if (state.data.phase === 'elevator') {
         player.body.position.x = Math.max(-2.9, Math.min(2.9, player.body.position.x));
         player.body.position.z = Math.max(-2.9, Math.min(2.9, player.body.position.z));
-      } else if (state.data.phase === 'casino' || state.data.phase === 'day13') {
+      } else if (state.data.phase === 'casino') {
+        player.body.position.x = Math.max(-21.5, Math.min(21.5, player.body.position.x));
+        player.body.position.z = Math.max(-22.5, Math.min(22.5, player.body.position.z));
+      } else if (state.data.phase === 'day13') {
         player.body.position.x = Math.max(-16.5, Math.min(16.5, player.body.position.x));
         player.body.position.z = Math.max(-14.5, Math.min(14.5, player.body.position.z));
       }
@@ -243,6 +352,7 @@ async function boot() {
       hud.setPrompt(label);
       if (crosshairEl) crosshairEl.classList.toggle('hovering', !!label || interact.isHoveringMachineControl());
     } else {
+      net.update(dt, camera);
       hud.setPrompt(null);
       if (crosshairEl) crosshairEl.classList.remove('hovering');
     }

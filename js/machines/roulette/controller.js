@@ -146,10 +146,27 @@ export class RouletteController extends MachineBase {
     this.feltBets.set(spot.id, { amount: wager, chips, spot });
   }
 
-  tryStartRound(bet, isAllIn = false) {
-    const feltTotal = this.getTotalFeltBet();
-    const effectiveBet = feltTotal > 0 ? feltTotal : bet;
-    return super.tryStartRound(effectiveBet, isAllIn);
+  getBetChoice() {
+    const entries = [];
+    for (const [id, rec] of this.feltBets.entries()) entries.push([id, rec.amount]);
+    return { felt: entries };
+  }
+  applyBetChoice(choice) {
+    if (!choice?.felt || !choice.felt.length) return;
+    this.clearAllFeltChips();
+    for (const [id, amt] of choice.felt) {
+      const spot = this.model.feltSpots.find((s) => s.id === id);
+      if (!spot) continue;
+      const chips = [];
+      const stackCount = Math.min(8, Math.max(1, Math.round(amt / Math.max(10, this.betStep))));
+      for (let i = 0; i < stackCount; i++) {
+        const chip = new THREE.Mesh(this.chipGeo, this.chipMats[i % this.chipMats.length]);
+        chip.position.set(spot.x, 0.909 + i * 0.0075, spot.z);
+        this.model.chipLayer.add(chip);
+        chips.push(chip);
+      }
+      this.feltBets.set(id, { amount: amt, chips, spot });
+    }
   }
 
   startPhysicalRound(wager, isAllIn) {

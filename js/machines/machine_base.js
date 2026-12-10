@@ -1,20 +1,22 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { i18n } from '../i18n.js';
+import { SeededRNG } from '../rng.js';
 import { MATS, createChipTexture, createRoundedBoxGeometry, createHighResLathe, FONT_STACK } from '../materials.js';
+import { BetKeypad } from './keypad.js';
 
 /**
- * Shared Diegetic 3D Machine Base (Step 2 Spec)
+ * Shared Diegetic 3D Machine Base (Host-Authoritative + Physical 4x3 BetKeypad)
  * - 7-state machine: IDLE -> BETTING -> LOCKED -> PLAYING -> RESOLVING -> PAYOUT -> IDLE
  * - 4.0 m walk-away reservation release during BETTING
- * - Slanted 0.52 m bet panel at ~1.0 m height with physical buttons (−, +, MIN, ½, ×2, MAX, ALL-IN, round lit Action)
- * - 7 mm press-in (~80 ms) & spring-back, click sound, flash, dimmed bet buttons when LOCKED/PLAYING
- * - 2-press ALL-IN within 3.0 s (red blink + screen confirm)
- * - Taser-aware floor min/max limit warnings in red on the 3D screen
- * - Positional idle / playing / win / big-win / loss audio + teammate round sync hook
+ * - Unified 4x3 BetKeypad (1-9, CLEAR, 0, CONFIRM) — no legacy +/-/ALL-IN buttons
+ * - Host-authoritative BET_REQUEST -> ROUND_START -> ROUND_ACTION/STEP -> ROUND_END
+ * - Distance-based idle throttling (>18 m) for 60 fps with 12–18+ machines
  */
 export class MachineBase {
   constructor({
+    machineId = null,
+    copyIndex = 1,
     gameId,
     accentHex = 0xfacc15,
     actionLabelEn = 'SPIN',
@@ -35,6 +37,8 @@ export class MachineBase {
     marqueeY = 2.28,
     marqueeZ = -0.82,
   }) {
+    this.machineId = machineId || `${gameId}_${copyIndex}`;
+    this.copyIndex = copyIndex;
     this.gameId = gameId;
     this.accentHex = accentHex;
     this.actionLabelEn = actionLabelEn;
@@ -61,11 +65,14 @@ export class MachineBase {
 
     // 7-State Machine: IDLE | BETTING | LOCKED | PLAYING | RESOLVING | PAYOUT
     this.machineState = 'IDLE';
+    this.reservedPlayerId = null;
     this.reservedPlayerName = '';
+    this.activePlayerId = null;
     this.stateTimer = 0;
     this.pendingOutcome = null;
 
-    // Betting state
+    // Keypad & betting state
+    this.typedAmount = 0;
     this.betAmount = floorCfg?.minBet || 50;
     this.betStep = Math.max(10, Math.round((floorCfg?.minBet || 50) / 2));
     this.lastMult = 0;
@@ -75,10 +82,8 @@ export class MachineBase {
     this.resultDelta = 0;
     this.limitWarningText = '';
     this.limitWarningTimer = 0;
-
-    // 2-press ALL-IN within 3.0 s
-    this.allInArmed = false;
-    this.allInTimer = 0;
+    this.goldenChipActive = false;
+    this.taserBoostActive = false;
 
     // Visual & Audio timers
     this.ledMode = 'idle'; // 'idle' | 'playing' | 'win' | 'loss' | 'bigwin'
@@ -86,13 +91,14 @@ export class MachineBase {
     this.attractTime = Math.random() * 10;
     this.idleSoundTimer = 2.5 + Math.random() * 4;
     this._worldPos = new THREE.Vector3();
+    this._lodThrottle = 0;
 
     // LOD wrapper for default cabinet shell
     this.lod = new THREE.LOD();
     this.hiShell = new THREE.Group();
     this.loShell = new THREE.Group();
     this.lod.addLevel(this.hiShell, 0);
-    this.lod.addLevel(this.loShell, 18);
+    this.lod.addLevel(this.loShell, 12);
     this.root.add(this.lod);
 
     this.mechanismMount = new THREE.Group();
@@ -107,16 +113,38 @@ export class MachineBase {
     this.buildMarqueeWithChasingBulbs(marqueeY, marqueeZ);
     this.buildPhysicalBettingPanel(betPanelOffset);
 
-    i18n.registerCanvasSign(() => this.redrawBetScreen());
+    i18n.registerCanvasSign(() => {
+      this.betKeypad?.refreshLanguage();
+      this.redrawBetScreen();
+    });
   }
 
   get roundActive() {
-    return this.machineState === 'LOCKED' || this.machineState === 'PLAYING' || this.machineState === 'RESOLVING' || this.machineState === 'PAYOUT';
+    return (
+      this.machineState === 'LOCKED' ||
+      this.machineState === 'PLAYING' ||
+      this.machineState === 'RESOLVING' ||
+      this.machineState === 'PAYOUT'
+    );
+  }
+
+  getLocalPlayerId() {
+    return this.getNet?.()?.localId || 'local';
+  }
+
+  getLocalPlayerName() {
+    return this.getNet?.()?.localName || i18n.pick('You', '你');
+  }
+
+  isLocalActivePlayer() {
+    if (!this.activePlayerId) return true;
+    return this.activePlayerId === this.getLocalPlayerId();
   }
 
   getEffectiveMaxBet() {
     const baseMax = this.floorCfg?.maxBet || 1000;
-    return this.getItems?.()?.getTableMaxBet?.(this.gameId, baseMax) ?? baseMax;
+    const itemMax = this.getItems?.()?.getTableMaxBet?.(this.gameId, baseMax) ?? baseMax;
+    return this.taserBoostActive ? Math.max(itemMax, baseMax * 3) : itemMax;
   }
 
   getWorldPos() {
@@ -239,7 +267,7 @@ export class MachineBase {
 
     const accentStr = '#' + this.accentHex.toString(16).padStart(6, '0');
     i18n.registerCanvasSign(() => {
-      const title = i18n.tableName(this.gameId);
+      const title = `${i18n.tableName(this.gameId)} #${this.copyIndex}`;
       const sub = `${i18n.formatMoney(this.floorCfg.minBet)} – ${i18n.formatMoney(this.getEffectiveMaxBet())}`;
       ctx.fillStyle = '#090d1a';
       ctx.fillRect(0, 0, 512, 160);
@@ -319,12 +347,11 @@ export class MachineBase {
   }
 
   /**
-   * Standard Slanted Physical Bet Panel (~0.56 m wide at ~0.98 m height)
-   * Buttons: −, +, MIN, ½, ×2, MAX, ALL-IN, and a larger round lit main action button.
+   * Unified Physical 4x3 Betting Keypad Console (Part 5) + Optional Game Sidecar Rail
    */
   buildPhysicalBettingPanel(offset = null) {
-    const px = offset ? offset.x : 1.72;
-    const pz = offset ? offset.z : 0.68;
+    const px = offset ? offset.x : 1.78;
+    const pz = offset ? offset.z : 0.72;
     const rotY = offset?.rotY !== undefined ? offset.rotY : -0.32;
 
     this.keypadGroup = new THREE.Group();
@@ -332,173 +359,37 @@ export class MachineBase {
     this.keypadGroup.rotation.y = rotY;
     this.root.add(this.keypadGroup);
 
-    const standBaseProfile = [
-      [0.30, 0.0], [0.29, 0.035], [0.22, 0.07], [0.12, 0.10], [0.065, 0.15],
-    ];
-    const base = new THREE.Mesh(createHighResLathe(standBaseProfile, 48), MATS.brushedSteel());
-    const baseTrim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.013, 12, 48), MATS.gold());
-    baseTrim.rotation.x = Math.PI / 2;
-    baseTrim.position.y = 0.05;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.80, 36), MATS.chrome());
-    post.position.y = 0.52;
-    const neckCollar = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 12, 36), MATS.gold());
-    neckCollar.rotation.x = Math.PI / 2;
-    neckCollar.position.y = 0.88;
-
-    this.consoleHead = new THREE.Group();
-    this.consoleHead.position.set(0, 0.98, 0.04);
-    this.consoleHead.rotation.x = -0.62;
-    this.keypadGroup.add(base, baseTrim, post, neckCollar, this.consoleHead);
-
-    const housing = new THREE.Mesh(createRoundedBoxGeometry(0.62, 0.72, 0.11, 0.025, 4), MATS.painted(0x111827));
-    housing.castShadow = true;
-    const bezelTrim = new THREE.Mesh(createRoundedBoxGeometry(0.645, 0.745, 0.035, 0.018, 3), MATS.brushedSteel());
-    bezelTrim.position.z = -0.018;
-    this.consoleHead.add(housing, bezelTrim);
-
-    // Status LED strip
-    this.ledMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: this.accentHex,
-      emissive: this.accentHex,
-      emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_NEON,
-      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
-      metalness: 0.0,
-    }), false);
-    const ledStrip = new THREE.Mesh(createRoundedBoxGeometry(0.54, 0.03, 0.03, 0.01, 3), this.ledMat);
-    ledStrip.position.set(0, 0.325, 0.06);
-    this.consoleHead.add(ledStrip);
-
-    // 3D Status Screen
-    this.kpCanvas = document.createElement('canvas');
-    this.kpCanvas.width = 420;
-    this.kpCanvas.height = 180;
-    this.kpCtx = this.kpCanvas.getContext('2d');
-    this.kpTex = new THREE.CanvasTexture(this.kpCanvas);
-    this.kpTex.colorSpace = THREE.SRGBColorSpace;
-    const screenMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: this.kpTex,
-      emissiveMap: this.kpTex,
-      emissive: new THREE.Color(0xe2e8f0),
-      emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_SIGN,
-      roughness: 0.35,
-      metalness: 0.0,
-    }), false);
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.23), screenMat);
-    screenMesh.position.set(0, 0.18, 0.06);
-    this.consoleHead.add(screenMesh);
-
-    // Row 1: − , + , ½ , ×2
-    this.addPanelButton('MINUS', () => `-${i18n.formatMoney(this.betStep)}`, '−', '−', -0.20, -0.01, 0.118, 0.072, 0x334155, this.consoleHead, null, true);
-    this.addPanelButton('PLUS',  () => `+${i18n.formatMoney(this.betStep)}`, '+', '+', -0.067, -0.01, 0.118, 0.072, 0x334155, this.consoleHead, null, true);
-    this.addPanelButton('HALF',  () => i18n.pick('½ Bet', '减半'), '½', '½', 0.067, -0.01, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
-    this.addPanelButton('DBL',   () => i18n.pick('×2 Bet', '翻倍'), '×2', '×2', 0.20, -0.01, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
-
-    // Row 2: MIN , MAX , ALL-IN
-    this.addPanelButton('MIN',   () => i18n.pick('Min Bet', '最小'), 'MIN', '最小', -0.20, -0.102, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
-    this.addPanelButton('MAX',   () => i18n.pick('Max Bet', '最大'), 'MAX', '最大', -0.067, -0.102, 0.118, 0.072, 0x1e293b, this.consoleHead, null, true);
-    this.addPanelButton('ALLIN', () => (this.allInArmed ? i18n.pick('Confirm All-in', '确认梭哈') : i18n.pick('All-in', '梭哈')), 'ALL-IN', '梭哈', 0.133, -0.102, 0.252, 0.072, 0xd97706, this.consoleHead, null, true);
-
-    // Row 3: Larger Round Lit Main Action Button
-    this.addRoundActionButton(
-      'PLAY',
-      () => i18n.pick(this.actionLabelEn, this.actionLabelZh),
-      this.actionLabelEn,
-      this.actionLabelZh,
-      0, -0.245, 0.088, 0x16a34a
-    );
-  }
-
-  addRoundActionButton(id, hoverLabelFn, enCap, zhCap, x, y, radius, hex, parentGroup = this.consoleHead, onClickOverride = null) {
-    const c = document.createElement('canvas');
-    c.width = 160; c.height = 160;
-    const ctx = c.getContext('2d');
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const drawCap = () => {
-      const txt = i18n.getLang() === 'zh-CN' ? zhCap : enCap;
-      ctx.clearRect(0, 0, 160, 160);
-      ctx.beginPath();
-      ctx.arc(80, 80, 74, 0, Math.PI * 2);
-      ctx.fillStyle = '#' + hex.toString(16).padStart(6, '0');
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-      ctx.lineWidth = 6;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${txt.length > 4 ? 26 : 34}px ${FONT_STACK}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(txt, 80, 82, 128);
-      tex.needsUpdate = true;
-    };
-    i18n.registerCanvasSign(drawCap);
-
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius + 0.014, radius + 0.018, 0.022, 36), MATS.gold());
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(x, y, 0.058);
-    parentGroup.add(rim);
-
-    const capMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: hex,
-      emissive: new THREE.Color(hex),
-      emissiveIntensity: 0.45,
-      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
-      metalness: 0.0,
-    }), false);
-    const labelMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: tex,
-      emissiveMap: tex,
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.35,
-      transparent: true,
-      roughness: CONFIG.RENDER.ROUGHNESS.plastic,
-      metalness: 0.0,
-    }), false);
-
-    const btnGroup = new THREE.Group();
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.03, 0.032, 36), capMat);
-    cyl.rotation.x = Math.PI / 2;
-    const face = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.92, 36), labelMat);
-    face.position.z = 0.017;
-    btnGroup.add(cyl, face);
-    btnGroup.position.set(x, y, 0.072);
-    parentGroup.add(btnGroup);
-
-    const ctrl = {
-      id,
-      mesh: btnGroup,
-      capMat,
-      labelMat,
-      baseZ: 0.072,
-      baseEmissive: 0.45,
-      pressAnim: 0,
-      flashAnim: 0,
-      selected: false,
-      isBetButton: false,
-      press: () => { ctrl.pressAnim = 1.0; ctrl.flashAnim = 1.0; },
-    };
-    this.registerControlMesh(btnGroup, {
-      label: hoverLabelFn,
-      onInteract: () => {
-        if (this.roundActive) {
-          if (this.onMidRoundAction?.()) {
-            ctrl.press();
-            return;
-          }
-          this.sound?.playError?.();
-          return;
-        }
-        ctrl.press();
-        if (onClickOverride) onClickOverride(ctrl);
-        else this.handleBetPanelInput(id);
-      },
+    this.betKeypad = new BetKeypad({
+      machineId: this.machineId,
+      gameNameFn: () => i18n.tableName(this.gameId),
+      copyIndex: this.copyIndex,
+      minBet: this.floorCfg?.minBet || 50,
+      maxBet: this.floorCfg?.maxBet || 1000,
+      accentHex: this.accentHex,
+      registerControl: (mesh, opts) => this.registerControlMesh(mesh, opts),
+      onKeyDigit: (d) => this.handleKeypadDigit(d),
+      onClear: () => this.handleKeypadClear(),
+      onConfirm: () => this.handleKeypadConfirm(),
+      onKeypadItemUse: () => this.handleKeypadItemInteract(),
     });
-    this.controls.push(ctrl);
-    this.buttonMap.set(id, ctrl);
-    return ctrl;
+    this.keypadGroup.add(this.betKeypad.group);
+    this.ledMat = this.betKeypad.ledMat;
+
+    // Optional sidecar consoleHead for game-specific choice/mid-round buttons (hidden unless a subclass adds buttons to it)
+    this.consoleHead = new THREE.Group();
+    this.consoleHead.position.set(-0.56, 0.96, 0.06);
+    this.consoleHead.rotation.x = -0.52;
+    this.consoleHead.visible = false;
+    const sideHousing = new THREE.Mesh(createRoundedBoxGeometry(0.56, 0.56, 0.08, 0.02, 3), MATS.painted(0x111827));
+    sideHousing.castShadow = true;
+    this.consoleHead.add(sideHousing);
+    this.keypadGroup.add(this.consoleHead);
   }
 
   addPanelButton(id, hoverLabelFn, enCap, zhCap, x, y, w, h, hex, parentGroup = this.consoleHead, onClickOverride = null, isBetButton = false) {
+    if (parentGroup === this.consoleHead) {
+      this.consoleHead.visible = true;
+    }
     const c = document.createElement('canvas');
     c.width = 160; c.height = 72;
     const ctx = c.getContext('2d');
@@ -563,16 +454,18 @@ export class MachineBase {
       press: () => { ctrl.pressAnim = 1.0; ctrl.flashAnim = 1.0; },
     };
 
+    const midRoundAllowedIds = ['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER', 'DRAW', 'HOLD_0', 'HOLD_1', 'HOLD_2', 'HOLD_3', 'HOLD_4'];
     this.registerControlMesh(btnGroup, {
       label: hoverLabelFn,
       onInteract: () => {
-        if (this.roundActive && !['CASH_OUT', 'HIT', 'STAND', 'DOUBLE', 'HOP', 'HIGHER', 'LOWER', 'DRAW', 'HOLD_0', 'HOLD_1', 'HOLD_2', 'HOLD_3', 'HOLD_4'].includes(id)) {
-          this.sound?.playError?.();
-          return;
+        if (this.roundActive) {
+          if (!midRoundAllowedIds.includes(id) || !this.isLocalActivePlayer()) {
+            this.sound?.playError?.();
+            return;
+          }
         }
         ctrl.press();
         if (onClickOverride) onClickOverride(ctrl);
-        else this.handleBetPanelInput(id);
       },
     });
 
@@ -581,19 +474,166 @@ export class MachineBase {
     return ctrl;
   }
 
+  // ---- Choice & Item Hooks (subclasses may override) ----
+  hasChoiceSelected() {
+    return true;
+  }
+
+  getBetChoice() {
+    return null;
+  }
+
+  applyBetChoice(_choice) {
+    // Subclasses can restore choice state when ROUND_START arrives
+  }
+
+  handleKeypadItemInteract() {
+    const held = this.state?.data?.heldItem;
+    if (!held) return;
+    if (held.id === 'golden_chip' || held.id === 'taser') {
+      this.getNet?.()?.sendItemUse({ itemId: held.id, target: this.machineId });
+    }
+  }
+
+  // ---- Keypad Input Handling ----
+  canLocalUseKeypad() {
+    if (this.roundActive) {
+      this.sound?.playError?.();
+      return false;
+    }
+    const localId = this.getLocalPlayerId();
+    if (this.reservedPlayerId && this.reservedPlayerId !== localId) {
+      this.showLimitWarning(i18n.pick(`In use by ${this.reservedPlayerName}`, `使用中：${this.reservedPlayerName}`));
+      return false;
+    }
+    return true;
+  }
+
   enterBettingState() {
-    if (this.machineState === 'IDLE') {
+    const localId = this.getLocalPlayerId();
+    if (this.machineState === 'IDLE' || (this.machineState === 'BETTING' && this.reservedPlayerId === localId)) {
       this.machineState = 'BETTING';
-      this.reservedPlayerName = this.getNet?.()?.localName || i18n.pick('You', '你');
+      this.reservedPlayerId = localId;
+      this.reservedPlayerName = this.getLocalPlayerName();
       this.redrawBetScreen();
     }
   }
 
+  handleKeypadDigit(digit) {
+    if (!this.canLocalUseKeypad()) return;
+    this.enterBettingState();
+    const next = this.typedAmount * 10 + digit;
+    if (next <= 999999999) {
+      this.typedAmount = next;
+      this.betAmount = next;
+    }
+    this.playMachineTone(520 + digit * 28, 0.045, 'triangle', 0.09);
+    this.broadcastKeypadState();
+    this.redrawBetScreen();
+  }
+
+  handleKeypadClear() {
+    if (!this.canLocalUseKeypad()) return;
+    this.enterBettingState();
+    this.typedAmount = 0;
+    this.betAmount = 0;
+    this.playMachineTone(340, 0.06, 'sine', 0.08, 240);
+    this.broadcastKeypadState();
+    this.redrawBetScreen();
+  }
+
+  handleKeypadConfirm() {
+    if (!this.canLocalUseKeypad()) return;
+    this.enterBettingState();
+
+    if (!this.hasChoiceSelected()) {
+      this.showLimitWarning(i18n.pick('Select an option first', '请先选择玩法选项'));
+      return;
+    }
+
+    const bal = this.state.data.balance;
+    const minB = this.floorCfg?.minBet || 50;
+    const maxB = this.getEffectiveMaxBet();
+    const wager = Math.round(this.typedAmount);
+
+    if (!this.goldenChipActive) {
+      if (wager <= 0 || wager < Math.min(minB, bal)) {
+        this.showLimitWarning(i18n.pick(`Min bet ${i18n.formatMoney(minB)}`, `最小下注 ${i18n.formatMoney(minB)}`));
+        return;
+      }
+      if (wager > maxB) {
+        this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(maxB)}`, `最大下注 ${i18n.formatMoney(maxB)}`));
+        return;
+      }
+      if (wager > bal) {
+        this.showLimitWarning(i18n.pick('Insufficient funds', '余额不足'));
+        return;
+      }
+    } else if (wager <= 0) {
+      this.typedAmount = minB;
+      this.betAmount = minB;
+    }
+
+    this.machineState = 'LOCKED';
+    this.betKeypad.setState({
+      statusKind: 'confirming',
+      locked: true,
+      typedAmount: this.betAmount,
+      reservedName: this.getLocalPlayerName(),
+    });
+    this.playMachineTone(780, 0.08, 'triangle', 0.12, 980);
+
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    this.getNet?.()?.sendBetRequest({
+      requestId,
+      machineId: this.machineId,
+      amount: this.betAmount,
+      choice: this.getBetChoice(),
+      goldenChip: !!this.goldenChipActive,
+    });
+  }
+
+  broadcastKeypadState() {
+    this.getNet?.()?.sendKeypadState({
+      machineId: this.machineId,
+      reservedBy: this.reservedPlayerId,
+      reservedName: this.reservedPlayerName,
+      typedAmount: this.typedAmount,
+      statusKind: this.machineState === 'BETTING' ? 'betting' : 'available',
+    });
+  }
+
+  applyRemoteKeypadState(msg) {
+    if (this.roundActive) return;
+    if (msg.reservedBy === null) {
+      this.machineState = 'IDLE';
+      this.reservedPlayerId = null;
+      this.reservedPlayerName = '';
+      this.typedAmount = 0;
+    } else {
+      this.machineState = 'BETTING';
+      this.reservedPlayerId = msg.reservedBy;
+      this.reservedPlayerName = msg.reservedName || 'Guest';
+      if (typeof msg.typedAmount === 'number') {
+        this.typedAmount = msg.typedAmount;
+        this.betAmount = msg.typedAmount;
+      }
+    }
+    this.redrawBetScreen();
+  }
+
+  showBetRejected(reason) {
+    this.machineState = 'BETTING';
+    this.betKeypad.setState({ locked: false, statusKind: 'betting' });
+    this.sound?.playError?.();
+    this.betKeypad.showError(reason || i18n.pick('Bet rejected', '下注被拒绝'));
+  }
+
   showLimitWarning(msg) {
     this.limitWarningText = msg;
-    this.limitWarningTimer = 1.8;
+    this.limitWarningTimer = 2.0;
     this.sound?.playError?.();
-    this.redrawBetScreen();
+    this.betKeypad?.showError(msg);
   }
 
   clampBetWithWarning(raw) {
@@ -612,89 +652,50 @@ export class MachineBase {
     return v;
   }
 
-  clampBet(v) {
-    const bal = this.state.data.balance;
-    const hi = Math.min(this.getEffectiveMaxBet(), bal);
-    const lo = Math.min(this.floorCfg.minBet, bal);
-    return Math.max(lo, Math.min(hi, Math.round(v)));
-  }
+  /**
+   * Called on EVERY player (host & guests) when ROUND_START is received.
+   */
+  beginSyncedRound({ playerId, playerName, amount, choice, roundSeed, goldenChip }) {
+    if (roundSeed) this.rng = new SeededRNG(roundSeed);
+    if (choice !== undefined && choice !== null) this.applyBetChoice(choice);
 
-  handleBetPanelInput(id) {
-    this.enterBettingState();
-    const bal = this.state.data.balance;
-    if (id !== 'ALLIN') {
-      this.allInArmed = false;
-      this.allInTimer = 0;
-    }
-    if (id === 'MINUS') {
-      this.betAmount = this.clampBetWithWarning(this.betAmount - this.betStep);
-    } else if (id === 'PLUS') {
-      this.betAmount = this.clampBetWithWarning(this.betAmount + this.betStep);
-    } else if (id === 'MIN') {
-      this.betAmount = this.clampBet(this.floorCfg.minBet);
-    } else if (id === 'HALF') {
-      this.betAmount = this.clampBetWithWarning(this.betAmount / 2);
-    } else if (id === 'DBL') {
-      this.betAmount = this.clampBetWithWarning(this.betAmount * 2);
-    } else if (id === 'MAX') {
-      this.betAmount = this.clampBet(this.getEffectiveMaxBet());
-    } else if (id === 'ALLIN') {
-      if (bal <= 0) {
-        this.showLimitWarning(i18n.pick('No funds!', '余额不足！'));
-        return;
-      }
-      if (!this.allInArmed) {
-        this.allInArmed = true;
-        this.allInTimer = 3.0;
-        this.betAmount = bal;
-        this.playMachineTone(660, 0.08, 'triangle', 0.14);
-      } else {
-        this.allInArmed = false;
-        this.allInTimer = 0;
-        this.betAmount = bal;
-        this.tryStartRound(this.betAmount, true);
-      }
-    } else if (id === 'PLAY') {
-      this.tryStartRound(this.betAmount, this.betAmount >= bal);
-    }
-    this.redrawBetScreen();
-  }
+    this.activePlayerId = playerId;
+    this.reservedPlayerId = playerId;
+    this.reservedPlayerName = playerName || 'Player';
+    this.betAmount = amount;
+    this.typedAmount = amount;
+    this.goldenChipActive = !!goldenChip;
 
-  tryStartRound(bet, isAllIn = false) {
-    if (this.roundActive) {
-      this.sound?.playError?.();
-      return false;
-    }
-    const bal = this.state.data.balance;
-    const wager = Math.round(bet);
-    if (wager < Math.min(this.floorCfg.minBet, bal)) {
-      this.showLimitWarning(i18n.pick(`Min bet ${i18n.formatMoney(this.floorCfg.minBet)}`, `最小下注 ${i18n.formatMoney(this.floorCfg.minBet)}`));
-      return false;
-    }
-    if (wager > bal || wager <= 0) {
-      this.showLimitWarning(i18n.pick('Insufficient funds', '余额不足'));
-      return false;
-    }
-    if (!isAllIn && wager > this.getEffectiveMaxBet()) {
-      this.showLimitWarning(i18n.pick(`Max bet ${i18n.formatMoney(this.getEffectiveMaxBet())}`, `最大下注 ${i18n.formatMoney(this.getEffectiveMaxBet())}`));
-      return false;
-    }
-
-    // LOCKED state: immediately deduct bet & reserve
-    this.machineState = 'LOCKED';
-    this.reservedPlayerName = this.getNet?.()?.localName || i18n.pick('You', '你');
+    this.machineState = 'PLAYING';
     this.resultBanner = '';
     this.resultDelta = 0;
     this.displayedPayout = 0;
     this.targetPayout = 0;
     this.ledMode = 'playing';
     this.ledTimer = 0;
-    this.state.addBalance(-wager);
-    this.redrawBetScreen();
 
-    this.machineState = 'PLAYING';
-    this.startPhysicalRound(wager, isAllIn);
+    this.redrawBetScreen();
+    this.startPhysicalRound(amount, amount >= this.state.data.balance);
+  }
+
+  /**
+   * Sends a mid-round action (Hit, Stand, Double, Eject, Hop, Cash Out, Tile) through Host authority.
+   */
+  sendSyncedAction(action, data = {}) {
+    if (!this.roundActive || !this.isLocalActivePlayer()) {
+      this.sound?.playError?.();
+      return false;
+    }
+    this.getNet?.()?.sendRoundAction({
+      machineId: this.machineId,
+      action,
+      data,
+    });
     return true;
+  }
+
+  applySyncedAction(_action, _data) {
+    // Subclasses override to handle synchronized mid-round steps
   }
 
   /** Subclasses call this when physical motion settles -> holds RESOLVING for 1.0 s before PAYOUT */
@@ -712,22 +713,7 @@ export class MachineBase {
     this._fallbackAllIn = isAllIn;
   }
 
-  /** Remote co-op teammate spectator replay hook */
-  triggerRemoteMachineFX(payload) {
-    if (!payload) return;
-    const worldPos = this.getWorldPos().clone();
-    worldPos.y += 1.4;
-    this.ledMode = payload.won ? 'win' : 'loss';
-    this.ledTimer = payload.won ? 2.0 : 1.4;
-    if (payload.won) {
-      this.particles?.emitCoins(worldPos, 18);
-      this.sound?.playPositionalWin?.(worldPos, this.getListenerPos(), false);
-    } else {
-      this.sound?.playPositionalLose?.(worldPos, this.getListenerPos());
-    }
-  }
-
-  /** Executes PAYOUT state: bank + HUD update, win/big-win/loss FX, then transitions back to IDLE */
+  /** Executes PAYOUT state: bank + HUD update (host/offline ONLY), win/big-win/loss FX, then IDLE */
   finishPhysicalRound({ bet, payout, won, isAllIn = false, mult = null }) {
     this.machineState = 'PAYOUT';
     this.stateTimer = 1.6;
@@ -743,17 +729,41 @@ export class MachineBase {
     this.resultDelta = finalPayout - bet;
     this.resultBanner = finalWon ? 'WIN' : (finalPayout > 0 ? 'PUSH' : 'LOSE');
 
-    if (finalPayout > 0) {
-      this.state.addBalance(finalPayout, i18n.tableName(this.gameId));
+    // ONLY authority (host or offline) mutates shared bank & records outcome
+    if (this.state.isAuthority()) {
+      if (finalPayout > 0) {
+        this.state.addBalance(finalPayout, i18n.tableName(this.gameId), this.reservedPlayerName);
+      }
+      this.state.recordBetOutcome({
+        gameId: this.gameId,
+        bet,
+        payout: finalPayout,
+        won: finalWon,
+        isAllIn,
+      });
+      const net = this.getNet?.();
+      if (net?.role === 'host') {
+        net.broadcastBankEvent(finalPayout, i18n.tableName(this.gameId), this.reservedPlayerName);
+        net.broadcast({
+          type: 'ROUND_END',
+          machineId: this.machineId,
+          payout: finalPayout,
+          won: finalWon,
+          mult: finalMult,
+          bank: this.state.data.balance,
+          tickets: this.state.data.tickets,
+        });
+      }
+      if (this.state.data.balance <= 0) {
+        setTimeout(() => {
+          if (this.state.isAuthority() && this.state.data.balance <= 0 && this.state.data.phase === 'casino') {
+            this.state.settleDay('bankrupt');
+          }
+        }, 900);
+      }
     }
-    this.state.recordBetOutcome({
-      gameId: this.gameId,
-      bet,
-      payout: finalPayout,
-      won: finalWon,
-      isAllIn,
-    });
-    this.getNet?.()?.sendMachinePlay?.({ gameId: this.gameId, bet, payout: finalPayout, won: finalWon });
+
+    this.goldenChipActive = false;
 
     const worldPos = this.getWorldPos().clone();
     worldPos.y += 1.45;
@@ -779,13 +789,6 @@ export class MachineBase {
       this.sound?.playPositionalLose?.(worldPos, listener);
     }
     this.redrawBetScreen();
-    if (this.state.data.balance <= 0) {
-      setTimeout(() => {
-        if (this.state.data.balance <= 0 && this.state.data.phase === 'casino') {
-          this.state.settleDay('bankrupt');
-        }
-      }, 900);
-    }
   }
 
   getExtraScreenLine() {
@@ -793,77 +796,39 @@ export class MachineBase {
   }
 
   redrawBetScreen() {
-    const ctx = this.kpCtx;
-    const w = this.kpCanvas.width;
-    const h = this.kpCanvas.height;
-    ctx.fillStyle = '#020617';
-    ctx.fillRect(0, 0, w, h);
-
-    const borderCol = (this.allInArmed || this.limitWarningTimer > 0)
-      ? '#ef4444'
-      : (this.ledMode === 'win' || this.ledMode === 'bigwin'
-        ? '#facc15'
-        : (this.ledMode === 'loss' ? '#ef4444' : '#38bdf8'));
-    ctx.strokeStyle = borderCol;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, w - 8, h - 8);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = `700 22px ${FONT_STACK}`;
-    const betLbl = i18n.pick('BET', '下注');
-    const nameTag = this.reservedPlayerName ? ` · ${this.reservedPlayerName}` : '';
-    ctx.fillText(`${betLbl}: ${i18n.formatMoney(this.betAmount)}${nameTag}`, 18, 36, w - 36);
-
-    if (this.limitWarningTimer > 0) {
-      ctx.fillStyle = '#f87171';
-      ctx.font = `900 26px ${FONT_STACK}`;
-      ctx.fillText(`⚠ ${this.limitWarningText}`, 18, 92, w - 36);
-    } else if (this.allInArmed) {
-      ctx.fillStyle = '#f87171';
-      ctx.font = `900 25px ${FONT_STACK}`;
-      ctx.fillText(
-        i18n.pick(`⚠ PRESS AGAIN (${Math.ceil(this.allInTimer)}s)`, `⚠ 再次按压确认 (${Math.ceil(this.allInTimer)}秒)`),
-        18, 92, w - 36
-      );
-    } else if (this.machineState === 'IDLE' && !this.resultBanner) {
-      ctx.fillStyle = '#facc15';
-      ctx.font = `900 32px ${FONT_STACK}`;
-      ctx.fillText(i18n.pick('PLAY ME', '来玩'), 18, 94, w - 36);
-    } else if (this.machineState === 'LOCKED' || this.machineState === 'PLAYING') {
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = `900 26px ${FONT_STACK}`;
-      ctx.fillText(i18n.pick(`PLAYING: ${this.reservedPlayerName}`, `进行中：${this.reservedPlayerName}`), 18, 92, w - 36);
-    } else if (this.machineState === 'RESOLVING') {
-      ctx.fillStyle = '#fde047';
-      ctx.font = `900 28px ${FONT_STACK}`;
-      ctx.fillText(i18n.pick('RESULT...', '结算中...'), 18, 92, w - 36);
+    if (!this.betKeypad) return;
+    let statusKind = 'available';
+    let statusDetail = '';
+    if (this.machineState === 'BETTING') {
+      statusKind = 'betting';
+    } else if (this.machineState === 'LOCKED') {
+      statusKind = 'confirming';
+    } else if (this.machineState === 'PLAYING' || this.machineState === 'RESOLVING') {
+      statusKind = 'playing';
     } else if (this.resultBanner === 'WIN') {
-      ctx.fillStyle = '#4ade80';
-      ctx.font = `900 30px ${FONT_STACK}`;
-      ctx.fillText(`${i18n.pick('WIN', '赢')} +${i18n.formatMoney(this.displayedPayout || this.targetPayout)} (${this.lastMult.toFixed(1)}×)`, 18, 94, w - 36);
+      statusKind = 'win';
+      statusDetail = `${i18n.pick('WIN', '赢')} +${i18n.formatMoney(this.displayedPayout || this.targetPayout)} (${this.lastMult.toFixed(1)}×)`;
     } else if (this.resultBanner === 'PUSH') {
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = `900 28px ${FONT_STACK}`;
-      ctx.fillText(`${i18n.pick('RETURN', '返还')} ${i18n.formatMoney(this.displayedPayout || this.targetPayout)}`, 18, 94, w - 36);
+      statusKind = 'win';
+      statusDetail = `${i18n.pick('RETURN', '返还')} ${i18n.formatMoney(this.displayedPayout || this.targetPayout)}`;
     } else if (this.resultBanner === 'LOSE') {
-      ctx.fillStyle = '#f87171';
-      ctx.font = `900 30px ${FONT_STACK}`;
-      ctx.fillText(`${i18n.pick('LOSE', '输')} -${i18n.formatMoney(Math.abs(this.resultDelta))}`, 18, 94, w - 36);
-    } else {
-      ctx.fillStyle = '#facc15';
-      ctx.font = `900 26px ${FONT_STACK}`;
-      ctx.fillText(i18n.t('signs.keypadMult', { mult: this.lastMult.toFixed(1) }), 18, 92, w - 36);
+      statusKind = 'lose';
+      statusDetail = `${i18n.pick('LOSE', '输')} -${i18n.formatMoney(Math.abs(this.resultDelta))}`;
     }
 
-    const extra = this.getExtraScreenLine();
-    ctx.fillStyle = extra ? '#fde047' : '#34d399';
-    ctx.font = `700 20px ${FONT_STACK}`;
-    ctx.fillText(
-      extra || `${i18n.pick('BAL', '余额')}: ${i18n.formatMoney(this.state?.data?.balance ?? 0)}`,
-      18, 148, w - 36
-    );
-    this.kpTex.needsUpdate = true;
+    this.betKeypad.setState({
+      typedAmount: this.typedAmount,
+      reservedBy: this.reservedPlayerId,
+      reservedName: this.reservedPlayerName,
+      statusKind,
+      statusDetail,
+      taserBoosted: this.taserBoostActive,
+      goldenChipFree: this.goldenChipActive,
+      locked: this.roundActive,
+      minBet: this.floorCfg?.minBet || 50,
+      maxBet: this.floorCfg?.maxBet || 1000,
+      effectiveMaxBet: this.getEffectiveMaxBet(),
+    });
   }
 
   updatePhysicalRound(dt) {
@@ -879,25 +844,39 @@ export class MachineBase {
 
   update(dt) {
     this.attractTime += dt;
+    const lp = this.getListenerPos();
+    const dist = lp ? this.getWorldPos().distanceTo(lp) : 0;
 
-    // 4.0 m walk-away reservation release during BETTING
-    if (this.machineState === 'BETTING') {
-      const lp = this.getListenerPos();
-      if (lp && this.getWorldPos().distanceTo(lp) > 4.0) {
+    // 4.0 m walk-away reservation release during BETTING for local player
+    if (this.machineState === 'BETTING' && this.reservedPlayerId === this.getLocalPlayerId()) {
+      if (lp && dist > 4.0) {
         this.machineState = 'IDLE';
+        this.reservedPlayerId = null;
         this.reservedPlayerName = '';
-        this.allInArmed = false;
-        this.allInTimer = 0;
+        this.getNet?.()?.sendKeypadState({
+          machineId: this.machineId,
+          reservedBy: null,
+          reservedName: '',
+          typedAmount: 0,
+          statusKind: 'available',
+        });
         this.redrawBetScreen();
       }
     }
 
+    // Throttle distant idle machines (>18m) to maintain 60 fps with 12-18+ machines
+    if (dist > 18 && this.machineState === 'IDLE') {
+      this._lodThrottle += dt;
+      if (this._lodThrottle < 0.25) return;
+      this._lodThrottle = 0;
+    }
+
     // Subtle positional idle attract sound
-    if (this.machineState === 'IDLE') {
+    if (this.machineState === 'IDLE' && dist < 14) {
       this.idleSoundTimer -= dt;
       if (this.idleSoundTimer <= 0) {
         this.idleSoundTimer = 4.5 + Math.random() * 4.5;
-        this.sound?.playPositionalIdle?.(this.getWorldPos(), this.getListenerPos());
+        this.sound?.playPositionalIdle?.(this.getWorldPos(), lp);
       }
     }
 
@@ -913,41 +892,19 @@ export class MachineBase {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
         this.machineState = 'IDLE';
+        this.reservedPlayerId = null;
         this.reservedPlayerName = '';
+        this.activePlayerId = null;
         this.redrawBetScreen();
       }
     }
 
     if (this.limitWarningTimer > 0) {
       this.limitWarningTimer -= dt;
-      if (this.limitWarningTimer <= 0) {
-        this.limitWarningText = '';
-        this.redrawBetScreen();
-      }
+      if (this.limitWarningTimer <= 0) this.limitWarningText = '';
     }
 
-    // 3-second ALL-IN confirmation timeout + red blink
-    if (this.allInArmed) {
-      const prevSec = Math.ceil(this.allInTimer);
-      this.allInTimer -= dt;
-      const allInCtrl = this.buttonMap.get('ALLIN');
-      if (allInCtrl) {
-        const blink = Math.sin(this.attractTime * 16) > 0;
-        allInCtrl.capMat.emissive.setHex(blink ? 0xef4444 : 0x7f1d1d);
-        allInCtrl.capMat.emissiveIntensity = blink ? 1.5 : 0.4;
-      }
-      if (this.allInTimer <= 0) {
-        this.allInArmed = false;
-        this.allInTimer = 0;
-        if (allInCtrl) {
-          allInCtrl.capMat.emissive.setHex(0x000000);
-          allInCtrl.capMat.emissiveIntensity = 0;
-        }
-        this.redrawBetScreen();
-      } else if (Math.ceil(this.allInTimer) !== prevSec) {
-        this.redrawBetScreen();
-      }
-    }
+    this.betKeypad?.update(dt);
 
     // Chasing marquee bulbs (slow on IDLE, fast gold on WIN)
     const col = new THREE.Color();
@@ -995,22 +952,20 @@ export class MachineBase {
       if (c.pressAnim > 0) c.pressAnim = Math.max(0, c.pressAnim - dt * 12.5);
       if (c.flashAnim > 0) c.flashAnim = Math.max(0, c.flashAnim - dt * 6.0);
 
-      if (!(c.id === 'ALLIN' && this.allInArmed)) {
-        if (lockedDim && c.isBetButton) {
-          c.capMat.emissiveIntensity = 0;
-          c.labelMat.emissiveIntensity = 0.04;
-        } else if (c.flashAnim > 0) {
-          c.capMat.emissive.setHex(c.selected ? 0x38bdf8 : 0xfde047);
-          c.capMat.emissiveIntensity = Math.max(c.baseEmissive, c.flashAnim * 1.15);
-          c.labelMat.emissiveIntensity = 0.35;
-        } else if (c.selected) {
-          c.capMat.emissive.setHex(0x38bdf8);
-          c.capMat.emissiveIntensity = 0.65;
-          c.labelMat.emissiveIntensity = 0.35;
-        } else {
-          c.capMat.emissiveIntensity = c.baseEmissive;
-          c.labelMat.emissiveIntensity = c.baseEmissive > 0 ? 0.35 : 0.22;
-        }
+      if (lockedDim && c.isBetButton) {
+        c.capMat.emissiveIntensity = 0;
+        c.labelMat.emissiveIntensity = 0.04;
+      } else if (c.flashAnim > 0) {
+        c.capMat.emissive.setHex(c.selected ? 0x38bdf8 : 0xfde047);
+        c.capMat.emissiveIntensity = Math.max(c.baseEmissive, c.flashAnim * 1.15);
+        c.labelMat.emissiveIntensity = 0.35;
+      } else if (c.selected) {
+        c.capMat.emissive.setHex(0x38bdf8);
+        c.capMat.emissiveIntensity = 0.65;
+        c.labelMat.emissiveIntensity = 0.35;
+      } else {
+        c.capMat.emissiveIntensity = c.baseEmissive;
+        c.labelMat.emissiveIntensity = c.baseEmissive > 0 ? 0.35 : 0.22;
       }
       const targetZ = c.baseZ - Math.sin(c.pressAnim * Math.PI) * 0.008;
       c.mesh.position.z += (targetZ - c.mesh.position.z) * Math.min(1, dt * 32);

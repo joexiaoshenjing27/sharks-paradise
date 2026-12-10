@@ -8,7 +8,8 @@ import { SeededRNG } from './rng.js';
  * and Stake Holder power scaling.
  */
 export class ItemSystem {
-  constructor({ scene, state, sound, player, ui, getCasino }) {
+  constructor({ scene, state, sound, player, ui, getCasino, getNet }) {
+    this.getNet = getNet;
     this.scene = scene;
     this.state = state;
     this.sound = sound;
@@ -202,9 +203,9 @@ export class ItemSystem {
       const bdStacks = this.countPassive('bonus_draw');
       if (bdStacks > 0) {
         const chance = Math.min(0.95, (T.BONUS_DRAW_BASE_CHANCE + (bdStacks - 1) * T.BONUS_DRAW_PER_EXTRA) * power);
-        if (this.rng.next() < chance) {
+        if (this.rng.next() < chance && this.state.isAuthority()) {
           ticketDrops = 1;
-          this.state.addTickets(1);
+          this.state.addTickets(1, 'Bonus Draw');
           notes.push('🎟️ Bonus Draw +1 Ticket!');
         }
       }
@@ -238,13 +239,50 @@ export class ItemSystem {
     const markUsed = () => {
       this.consumeItemByUid(held.uid);
       // Check 'item_user' challenge
-      const ch = this.state.data.challenge;
-      if (ch && !ch.completed && ch.id === 'item_user' && this.state.data.phase === 'casino') {
-        ch.completed = true;
-        this.state.addTickets(ch.rewardTickets);
-        this.state.emit('challengeCompleted', ch);
+      if (this.state.isAuthority()) {
+        const ch = this.state.data.challenge;
+        if (ch && !ch.completed && ch.id === 'item_user' && this.state.data.phase === 'casino') {
+          ch.completed = true;
+          this.state.addTickets(ch.rewardTickets, 'Challenge');
+          this.state.emit('challengeCompleted', ch);
+        }
       }
     };
+
+    const net = this.getNet?.();
+    if (!this.state.isAuthority() && net) {
+      const targetTable = this.getCasino?.()?.findNearestTable(this.player.body.position);
+      if (held.id === 'quota_gun') {
+        const bp = this.state.data.bodyParts;
+        const available = ['eye', 'mouth', 'body'].filter((k) => bp[k]);
+        if (available.length === 0) {
+          this.sound.playError();
+          this.ui.toast('Quota Gun: No body parts left to shoot off!');
+          return false;
+        }
+        this.state.setBodyPart(available[0], false);
+        this.sound.playShredder();
+      } else if (held.id === 'drink') {
+        this.drinkTimer = Math.round(T.DRINK_DURATION_SEC * power);
+        this.sound.playSplash();
+      } else if (held.id === 'microphone') {
+        if (!this.state.data.bodyParts.mouth) {
+          this.sound.playError();
+          this.ui.toast('🤐 You sold your Mouth! Buy it back at the Body Shredder to use the Microphone.');
+          return false;
+        }
+        this.micTimer = Math.round(T.MIC_DURATION_SEC * power);
+        this.micAuraMesh.visible = true;
+        this.tryStartMicrophone();
+      }
+      markUsed();
+      net.sendItemUse({
+        itemId: held.id,
+        target: targetTable?.machineId || targetTable?.gameId || null,
+        power,
+      });
+      return true;
+    }
 
     switch (held.id) {
       case 'angels_reel': {
@@ -361,6 +399,9 @@ export class ItemSystem {
         const snap = this.snapshots[0];
         this.state.data.balance = snap.balance;
         this.state.data.timerRemaining = snap.timerRemaining;
+        if (this.state.data.timerRunning) {
+          this.state.data.timerEndsAt = Date.now() + snap.timerRemaining * 1000;
+        }
         this.state.data.pnlHistory = snap.pnlHistory.slice();
         this.lastLoss = snap.lastLoss;
         this.lastWin = snap.lastWin;
@@ -460,6 +501,98 @@ export class ItemSystem {
     const cutoff = performance.now() - CONFIG.ITEM_TUNING.TIME_MACHINE_REWIND_SEC * 1000;
     while (this.snapshots.length > 2 && this.snapshots[1].t < cutoff) {
       this.snapshots.shift();
+    }
+  }
+
+  executeHostItemUse(req) {
+    if (!this.state.isAuthority()) return;
+    const T = CONFIG.ITEM_TUNING;
+    const power = req.power || this.getPowerMultiplier();
+    const net = this.getNet?.();
+    const by = req.playerName || 'Guest';
+
+    const sendRes = (toast, error = false, forceRewind = false) => {
+      if (req.replyConn?.open) req.replyConn.send({ type: 'ITEM_EFFECT', toast, error });
+      else if (toast) this.ui.toast(toast);
+      if (net?.role === 'host') {
+        net.broadcast({ type: 'STATE_SNAPSHOT', data: this.state.getSharedSnapshot(), forceRewind, hostName: net.localName });
+      }
+    };
+
+    switch (req.itemId) {
+      case 'angels_reel': {
+        if (this.lastLoss <= 0) return sendRes("Angel's Reel: No recent loss to refund yet!", true);
+        const chance = Math.min(0.95, T.ANGELS_REEL_CHANCE * power);
+        if (this.rng.next() < chance) {
+          this.state.addBalance(this.lastLoss, "Angel's Reel", by);
+          const refunded = this.lastLoss;
+          this.lastLoss = 0;
+          return sendRes(`😇 ${by}: Angel's Reel HIT! Refunded $${refunded.toLocaleString()}!`);
+        }
+        return sendRes(`😇 ${by}: Angel's Reel spun empty.`);
+      }
+      case 'devils_reel': {
+        if (this.lastWin <= 0) return sendRes("Devil's Reel: Win a bet first!", true);
+        const chance = Math.min(0.90, T.DEVILS_REEL_WIN_CHANCE * power);
+        if (this.rng.next() < chance) {
+          const bonus = Math.round(this.lastWin * (T.DEVILS_REEL_MULT - 1) * power);
+          this.state.addBalance(bonus, "Devil's Reel 3×", by);
+          this.lastWin = 0;
+          return sendRes(`😈 ${by}: Devil's Reel TRIPLED win! +$${bonus.toLocaleString()}!`);
+        }
+        this.state.addBalance(-this.lastWin, "Devil's Reel Bust", by);
+        const lost = this.lastWin;
+        this.lastWin = 0;
+        return sendRes(`😈 ${by}: Devil's Reel took $${lost.toLocaleString()}!`);
+      }
+      case 'quota_gun': {
+        const payout = Math.round(this.state.data.quota * T.QUOTA_GUN_FRACTION * power);
+        this.state.addBalance(payout, 'Quota Gun', by);
+        return sendRes(`🔫 ${by}: Quota Gun +$${payout.toLocaleString()}!`);
+      }
+      case 'camera': {
+        if (this.lastWin <= 0) return sendRes('Camera: No recent win to snap!', true);
+        const bonus = Math.round(this.lastWin * T.CAMERA_BONUS_FRACTION * power);
+        this.state.addBalance(bonus, 'Camera Photo', by);
+        this.lastWin = 0;
+        return sendRes(`📸 ${by}: Camera earned +$${bonus.toLocaleString()}!`);
+      }
+      case 'golden_chip': {
+        const m = this.getCasino?.()?.machineById?.get(req.target);
+        if (m) {
+          m.goldenChipActive = true;
+          m.redrawBetScreen();
+        }
+        this.goldenChipArmed = true;
+        return sendRes(`🪙 ${by} armed Golden Chip!`);
+      }
+      case 'taser': {
+        const m = this.getCasino?.()?.machineById?.get(req.target);
+        if (m) {
+          m.taserBoostActive = true;
+          m.redrawBetScreen();
+          this.tasedTables.add(m.gameId);
+        } else if (req.target) {
+          this.tasedTables.add(req.target);
+        }
+        return sendRes(`⚡ ${by} Tased keypad! Max bet boosted!`);
+      }
+      case 'time_machine': {
+        if (this.snapshots.length === 0) return sendRes('Time Machine: No snapshot yet!', true);
+        const snap = this.snapshots[0];
+        this.state.data.balance = snap.balance;
+        this.state.data.timerRemaining = snap.timerRemaining;
+        if (this.state.data.timerRunning) {
+          this.state.data.timerEndsAt = Date.now() + snap.timerRemaining * 1000;
+        }
+        this.state.data.pnlHistory = snap.pnlHistory.slice();
+        this.lastLoss = snap.lastLoss;
+        this.lastWin = snap.lastWin;
+        this.state.emit('stateChanged', this.state.data);
+        return sendRes(`⏱️ ${by} rewound Time Machine to $${snap.balance.toLocaleString()}!`, false, true);
+      }
+      default:
+        return sendRes(null);
     }
   }
 

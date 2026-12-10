@@ -51,7 +51,7 @@ export class DragonTowerController extends MachineBase {
     // Register physical CASH OUT button
     this.registerControlMesh(this.model.cashoutButton.mesh, {
       label: () => i18n.pick('Cash Out Current Multiplier', '立即兑现当前倍率'),
-      onInteract: () => this.triggerCashOut(),
+      onInteract: () => this.sendSyncedAction('CASH_OUT'),
     });
 
     // Register all 6x4 stone tiles
@@ -60,7 +60,7 @@ export class DragonTowerController extends MachineBase {
         const tile = this.model.tiles[r][c];
         this.registerControlMesh(tile.cover, {
           label: () => i18n.pick(`Open Row ${r + 1} Tile ${c + 1}`, `翻开第 ${r + 1} 层第 ${c + 1} 格`),
-          onInteract: () => this.handleTilePick(r, c),
+          onInteract: () => this.sendSyncedAction('PICK', { r, c }),
         });
       }
     }
@@ -77,7 +77,7 @@ export class DragonTowerController extends MachineBase {
 
   onMidRoundAction() {
     if (this.runState && !this.runState.ending && this.runState.clearedRows > 0) {
-      this.triggerCashOut();
+      this.sendSyncedAction('CASH_OUT');
       return true;
     }
     return false;
@@ -129,6 +129,19 @@ export class DragonTowerController extends MachineBase {
         Boolean(this.runState.ending && !this.runState.won)
       );
     }
+  }
+
+  getBetChoice() { return { difficultyId: this.difficultyId }; }
+  applyBetChoice(choice) {
+    if (choice?.difficultyId) {
+      this.difficultyId = choice.difficultyId;
+      this.resetBoardVisuals();
+      this.syncControlsVisual();
+    }
+  }
+  applySyncedAction(action, data) {
+    if (action === 'PICK' && data) this.handleTilePick(data.r, data.c);
+    else if (action === 'CASH_OUT') this.triggerCashOut();
   }
 
   startPhysicalRound(wager, isAllIn) {

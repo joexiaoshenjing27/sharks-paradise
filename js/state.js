@@ -1,17 +1,63 @@
 import { CONFIG } from './config.js';
 import { SeededRNG, generateDaySeed } from './rng.js';
 
+const SHARED_KEYS = [
+  'phase',
+  'day',
+  'floor',
+  'daySeed',
+  'rules',
+  'balance',
+  'dayStartBalance',
+  'quota',
+  'tickets',
+  'timerRemaining',
+  'timerEndsAt',
+  'timerRunning',
+  'phoneAnswered',
+  'sketchyCollected',
+  'challenge',
+  'challengeRerolls',
+  'shopRerolls',
+  'shopStock',
+  'purchasedForElevator',
+  'floorLayout',
+  'floorTableOrder',
+  'winStreak',
+  'pnlHistory',
+  'lastSummary',
+  'taserMachines',
+  'goldenChipMachine',
+];
+
 /**
- * Central Game State Store (Phase 2).
- * Manages the full day loop: lobby -> elevator -> casino -> summary -> next day (or punishment),
- * P&L history for the end-of-day graph, seeded floor layouts, and localStorage save slots.
+ * Central Game State Store (Host-Authoritative Multiplayer + Local Player State).
+ * Shared state is mutated ONLY when isAuthority() is true (offline or host).
+ * Local state (position, camera, heldItem, inventory, cosmetics, bodyParts, settings, language)
+ * is owned by each player and never overwritten by host snapshots.
  */
 export class GameState {
   constructor() {
     this.listeners = new Map();
     this.activeSlot = 0;
+    this.authorityRole = 'offline'; // 'offline' | 'host' | 'client'
+    this._applyingSnapshot = false;
     this.settings = this.loadSettings();
     this.resetRun();
+  }
+
+  setAuthorityRole(role) {
+    this.authorityRole = role || 'offline';
+  }
+
+  isAuthority() {
+    return this.authorityRole !== 'client';
+  }
+
+  assertAuthority(actionName) {
+    if (this._applyingSnapshot || this.isAuthority()) return true;
+    console.error(`[AuthorityViolation] Guest attempted to mutate shared state directly via "${actionName}"`);
+    return false;
   }
 
   on(event, fn) {
@@ -39,13 +85,15 @@ export class GameState {
   }
 
   resetRun(customRules = {}) {
+    if (!this.assertAuthority('resetRun')) return;
     const rules = { ...CONFIG.DEFAULT_RULES, ...customRules };
     const day = 1;
     const daySeed = generateDaySeed(day);
     const rng = new SeededRNG(daySeed);
 
     this.data = {
-      phase: 'lobby', // 'lobby' | 'elevator' | 'casino' | 'summary' | 'punishment'
+      // --- Shared state (host-authoritative) ---
+      phase: 'lobby', // 'lobby' | 'elevator' | 'casino' | 'summary' | 'punishment' | 'day13'
       day,
       floor: 1,
       daySeed,
@@ -55,8 +103,8 @@ export class GameState {
       quota: this.computeQuota(day, rules.difficulty, 0),
       tickets: rules.startingTickets,
       timerRemaining: rules.timerSeconds,
+      timerEndsAt: 0,
       timerRunning: false,
-      inCardboardBox: true,
       phoneAnswered: false,
       sketchyCollected: false,
       challenge: null,
@@ -64,7 +112,17 @@ export class GameState {
       shopRerolls: 0,
       shopStock: [],
       purchasedForElevator: [],
-      inventory: [], // Items handed over by Sketchy Guy in the elevator
+      floorLayout: [],
+      floorTableOrder: [],
+      winStreak: 0,
+      pnlHistory: [{ label: 'Start', balance: rules.startingMoney, time: 0 }],
+      lastSummary: null,
+      taserMachines: [],
+      goldenChipMachine: null,
+
+      // --- Local state (per-player, never overwritten by snapshots) ---
+      inCardboardBox: false,
+      inventory: [],
       heldItem: null,
       bodyParts: { eye: true, mouth: true, body: true },
       cosmetics: {
@@ -79,19 +137,85 @@ export class GameState {
         hoopsScored: 0,
         plushiesFound: [],
       },
-      // Phase 2: Casino day tracking
-      floorTableOrder: [],
-      winStreak: 0,
-      pnlHistory: [{ label: 'Start', balance: rules.startingMoney, time: 0 }],
-      lastSummary: null,
     };
 
     this.rollShopStock(rng.fork('shop'));
     this.rollChallenge(rng.fork('challenge'));
-    this.rollFloorLayout(rng.fork('layout'));
+    this.rollFloorLayout(rng.fork('layout'), 1);
     this.saveSlot(this.activeSlot);
     this.emit('phaseChanged', 'lobby');
     this.emit('stateChanged', this.data);
+  }
+
+  getSharedSnapshot() {
+    const snap = { serverTime: Date.now() };
+    for (const k of SHARED_KEYS) {
+      const val = this.data[k];
+      snap[k] = val === undefined ? null : JSON.parse(JSON.stringify(val));
+    }
+    return snap;
+  }
+
+  applySharedSnapshot(snapshot, { forceRewind = false } = {}) {
+    if (!snapshot || typeof snapshot !== 'object') return;
+    const prevPhase = this.data.phase;
+    const prevSeed = this.data.daySeed;
+    const prevFloor = this.data.floor;
+    const prevLayoutStr = JSON.stringify(this.data.floorLayout || []);
+    const prevBal = this.data.balance;
+    const prevTickets = this.data.tickets;
+    const prevShopStr = JSON.stringify(this.data.shopStock || []);
+
+    this._applyingSnapshot = true;
+    try {
+      for (const k of SHARED_KEYS) {
+        if (k in snapshot && snapshot[k] !== undefined) {
+          this.data[k] = JSON.parse(JSON.stringify(snapshot[k]));
+        }
+      }
+    } finally {
+      this._applyingSnapshot = false;
+    }
+
+    const layoutChanged =
+      prevSeed !== this.data.daySeed ||
+      prevFloor !== this.data.floor ||
+      prevLayoutStr !== JSON.stringify(this.data.floorLayout || []);
+
+    if (prevBal !== this.data.balance) {
+      this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal });
+    }
+    if (prevTickets !== this.data.tickets) {
+      this.emit('ticketsChanged', { tickets: this.data.tickets, delta: this.data.tickets - prevTickets });
+    }
+    if (prevShopStr !== JSON.stringify(this.data.shopStock || [])) {
+      this.emit('shopChanged', this.data.shopStock);
+    }
+    if (layoutChanged) {
+      this.emit('layoutChanged', { daySeed: this.data.daySeed, floorLayout: this.data.floorLayout });
+    }
+    if (prevPhase !== this.data.phase || forceRewind) {
+      this.emit('phaseChanged', this.data.phase);
+    }
+    this.emit('stateChanged', this.data);
+  }
+
+  computeChecksum() {
+    const fields = {
+      phase: this.data.phase,
+      day: this.data.day,
+      daySeed: this.data.daySeed,
+      balance: Math.round(this.data.balance || 0),
+      tickets: Math.round(this.data.tickets || 0),
+      timerEndsAt: Math.round(this.data.timerEndsAt || 0),
+    };
+    const str = `${fields.phase}|${fields.day}|${fields.daySeed}|${fields.balance}|${fields.tickets}|${fields.timerEndsAt}`;
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return { hash: (h >>> 0).toString(16).padStart(8, '0'), fields };
   }
 
   getFloorConfig() {
@@ -99,6 +223,7 @@ export class GameState {
   }
 
   rollShopStock(rngInstance) {
+    if (!this.assertAuthority('rollShopStock')) return;
     const rng = rngInstance || new SeededRNG(`${this.data.daySeed}::shop::${this.data.shopRerolls}`);
     const shuffled = rng.shuffle(CONFIG.ITEMS);
     this.data.shopStock = shuffled.slice(0, CONFIG.SHOP.SHELF_SLOTS).map((item, idx) => ({
@@ -111,6 +236,7 @@ export class GameState {
   }
 
   rollChallenge(rngInstance) {
+    if (!this.assertAuthority('rollChallenge')) return;
     const rng = rngInstance || new SeededRNG(`${this.data.daySeed}::challenge::${this.data.challengeRerolls}`);
     const pool = CONFIG.CHALLENGES.filter((c) => c.floor <= this.data.floor);
     const currentId = this.data.challenge?.id;
@@ -120,22 +246,66 @@ export class GameState {
     this.emit('stateChanged', this.data);
   }
 
-  rollFloorLayout(rngInstance) {
-    const rng = rngInstance || new SeededRNG(`${this.data.daySeed}::layout`);
+  /**
+   * Scales floor layout with room player count N:
+   * - At least max(12, 2*N + 4) machines on every floor
+   * - Every game available on the floor gets at least max(2, ceil(N / 2)) copies
+   * - Unique machineId per copy: e.g. roulette_1, roulette_2
+   */
+  rollFloorLayout(rngInstance, playerCount = 1) {
+    if (!this.assertAuthority('rollFloorLayout')) return;
+    const n = Math.max(1, Math.min(6, playerCount || 1));
+    const rng = rngInstance || new SeededRNG(`${this.data.daySeed}::layout::n${n}`);
     const f = this.data.floor;
     const f1 = CONFIG.FLOORS[0].tables;
     const f2 = CONFIG.FLOORS[1].tables;
     const f3 = CONFIG.FLOORS[2].tables;
+
+    const copiesPerGame = Math.max(2, Math.ceil(n / 2));
+    const minTotal = Math.max(12, 2 * n + 4);
+
+    let gamePool;
     if (f === 1) {
-      this.data.floorTableOrder = rng.shuffle(f1);
+      gamePool = rng.shuffle(f1);
     } else if (f === 2) {
-      this.data.floorTableOrder = rng.shuffle(f2);
+      gamePool = rng.shuffle(f2);
     } else if (f === 3) {
       const extras = rng.shuffle([...f1, ...f2]).slice(0, 2);
-      this.data.floorTableOrder = rng.shuffle([...f3, ...extras]);
+      gamePool = rng.shuffle([...f3, ...extras]);
     } else {
-      this.data.floorTableOrder = rng.shuffle([...f1, ...f2, ...f3]).slice(0, 6);
+      const allGames = rng.shuffle([...f1, ...f2, ...f3]);
+      const neededGames = Math.max(6, Math.ceil(minTotal / copiesPerGame));
+      gamePool = allGames.slice(0, Math.min(allGames.length, neededGames));
     }
+
+    const layout = [];
+    for (const gameId of gamePool) {
+      for (let c = 1; c <= copiesPerGame; c++) {
+        layout.push({
+          machineId: `${gameId}_${c}`,
+          gameId,
+          copyIndex: c,
+        });
+      }
+    }
+
+    // Ensure total >= minTotal by adding extra copies if ever needed
+    let extraIdx = 0;
+    const copyCounter = new Map();
+    for (const item of layout) {
+      copyCounter.set(item.gameId, Math.max(copyCounter.get(item.gameId) || 0, item.copyIndex));
+    }
+    while (layout.length < minTotal) {
+      const g = gamePool[extraIdx % gamePool.length];
+      const nextCopy = (copyCounter.get(g) || 0) + 1;
+      copyCounter.set(g, nextCopy);
+      layout.push({ machineId: `${g}_${nextCopy}`, gameId: g, copyIndex: nextCopy });
+      extraIdx++;
+    }
+
+    this.data.floorLayout = rng.shuffle(layout);
+    this.data.floorTableOrder = this.data.floorLayout.map((m) => m.gameId);
+    this.emit('layoutChanged', { daySeed: this.data.daySeed, floorLayout: this.data.floorLayout });
   }
 
   flipFinalCoin() {
@@ -143,48 +313,53 @@ export class GameState {
     return rng.next() < 0.5;
   }
 
-  jumpToFloorForDebug(floorNum) {
+  jumpToFloorForDebug(floorNum, playerCount = 1) {
+    if (!this.assertAuthority('jumpToFloorForDebug')) return;
     const f = Math.max(1, Math.min(4, floorNum));
     this.data.floor = f;
     this.data.day = (f - 1) * 3 + 1;
     this.data.quota = this.computeQuota(this.data.day, this.data.rules.difficulty, 0);
     const fc = this.getFloorConfig();
     if (this.data.balance < fc.minBet * 4) this.data.balance = fc.minBet * 10;
-    this.rollFloorLayout();
+    this.rollFloorLayout(null, playerCount);
     this.enterCasino();
   }
 
   jumpToDay13ForDebug() {
+    if (!this.assertAuthority('jumpToDay13ForDebug')) return;
     this.data.day = CONFIG.CAMPAIGN.FINAL_DAY;
     this.data.floor = 4;
     this.data.phase = 'day13';
     this.data.timerRunning = false;
+    this.data.timerEndsAt = 0;
     if (this.data.balance < CONFIG.CAMPAIGN.FINAL_DEBT) this.data.balance = CONFIG.CAMPAIGN.FINAL_DEBT;
     this.emit('phaseChanged', 'day13');
     this.emit('stateChanged', this.data);
   }
 
-  addBalance(delta, reason = null) {
+  addBalance(delta, reason = null, byPlayer = null) {
+    if (!this.assertAuthority('addBalance')) return;
     this.data.balance = Math.max(0, Math.round(this.data.balance + delta));
     if (reason) {
       const elapsed = Math.max(0, Math.round(this.data.rules.timerSeconds - this.data.timerRemaining));
       this.data.pnlHistory.push({ label: reason, balance: this.data.balance, time: elapsed });
     }
-    this.emit('balanceChanged', { balance: this.data.balance, delta });
+    this.emit('balanceChanged', { balance: this.data.balance, delta, reason, byPlayer });
     this.emit('stateChanged', this.data);
   }
 
-  addTickets(delta) {
+  addTickets(delta, reason = null, byPlayer = null) {
+    if (!this.assertAuthority('addTickets')) return;
     this.data.tickets = Math.max(0, Math.round(this.data.tickets + delta));
-    this.emit('ticketsChanged', { tickets: this.data.tickets, delta });
+    this.emit('ticketsChanged', { tickets: this.data.tickets, delta, reason, byPlayer });
     this.emit('stateChanged', this.data);
   }
 
   recordBetOutcome({ gameId, bet, payout, won, isAllIn }) {
+    if (!this.assertAuthority('recordBetOutcome')) return;
     if (won) this.data.winStreak++;
     else if (payout < bet) this.data.winStreak = 0;
 
-    // Check Floor 1 challenge completion live
     const ch = this.data.challenge;
     if (ch && !ch.completed) {
       let done = false;
@@ -194,13 +369,14 @@ export class GameState {
       if (ch.id === 'all_in_win' && isAllIn && won) done = true;
       if (done) {
         ch.completed = true;
-        this.addTickets(ch.rewardTickets);
+        this.addTickets(ch.rewardTickets, 'Challenge');
         this.emit('challengeCompleted', ch);
       }
     }
     this.emit('stateChanged', this.data);
   }
 
+  // ---- Local-only state mutators (allowed on any client) ----
   setBodyPart(partKey, owned) {
     if (!(partKey in this.data.bodyParts)) return;
     this.data.bodyParts[partKey] = owned;
@@ -211,11 +387,6 @@ export class GameState {
   setHeldItem(item) {
     this.data.heldItem = item;
     this.emit('heldItemChanged', item);
-    this.emit('stateChanged', this.data);
-  }
-
-  answerPhone() {
-    this.data.phoneAnswered = true;
     this.emit('stateChanged', this.data);
   }
 
@@ -231,16 +402,6 @@ export class GameState {
       return true;
     }
     return false;
-  }
-
-  // ---- Day Loop Phase Transitions ----
-  enterElevator() {
-    this.data.phase = 'elevator';
-    this.data.sketchyCollected = false;
-    this.data.heldItem = null;
-    this.emit('heldItemChanged', null);
-    this.emit('phaseChanged', 'elevator');
-    this.emit('stateChanged', this.data);
   }
 
   grantItem(itemId) {
@@ -259,7 +420,27 @@ export class GameState {
     return entry;
   }
 
+  // ---- Shared Day Loop Phase Transitions (Host-only) ----
+  answerPhone() {
+    if (!this.assertAuthority('answerPhone')) return;
+    this.data.phoneAnswered = true;
+    this.emit('stateChanged', this.data);
+  }
+
+  enterElevator() {
+    if (!this.assertAuthority('enterElevator')) return;
+    this.data.phase = 'elevator';
+    this.data.sketchyCollected = false;
+    this.data.heldItem = null;
+    this.data.timerEndsAt = 0;
+    this.data.timerRunning = false;
+    this.emit('heldItemChanged', null);
+    this.emit('phaseChanged', 'elevator');
+    this.emit('stateChanged', this.data);
+  }
+
   collectFromSketchy() {
+    if (!this.assertAuthority('collectFromSketchy')) return [];
     if (this.data.sketchyCollected) return [];
     this.data.sketchyCollected = true;
     const handed = [];
@@ -272,20 +453,29 @@ export class GameState {
     return handed;
   }
 
-  enterCasino() {
+  enterCasino(playerCount = 1) {
+    if (!this.assertAuthority('enterCasino')) return;
+    if (!this.data.floorLayout || this.data.floorLayout.length < Math.max(12, 2 * playerCount + 4)) {
+      this.rollFloorLayout(null, playerCount);
+    }
     this.data.phase = 'casino';
     this.data.timerRemaining = this.data.rules.timerSeconds;
     this.data.timerRunning = this.data.rules.timerEnabled;
+    this.data.timerEndsAt = this.data.rules.timerEnabled ? (Date.now() + this.data.rules.timerSeconds * 1000) : 0;
     this.data.dayStartBalance = this.data.balance;
     this.data.winStreak = 0;
+    this.data.taserMachines = [];
+    this.data.goldenChipMachine = null;
     this.data.pnlHistory = [{ label: 'Floor Open', balance: this.data.balance, time: 0 }];
     this.emit('phaseChanged', 'casino');
     this.emit('stateChanged', this.data);
   }
 
   settleDay(reason = 'timer') {
+    if (!this.assertAuthority('settleDay')) return null;
     if (this.data.phase !== 'casino') return null;
     this.data.timerRunning = false;
+    this.data.timerEndsAt = 0;
     const { balance, quota } = this.data;
     const met = balance >= quota && balance > 0;
     const ratio = quota > 0 ? balance / quota : 0;
@@ -299,7 +489,7 @@ export class GameState {
       for (const bp of CONFIG.CAMPAIGN.EXCESS_BREAKPOINTS) {
         if (ratio >= bp.ratio) bonusTickets = Math.max(bonusTickets, bp.bonusTickets);
       }
-      this.addTickets(baseTickets + bonusTickets);
+      this.addTickets(baseTickets + bonusTickets, 'Quota Clear');
     }
 
     const summary = {
@@ -321,17 +511,20 @@ export class GameState {
     this.data.lastSummary = summary;
     this.data.phase = met ? 'summary' : 'punishment';
     this.emit('daySettled', summary);
+    this.emit('phaseChanged', this.data.phase);
     this.emit('stateChanged', this.data);
     return summary;
   }
 
-  advanceToNextDay() {
+  advanceToNextDay(playerCount = 1) {
+    if (!this.assertAuthority('advanceToNextDay')) return;
     const prevExcess = this.data.lastSummary?.excessAmount || 0;
     this.data.day += 1;
     if (this.data.day >= CONFIG.CAMPAIGN.FINAL_DAY && !this.data.rules.endlessMode) {
       this.data.floor = 4;
       this.data.phase = 'day13';
       this.data.timerRunning = false;
+      this.data.timerEndsAt = 0;
       this.saveSlot(this.activeSlot);
       this.emit('phaseChanged', 'day13');
       this.emit('stateChanged', this.data);
@@ -344,17 +537,20 @@ export class GameState {
     this.data.quota = this.computeQuota(this.data.day, this.data.rules.difficulty, prevExcess);
     this.data.timerRemaining = this.data.rules.timerSeconds;
     this.data.timerRunning = false;
+    this.data.timerEndsAt = 0;
     this.data.phase = 'lobby';
-    this.data.inCardboardBox = true;
+    this.data.inCardboardBox = false;
     this.data.phoneAnswered = false;
     this.data.sketchyCollected = false;
     this.data.shopRerolls = 0;
     this.data.challengeRerolls = 0;
     this.data.heldItem = null;
+    this.data.taserMachines = [];
+    this.data.goldenChipMachine = null;
 
     this.rollShopStock(rng.fork('shop'));
     this.rollChallenge(rng.fork('challenge'));
-    this.rollFloorLayout(rng.fork('layout'));
+    this.rollFloorLayout(rng.fork('layout'), playerCount);
     this.saveSlot(this.activeSlot);
 
     this.emit('heldItemChanged', null);
@@ -373,6 +569,7 @@ export class GameState {
   }
 
   loadSlot(slotIndex) {
+    if (!this.assertAuthority('loadSlot')) return false;
     try {
       const raw = localStorage.getItem(CONFIG.META.SAVE_KEY_PREFIX + slotIndex);
       if (!raw) return false;
@@ -380,6 +577,9 @@ export class GameState {
       if (!parsed?.data) return false;
       this.activeSlot = slotIndex;
       this.data = parsed.data;
+      if (!Array.isArray(this.data.floorLayout) || this.data.floorLayout.length < 12) {
+        this.rollFloorLayout(null, 1);
+      }
       this.emit('phaseChanged', this.data.phase);
       this.emit('stateChanged', this.data);
       this.emit('shopChanged', this.data.shopStock);

@@ -61,15 +61,15 @@ export class BlackjackController extends MachineBase {
     // Physical HIT / STAND / DOUBLE buttons on front rail
     this.btnHit = this.addPanelButton(
       'HIT', () => i18n.pick('Hit (Draw Card)', '要牌'), 'HIT', '要牌',
-      -0.27, 0, 0.24, 0.11, 0x16a34a, this.model.actionRail, () => this.onPlayerHit(), false
+      -0.27, 0, 0.24, 0.11, 0x16a34a, this.model.actionRail, () => this.sendSyncedAction('HIT'), false
     );
     this.btnStand = this.addPanelButton(
       'STAND', () => i18n.pick('Stand (Hold)', '停牌'), 'STAND', '停牌',
-      0.0, 0, 0.24, 0.11, 0xd97706, this.model.actionRail, () => this.onPlayerStand(), false
+      0.0, 0, 0.24, 0.11, 0xd97706, this.model.actionRail, () => this.sendSyncedAction('STAND'), false
     );
     this.btnDouble = this.addPanelButton(
       'DOUBLE', () => i18n.pick('Double Down', '加倍'), 'DBL ×2', '加倍',
-      0.27, 0, 0.24, 0.11, 0x2563eb, this.model.actionRail, () => this.onPlayerDouble(), false
+      0.27, 0, 0.24, 0.11, 0x2563eb, this.model.actionRail, () => this.sendSyncedAction('DOUBLE'), false
     );
 
     this.syncFeltChipStack();
@@ -221,7 +221,6 @@ export class BlackjackController extends MachineBase {
       this.showLimitWarning(i18n.pick('Insufficient funds to Double', '余额不足，无法加倍'));
       return;
     }
-    this.state.addBalance(-this.hand.wager);
     this.hand.wager *= 2;
     this.hand.doubled = true;
     this.betAmount = this.hand.wager;
@@ -234,6 +233,12 @@ export class BlackjackController extends MachineBase {
     this.refreshScorePlaques();
     this.startDealerReveal();
     this.redrawBetScreen();
+  }
+
+  applySyncedAction(action) {
+    if (action === 'HIT') this.onPlayerHit();
+    else if (action === 'STAND') this.onPlayerStand();
+    else if (action === 'DOUBLE') this.onPlayerDouble();
   }
 
   startDealerReveal() {

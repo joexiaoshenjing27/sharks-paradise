@@ -89,7 +89,8 @@ function makeCheckerTexture() {
 }
 
 export class LobbyScene {
-  constructor({ scene, physics, interact, state, sound, player, ui, particles }) {
+  constructor({ scene, physics, interact, state, sound, player, ui, particles, getNet }) {
+    this.getNet = getNet;
     this.scene = scene;
     this.physics = physics;
     this.interact = interact;
@@ -382,7 +383,8 @@ export class LobbyScene {
       label: () => (this.state.data.phoneAnswered ? i18n.pick('[E] Check Loan Shark Phone', '[E] 查看高利贷电话') : i18n.pick('[E] Answer Ringing Phone!', '[E] 接听响铃电话！')),
       onInteract: () => {
         this.sound.playLoanSharkVoice();
-        this.state.answerPhone();
+        if (this.state.isAuthority()) this.state.answerPhone();
+        else this.getNet?.()?.sendLobbyRequest('answer_phone');
         this.ui.openPhoneModal();
       },
     });
@@ -544,6 +546,10 @@ export class LobbyScene {
     this.interact.register(rerollBtn, {
       label: () => i18n.pick(`[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`, `[E] 刷新商店货架 (${CONFIG.SHOP.REROLL_COST} 奖券)`),
       onInteract: () => {
+        if (!this.state.isAuthority()) {
+          this.getNet?.()?.sendLobbyRequest('shop_reroll');
+          return;
+        }
         if (this.state.data.tickets < CONFIG.SHOP.REROLL_COST) {
           this.sound.playError();
           this.ui.toast(i18n.pick(`Need ${CONFIG.SHOP.REROLL_COST} Tickets to reroll!`, `刷新需要 ${CONFIG.SHOP.REROLL_COST} 张奖券！`));
@@ -622,6 +628,11 @@ export class LobbyScene {
       return;
     }
     const cost = queued.reduce((sum, s) => sum + s.price, 0);
+    if (!this.state.isAuthority()) {
+      this.getNet?.()?.sendLobbyRequest('shop_buy', { slotIndices: queued.map((s) => s.slotIndex) });
+      this.state.setHeldItem(null);
+      return;
+    }
     if (this.state.data.tickets < cost) {
       this.sound.playError();
       this.ui.toast(i18n.pick(`Not enough Tickets! Need ${cost}, have ${this.state.data.tickets}.`, `奖券不足！需要 ${cost}，当前 ${this.state.data.tickets}。`));
@@ -720,8 +731,27 @@ export class LobbyScene {
     });
 
     const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 1.2),
-      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick("JEFF BOOTH'S LIMO", '豪华接送轿车'), '#09090b', '#facc15', () => i18n.pick('DEPART TO CASINO', '前往赌场')), side: THREE.DoubleSide })
+      new THREE.PlaneGeometry(5.2, 1.35),
+      new THREE.MeshBasicMaterial({
+        map: makeSignTexture(
+          () => i18n.pick("JEFF BOOTH'S LIMO", '豪华接送轿车'),
+          '#09090b',
+          '#facc15',
+          () => {
+            const net = this.getNet?.();
+            const rs = net?.getReadySummary?.();
+            if (net && net.role !== 'offline' && rs?.zone === 'lobby_limo' && rs.readyCount > 0) {
+              const cd = rs.countdown > 0 ? ` (${rs.countdown}s)` : '';
+              return i18n.pick(
+                `Waiting for players ${rs.readyCount}/${rs.totalPlayers}${cd}`,
+                `等待玩家就绪 ${rs.readyCount}/${rs.totalPlayers}${cd}`
+              );
+            }
+            return i18n.pick('DEPART TO CASINO', '前往赌场');
+          }
+        ),
+        side: THREE.DoubleSide,
+      })
     );
     sign.position.set(0, 3.6, 0);
     group.add(sign);

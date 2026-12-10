@@ -35,7 +35,7 @@ export class PenguinCrossController extends MachineBase {
       'HOP',
       '跳跃',
       -0.20, 0, 0.34, 0.115, 0x0284c7, this.model.actionRail,
-      () => this.onHopPressed(),
+      () => this.sendSyncedAction('HOP'),
       false
     );
     this.btnCashOut = this.addPanelButton(
@@ -44,7 +44,7 @@ export class PenguinCrossController extends MachineBase {
       'CASH OUT',
       '提现',
       0.20, 0, 0.34, 0.115, 0x16a34a, this.model.actionRail,
-      () => this.onCashOutPressed(),
+      () => this.sendSyncedAction('CASH_OUT'),
       false
     );
 
@@ -91,6 +91,11 @@ export class PenguinCrossController extends MachineBase {
     this.lastResultText = i18n.pick(`HOPPING TO #${targetStep}...`, `跳往第 ${targetStep} 块浮冰...`);
     this.playMachineTone(520 + targetStep * 70, 0.08, 'sine', 0.11, 760 + targetStep * 70);
     this.redrawBetScreen();
+  }
+
+  applySyncedAction(action) {
+    if (action === 'HOP') this.onHopPressed();
+    else if (action === 'CASH_OUT') this.onCashOutPressed();
   }
 
   onHopPressed() {

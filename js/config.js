@@ -373,7 +373,7 @@ export const CONFIG = {
       { id: 'crown',     name: 'Paper Crown',   price: 6, color: 0xfacc15 },
     ],
     outfits: [
-      { id: 'hoodie_teal',  name: 'Teal Hoodie',    price: 0, color: 0x14b8a6 },
+      { id: 'hoodie_teal',  name: 'Orchid Plush',   price: 0, color: 0xd96cb8 },
       { id: 'suit_pink',    name: 'Hot Pink Suit',  price: 3, color: 0xec4899 },
       { id: 'track_gold',   name: 'Gold Tracksuit', price: 4, color: 0xeab308 },
       { id: 'tux_midnight', name: 'Midnight Tux',   price: 5, color: 0x312e81 },
@@ -383,6 +383,34 @@ export const CONFIG = {
       { id: 'shades',        name: 'Cool Shades',    price: 2, color: 0x0f172a },
       { id: 'gold_chain',    name: 'Gold Chain',     price: 3, color: 0xfacc15 },
       { id: 'party_glasses', name: 'Neon Visor',     price: 4, color: 0xec4899 },
+    ],
+  },
+
+
+  NET: {
+    MAX_PLAYERS: 6,
+    ROOM_CODE_LEN: 6,
+    ROOM_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+    HEARTBEAT_MS: 2000,
+    GUEST_TIMEOUT_MS: 10000,
+    HOST_RECONNECT_MS: 20000,
+    JOIN_TIMEOUT_MS: 15000,
+    REJOIN_GRACE_MS: 120000,
+    RESYNC_MS: 5000,
+    CHECKSUM_MS: 2000,
+    PING_MS: 5000,
+    POSE_HZ: 15,
+    POSE_BUFFER_MS: 100,
+    READY_COUNTDOWN_S: 10,
+    ICE_SERVERS: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      // Optional TURN relay for strict NAT / different networks (see README.md for free credentials):
+      // {
+      //   urls: 'turn:YOUR_TURN_HOST:3478',
+      //   username: 'YOUR_TURN_USERNAME',
+      //   credential: 'YOUR_TURN_PASSWORD',
+      // },
     ],
   },
 

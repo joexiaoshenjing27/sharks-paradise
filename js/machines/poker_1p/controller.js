@@ -37,14 +37,14 @@ export class Poker1PController extends MachineBase {
           this.held[hb.index] ? `Unhold Card ${hb.index + 1}` : `Hold Card ${hb.index + 1}`,
           this.held[hb.index] ? `取消保留第 ${hb.index + 1} 张` : `保留第 ${hb.index + 1} 张`
         ),
-        onInteract: () => this.toggleHold(hb.index),
+        onInteract: () => this.sendSyncedAction('HOLD', { index: hb.index }),
       });
     }
 
     // Register front table physical DRAW button
     this.registerControlMesh(this.model.drawButton.mesh, {
       label: () => i18n.pick('Draw Replacement Cards', '换牌结算'),
-      onInteract: () => this.triggerDraw(),
+      onInteract: () => this.sendSyncedAction('DRAW'),
     });
 
     this.syncHoldVisuals();
@@ -61,7 +61,7 @@ export class Poker1PController extends MachineBase {
   // Allow pressing the main bet panel button during 'holding' to trigger DRAW
   onMidRoundAction() {
     if (this.handState?.phase === 'holding') {
-      this.triggerDraw();
+      this.sendSyncedAction('DRAW');
       return true;
     }
     return false;
@@ -134,6 +134,11 @@ export class Poker1PController extends MachineBase {
     while (this.model.cardLayer.children.length > 0) {
       this.model.cardLayer.remove(this.model.cardLayer.children[0]);
     }
+  }
+
+  applySyncedAction(action, data) {
+    if (action === 'HOLD' && data) this.toggleHold(data.index);
+    else if (action === 'DRAW') this.triggerDraw();
   }
 
   startPhysicalRound(wager, isAllIn) {
