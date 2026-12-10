@@ -74,6 +74,126 @@ const TABLE_VISUALS = {
   baccarat:         { title: 'BACCARAT',         color: 0x581c87, accent: 0xfacc15 },
 };
 
+const DEFAULT_MACHINE_DIMS = { w: 2.40, h: 2.10, d: 1.45, px: 1.56, pz: 0.60, pr: -0.36, backZ: 0.85 };
+
+const MACHINE_DIMS = {
+  roulette:         { w: 2.65, h: 1.85, d: 1.55, px: 1.56, pz: 0.62, pr: -0.38, backZ: 0.94 },
+  wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36, backZ: 0.64 },
+  slots:            { w: 1.50, h: 2.05, d: 1.10, px: 1.24, pz: 0.50, pr: -0.38, backZ: 0.58 },
+  duck_race:        { w: 3.10, h: 1.80, d: 1.45, px: 1.78, pz: 0.56, pr: -0.36, backZ: 0.78 },
+  blackjack:        { w: 2.35, h: 1.85, d: 1.45, px: 1.46, pz: 0.62, pr: -0.38, backZ: 1.24, hasRearDealer: true },
+  street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.56, pz: 0.56, pr: -0.36, backZ: 0.82 },
+  money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36, backZ: 0.64 },
+  penguin_cross:    { w: 2.75, h: 1.80, d: 1.42, px: 1.66, pz: 0.56, pr: -0.36, backZ: 0.78 },
+  crash:            { w: 1.85, h: 2.35, d: 1.15, px: 1.40, pz: 0.54, pr: -0.36, backZ: 0.62 },
+  hilo:             { w: 1.78, h: 2.05, d: 1.15, px: 1.38, pz: 0.54, pr: -0.36, backZ: 0.62 },
+  keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.56, pr: -0.36, backZ: 0.66 },
+  plinko:           { w: 1.85, h: 2.40, d: 1.12, px: 1.42, pz: 0.54, pr: -0.36, backZ: 0.60 },
+  dragon_tower:     { w: 1.95, h: 2.40, d: 1.35, px: 1.44, pz: 0.56, pr: -0.36, backZ: 0.74 },
+  poker_1p:         { w: 2.25, h: 1.85, d: 1.35, px: 1.52, pz: 0.58, pr: -0.36, backZ: 0.90 },
+  mine_sweeper:     { w: 2.00, h: 2.15, d: 1.35, px: 1.48, pz: 0.56, pr: -0.36, backZ: 0.78 },
+  baccarat:         { w: 2.35, h: 1.85, d: 1.40, px: 1.54, pz: 0.60, pr: -0.36, backZ: 1.24, hasRearDealer: true },
+};
+
+// 6 primary organic non-grid island anchors + 2 spare anchors (min base spacing 14.5m for primary 6)
+const POD_ANCHORS = [
+  { x: -13.5, z: -13.8, rot:  0.52 },
+  { x:  11.8, z: -14.8, rot: -0.68 },
+  { x:  -0.8, z:  -4.5, rot:  1.35 },
+  { x: -14.2, z:   4.2, rot: -0.44 },
+  { x:  14.0, z:   0.8, rot:  1.18 },
+  { x:   4.5, z:  11.8, rot: -0.35 },
+  { x:  -7.2, z:  12.2, rot:  0.55 },
+  { x:  -1.2, z: -16.2, rot: -0.18 },
+];
+
+export function computeCasinoPodLayout(layoutList, daySeed) {
+  const groupOrder = [];
+  const groupsMap = new Map();
+  for (const entry of layoutList || []) {
+    const gid = entry.gameId;
+    if (!groupsMap.has(gid)) {
+      groupsMap.set(gid, []);
+      groupOrder.push(gid);
+    }
+    groupsMap.get(gid).push(entry);
+  }
+  for (const gid of groupOrder) {
+    groupsMap.get(gid).sort((a, b) => (a.copyIndex || 0) - (b.copyIndex || 0));
+  }
+
+  const layoutRng = new SeededRNG((daySeed || 'seed') + '::pod_layout');
+  const mirrorX = layoutRng.next() < 0.5 ? -1 : 1;
+
+  const pods = [];
+  const placements = [];
+
+  groupOrder.forEach((gameId, gi) => {
+    const copies = groupsMap.get(gameId);
+    const anchor = POD_ANCHORS[gi % POD_ANCHORS.length];
+    const dx = (layoutRng.next() - 0.5) * 2.2;
+    const dz = (layoutRng.next() - 0.5) * 2.2;
+    const dRot = (layoutRng.next() - 0.5) * 0.48;
+    const cx = Math.max(-17.2, Math.min(17.2, anchor.x * mirrorX + dx));
+    const cz = Math.max(-18.0, Math.min(14.2, anchor.z + dz));
+    const podRot = anchor.rot * mirrorX + dRot;
+    const dims = MACHINE_DIMS[gameId] || DEFAULT_MACHINE_DIMS;
+    const maxSide = Math.max(dims.w * 0.5, dims.px + 0.44);
+
+    let ringRadius = Math.max(maxSide, dims.backZ + 0.9) + 0.55;
+
+    if (copies.length === 1) {
+      placements.push({ entry: copies[0], x: cx, z: cz, rotY: podRot, dims });
+    } else if (copies.length === 2) {
+      const halfSep = dims.backZ + (dims.hasRearDealer ? 0.12 : 0.14);
+      const fx = Math.sin(podRot);
+      const fz = Math.cos(podRot);
+      placements.push({ entry: copies[0], x: cx + fx * halfSep, z: cz + fz * halfSep, rotY: podRot, dims });
+      placements.push({ entry: copies[1], x: cx - fx * halfSep, z: cz - fz * halfSep, rotY: podRot + Math.PI, dims });
+      ringRadius = Math.hypot(maxSide, halfSep + 0.95) + 0.35;
+    } else if (copies.length === 3) {
+      const rTri = dims.backZ + maxSide / Math.tan(Math.PI / 3) + 0.24;
+      for (let i = 0; i < 3; i++) {
+        const ang = podRot + i * ((Math.PI * 2) / 3);
+        placements.push({
+          entry: copies[i],
+          x: cx + Math.sin(ang) * rTri,
+          z: cz + Math.cos(ang) * rTri,
+          rotY: ang,
+          dims,
+        });
+      }
+      ringRadius = rTri + 1.35;
+    } else {
+      const halfSep = dims.backZ + (dims.hasRearDealer ? 0.12 : 0.14);
+      const pairCount = Math.ceil(copies.length / 2);
+      const stepSide = maxSide * 2 + 0.55;
+      const fx = Math.sin(podRot);
+      const fz = Math.cos(podRot);
+      const rx = Math.cos(podRot);
+      const rz = -Math.sin(podRot);
+      for (let i = 0; i < copies.length; i++) {
+        const pairIdx = Math.floor(i / 2);
+        const sideOff = (pairIdx - (pairCount - 1) * 0.5) * stepSide;
+        const isBack = (i % 2) === 1;
+        const sign = isBack ? -1 : 1;
+        placements.push({
+          entry: copies[i],
+          x: cx + rx * sideOff + fx * halfSep * sign,
+          z: cz + rz * sideOff + fz * halfSep * sign,
+          rotY: isBack ? podRot + Math.PI : podRot,
+          dims,
+        });
+      }
+      ringRadius = Math.hypot((pairCount * 0.5) * stepSide, halfSep + 0.95) + 0.35;
+    }
+
+    pods.push({ gameId, cx, cz, rot: podRot, count: copies.length, ringRadius, dims });
+  });
+
+  return { pods, placements };
+}
+
 /**
  * Elevator Scene (Jeff Booth's Paradise) — updates floor banner dynamically.
  */
@@ -206,6 +326,9 @@ export class CasinoFloorScene {
     this.tablesGroup = new THREE.Group();
     this.root.add(this.tablesGroup);
 
+    this.podDecorGroup = new THREE.Group();
+    this.root.add(this.podDecorGroup);
+
     this.tableMeshes = [];
     this.machines = [];
     this.machineById = new Map();
@@ -239,12 +362,18 @@ export class CasinoFloorScene {
     this.floorMesh = floor;
     this.root.add(floor);
 
-    for (const z of [-14, -6, 2, 10, 18]) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(42, 0.35), this.stripMat);
+    const addFloorStrip = (w, l, x, z) => {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, l), this.stripMat);
       strip.rotation.x = -Math.PI / 2;
-      strip.position.set(0, 0.02, z);
+      strip.position.set(x, 0.02, z);
       this.root.add(strip);
-    }
+    };
+    // Perimeter neon border + entrance foyer runner (matches organic island pods)
+    addFloorStrip(42.5, 0.32, 0, -22.1);
+    addFloorStrip(42.5, 0.32, 0,  22.1);
+    addFloorStrip(0.32, 44.5, -21.1, 0);
+    addFloorStrip(0.32, 44.5,  21.1, 0);
+    addFloorStrip(0.45, 5.4, 0, 19.6);
 
     const makeWall = (w, h, d, x, y, z) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.wallMat);
@@ -299,6 +428,7 @@ export class CasinoFloorScene {
       this.interact.unregister(m);
       this.tablesGroup.remove(m);
     }
+    this.podDecorGroup.clear();
     this.tableMeshes = [];
     this.machines = [];
     this.machineById = new Map();
@@ -311,16 +441,6 @@ export class CasinoFloorScene {
     this.wallMat.color.setHex(fc.wallHex);
     this.stripMat.color.setHex(fc.accentHex);
     i18n.redrawAllSigns();
-
-    // Clear grid layout (4 columns x 5 rows = 20 slots) with >= 3.5m walkways for 6 players
-    const cols = [-15.6, -5.2, 5.2, 15.6];
-    const rows = [-17.0, -9.5, -2.0, 5.5, 13.0];
-    const slots = [];
-    for (const z of rows) {
-      for (const x of cols) {
-        slots.push({ x, z, rotY: 0 });
-      }
-    }
 
     if (this.physics) {
       this.physics.clearGroup('casino');
@@ -335,45 +455,73 @@ export class CasinoFloorScene {
       ? this.state.data.floorLayout
       : (this.state.data.floorTableOrder || []).map((gid, i) => ({ machineId: `${gid}_${i + 1}`, gameId: gid, copyIndex: i + 1 }));
 
-    layoutList.slice(0, slots.length).forEach((entry, idx) => {
-      const slot = slots[idx];
-      if (!slot) return;
+    const { pods, placements } = computeCasinoPodLayout(layoutList, this.state.data.daySeed);
+
+    for (const pod of pods) {
+      const accent = (TABLE_VISUALS[pod.gameId]?.accent) || fc.accentHex;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(Math.max(0.5, pod.ringRadius - 0.11), pod.ringRadius, 36),
+        new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.36 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pod.cx, 0.016, pod.cz);
+      this.podDecorGroup.add(ring);
+
+      if (pod.count === 2 && !pod.dims.hasRearDealer) {
+        const spineW = Math.min(pod.dims.w * 0.72, 1.8);
+        const spineGroup = new THREE.Group();
+        spineGroup.position.set(pod.cx, 0, pod.cz);
+        spineGroup.rotation.y = pod.rot;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(spineW, 1.55, 0.20), MATS.painted(0x111827));
+        body.position.y = 0.775;
+        const topCap = new THREE.Mesh(
+          new THREE.BoxGeometry(spineW + 0.04, 0.06, 0.24),
+          new THREE.MeshBasicMaterial({ color: accent })
+        );
+        topCap.position.y = 1.58;
+        spineGroup.add(body, topCap);
+        this.podDecorGroup.add(spineGroup);
+        if (this.physics) {
+          this.physics.addStaticBox(pod.cx, 0.78, pod.cz, spineW, 1.55, 0.22, pod.rot, 'casino');
+        }
+      } else if (pod.count === 3) {
+        const pillarGroup = new THREE.Group();
+        pillarGroup.position.set(pod.cx, 0, pod.cz);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.36, 2.25, 18), MATS.painted(0x111827));
+        col.position.y = 1.125;
+        const collar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.34, 0.34, 0.10, 18),
+          new THREE.MeshBasicMaterial({ color: accent })
+        );
+        collar.position.y = 2.18;
+        pillarGroup.add(col, collar);
+        this.podDecorGroup.add(pillarGroup);
+        if (this.physics) {
+          this.physics.addStaticBox(pod.cx, 1.12, pod.cz, 0.78, 2.25, 0.78, 0, 'casino');
+        }
+      }
+    }
+
+    for (const p of placements) {
+      const entry = p.entry;
       const gameId = entry.gameId;
+      const dims = p.dims;
       const g = this.createTableProp(entry, fc);
-      g.position.set(slot.x, 0, slot.z);
-      g.rotation.y = slot.rotY;
+      g.position.set(p.x, 0, p.z);
+      g.rotation.y = p.rotY;
       this.tablesGroup.add(g);
       this.tableMeshes.push(g);
-      this.tablePositions.push({ machineId: entry.machineId, gameId, x: slot.x, z: slot.z });
+      this.tablePositions.push({ machineId: entry.machineId, gameId, x: p.x, z: p.z });
 
       if (this.physics) {
-        const dimsMap = {
-          roulette:         { w: 2.65, h: 1.85, d: 1.55, px: 1.56, pz: 0.62, pr: -0.38 },
-          wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36 },
-          slots:            { w: 1.50, h: 2.05, d: 1.10, px: 1.24, pz: 0.50, pr: -0.38 },
-          duck_race:        { w: 3.10, h: 1.80, d: 1.45, px: 1.78, pz: 0.56, pr: -0.36 },
-          blackjack:        { w: 2.35, h: 1.85, d: 1.45, px: 1.46, pz: 0.62, pr: -0.38 },
-          street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.56, pz: 0.56, pr: -0.36 },
-          money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36 },
-          penguin_cross:    { w: 2.75, h: 1.80, d: 1.42, px: 1.66, pz: 0.56, pr: -0.36 },
-          crash:            { w: 1.85, h: 2.35, d: 1.15, px: 1.40, pz: 0.54, pr: -0.36 },
-          hilo:             { w: 1.78, h: 2.05, d: 1.15, px: 1.38, pz: 0.54, pr: -0.36 },
-          keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.56, pr: -0.36 },
-          plinko:           { w: 1.85, h: 2.40, d: 1.12, px: 1.42, pz: 0.54, pr: -0.36 },
-          dragon_tower:     { w: 1.95, h: 2.40, d: 1.35, px: 1.44, pz: 0.56, pr: -0.36 },
-          poker_1p:         { w: 2.25, h: 1.85, d: 1.35, px: 1.52, pz: 0.58, pr: -0.36 },
-          mine_sweeper:     { w: 2.00, h: 2.15, d: 1.35, px: 1.48, pz: 0.56, pr: -0.36 },
-          baccarat:         { w: 2.35, h: 1.85, d: 1.40, px: 1.54, pz: 0.60, pr: -0.36 },
-        };
-        const dims = dimsMap[gameId] || { w: 3.55, h: 2.60, d: 2.35, px: 1.72, pz: 0.68, pr: -0.32 };
-        this.physics.addStaticBox(slot.x, dims.h * 0.5, slot.z, dims.w, dims.h, dims.d, slot.rotY, 'casino');
-        const cosR = Math.cos(slot.rotY);
-        const sinR = Math.sin(slot.rotY);
-        const kx = slot.x + dims.px * cosR + dims.pz * sinR;
-        const kz = slot.z - dims.px * sinR + dims.pz * cosR;
-        this.physics.addStaticBox(kx, 0.72, kz, 0.76, 1.45, 0.68, slot.rotY + dims.pr, 'casino');
+        this.physics.addStaticBox(p.x, dims.h * 0.5, p.z, dims.w, dims.h, dims.d, p.rotY, 'casino');
+        const cosR = Math.cos(p.rotY);
+        const sinR = Math.sin(p.rotY);
+        const kx = p.x + dims.px * cosR + dims.pz * sinR;
+        const kz = p.z - dims.px * sinR + dims.pz * cosR;
+        this.physics.addStaticBox(kx, 0.72, kz, 0.76, 1.45, 0.68, p.rotY + dims.pr, 'casino');
       }
-    });
+    }
     this.syncMachineModifiersFromState();
   }
 

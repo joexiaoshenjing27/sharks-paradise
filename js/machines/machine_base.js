@@ -181,9 +181,9 @@ export class MachineBase {
   }
 
   buildFloorMat() {
-    const matGeo = createRoundedBoxGeometry(3.85, 0.02, 2.75, 0.008, 2);
+    const matGeo = createRoundedBoxGeometry(3.55, 0.02, 2.05, 0.008, 2);
     const floorMat = new THREE.Mesh(matGeo, MATS.carpet(this.floorCfg?.floor || 1));
-    floorMat.position.set(0, 0.01, 0.15);
+    floorMat.position.set(0, 0.01 + ((this.copyIndex || 1) % 4) * 0.0012, 0.46);
     floorMat.receiveShadow = true;
     this.root.add(floorMat);
   }
