@@ -178,36 +178,55 @@ export class BetKeypad {
         rim.position.z = -0.004;
         keyGroup.add(rim);
 
+        const capGroup = new THREE.Group();
+        capGroup.position.z = 0.010;
+        keyGroup.add(capGroup);
+
+        const capBodyMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+          color: new THREE.Color(spec.bg),
+          emissive: new THREE.Color(spec.bg),
+          emissiveIntensity: spec.kind === 'digit' ? 0.08 : 0.18,
+          roughness: 0.34,
+          metalness: 0.12,
+        }), false);
+
+        const capMesh = new THREE.Mesh(createRoundedBoxGeometry(0.106, 0.072, 0.020, 0.007, 2), capBodyMat);
+        capGroup.add(capMesh);
+
         const capTex = this.makeKeyTexture(spec.en, spec.zh, spec.bg, spec.fg);
-        const capMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+        const labelMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
           map: capTex,
           emissiveMap: capTex,
           emissive: 0xffffff,
-          emissiveIntensity: spec.kind === 'digit' ? 0.24 : 0.42,
-          roughness: 0.32,
-          metalness: 0.15,
+          emissiveIntensity: spec.kind === 'digit' ? 0.32 : 0.48,
+          roughness: 0.28,
+          metalness: 0.0,
         }), false);
 
-        const cap = new THREE.Mesh(createRoundedBoxGeometry(0.106, 0.072, 0.018, 0.007, 2), capMat);
-        cap.position.z = 0.008;
-        keyGroup.add(cap);
+        const labelPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.094, 0.060), labelMat);
+        labelPlane.position.z = 0.0106;
+        capGroup.add(labelPlane);
 
         const keyObj = {
           spec,
-          cap,
-          capMat,
-          baseZ: 0.008,
+          capGroup,
+          capBodyMat,
+          labelMat,
+          baseZ: 0.010,
           pressAnim: 0,
           flashAnim: 0,
           refreshTex: () => {
-            capMat.map = this.makeKeyTexture(spec.en, spec.zh, spec.bg, spec.fg);
-            capMat.emissiveMap = capMat.map;
-            capMat.needsUpdate = true;
+            const oldTex = labelMat.map;
+            const nextTex = this.makeKeyTexture(spec.en, spec.zh, spec.bg, spec.fg);
+            labelMat.map = nextTex;
+            labelMat.emissiveMap = nextTex;
+            labelMat.needsUpdate = true;
+            oldTex?.dispose?.();
           },
         };
         this.keys.push(keyObj);
 
-        this.registerControl(cap, {
+        this.registerControl(capGroup, {
           label: () => {
             if (spec.kind === 'clear') return i18n.pick('Clear Bet', '清除下注');
             if (spec.kind === 'confirm') return i18n.pick('Confirm Bet', '确认下注');
@@ -227,23 +246,28 @@ export class BetKeypad {
 
   makeKeyTexture(en, zh, bg, fg) {
     const c = document.createElement('canvas');
-    c.width = 160;
-    c.height = 112;
+    c.width = 256;
+    c.height = 168;
     const ctx = c.getContext('2d');
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 160, 112);
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, 152, 104);
+    ctx.fillRect(0, 0, 256, 168);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 244, 156);
     ctx.fillStyle = fg;
     const label = i18n.pick(en, zh);
-    const fontSize = label.length > 4 ? 30 : (label.length > 2 ? 36 : 54);
+    let fontSize = 96;
+    if (label.length >= 6) fontSize = 44;
+    else if (label.length >= 3) fontSize = 52;
+    else if (label.length === 2) fontSize = 64;
     ctx.font = `900 ${fontSize}px ${FONT_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 80, 58);
+    ctx.fillText(label, 128, 86, 224);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
     return tex;
   }
 
@@ -363,10 +387,12 @@ export class BetKeypad {
     for (const k of this.keys) {
       if (k.pressAnim > 0) k.pressAnim = Math.max(0, k.pressAnim - dt * 11);
       if (k.flashAnim > 0) k.flashAnim = Math.max(0, k.flashAnim - dt * 6);
-      k.cap.position.z = k.baseZ - Math.sin(k.pressAnim * Math.PI) * 0.006;
-      const baseEm = k.spec.kind === 'digit' ? 0.24 : 0.42;
+      k.capGroup.position.z = k.baseZ - Math.sin(k.pressAnim * Math.PI) * 0.006;
+      const baseLabelEm = k.spec.kind === 'digit' ? 0.32 : 0.48;
+      const baseBodyEm = k.spec.kind === 'digit' ? 0.08 : 0.18;
       const dimMult = this.locked ? 0.28 : 1.0;
-      k.capMat.emissiveIntensity = baseEm * dimMult + k.flashAnim * 0.75;
+      k.labelMat.emissiveIntensity = baseLabelEm * dimMult + k.flashAnim * 0.75;
+      k.capBodyMat.emissiveIntensity = baseBodyEm * dimMult + k.flashAnim * 0.45;
     }
   }
 }
