@@ -2,7 +2,62 @@ import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
 import { MATS, createRoundedBoxGeometry, createHighResLathe, FONT_STACK } from '../../materials.js';
-import { WOF_SEGMENTS, WOF_BOARD_TYPES } from './logic.js';
+import { WOF_SEGMENTS } from './logic.js';
+
+function createWofLegendTexture() {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 144;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+
+  const draw = () => {
+    ctx.fillStyle = '#090d1a';
+    ctx.fillRect(0, 0, 768, 144);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, 760, 136);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `900 30px ${FONT_STACK}`;
+    ctx.fillText(
+      i18n.pick('SPIN TO WIN THE EXACT MULTIPLIER!', '转到多少倍 · 直接赢取多少倍！'),
+      384, 42, 720
+    );
+
+    const pills = [
+      { en: '0×', zh: '归零', bg: '#1e293b', fg: '#94a3b8' },
+      { en: '0.1×', zh: '0.1倍', bg: '#475569', fg: '#f1f5f9' },
+      { en: '0.5×', zh: '0.5倍', bg: '#0284c7', fg: '#ffffff' },
+      { en: '1.5×', zh: '1.5倍', bg: '#16a34a', fg: '#ffffff' },
+      { en: '2×', zh: '2倍', bg: '#d97706', fg: '#ffffff' },
+      { en: '4×', zh: '4倍', bg: '#9333ea', fg: '#ffffff' },
+      { en: '8×', zh: '8倍', bg: '#eab308', fg: '#0f172a' },
+    ];
+    const pw = 96;
+    const gap = 10;
+    const totalW = pills.length * pw + (pills.length - 1) * gap;
+    let x = (768 - totalW) * 0.5;
+    for (const p of pills) {
+      ctx.fillStyle = p.bg;
+      ctx.fillRect(x, 76, pw, 46);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, 76, pw, 46);
+      ctx.fillStyle = p.fg;
+      ctx.font = `900 24px ${FONT_STACK}`;
+      ctx.fillText(i18n.pick(p.en, p.zh), x + pw * 0.5, 100, pw - 10);
+      x += pw + gap;
+    }
+    tex.needsUpdate = true;
+  };
+  i18n.registerCanvasSign(draw);
+  return tex;
+}
 
 function createWofWheelTexture() {
   const c = document.createElement('canvas');
@@ -206,13 +261,23 @@ export function buildWheelOfFortuneModel() {
   winWedge.position.set(0, wheelCenterY, wheelZ + 0.045);
   group.add(winWedge);
 
-  // 5. Angled Betting Board Below Wheel (with lit button per segment type)
-  const boardGroup = new THREE.Group();
-  boardGroup.position.set(0, 0.50, 0.44);
-  boardGroup.rotation.x = -0.58;
-  const boardSlab = new THREE.Mesh(createRoundedBoxGeometry(1.42, 0.24, 0.06, 0.018, 3), MATS.painted(0x0f172a));
-  boardGroup.add(boardSlab);
-  group.add(boardGroup);
+  // 5. Front Illuminated Direct-Multiplier Legend Plaque (no multiplier selection required)
+  const legendGroup = new THREE.Group();
+  legendGroup.position.set(0, 0.44, 0.43);
+  legendGroup.rotation.x = -0.22;
+  const legendFrame = new THREE.Mesh(createRoundedBoxGeometry(1.36, 0.28, 0.05, 0.014, 3), MATS.gold());
+  const legendTex = createWofLegendTexture();
+  const legendMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+    map: legendTex,
+    emissiveMap: legendTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  }), false);
+  const legendPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.23), legendMat);
+  legendPlane.position.z = 0.027;
+  legendGroup.add(legendFrame, legendPlane);
+  group.add(legendGroup);
 
   return {
     group,
@@ -222,7 +287,5 @@ export function buildWheelOfFortuneModel() {
     pullHandleGroup,
     pullHandleBaseY: wheelCenterY - 0.08,
     winGlowMat,
-    boardGroup,
-    boardTypes: WOF_BOARD_TYPES,
   };
 }

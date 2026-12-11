@@ -25,8 +25,6 @@ export class WheelOfFortuneController extends MachineBase {
     this.model = buildWheelOfFortuneModel();
     this.mechanismMount.add(this.model.group);
 
-    this.selectedTypeId = 'ALL';
-    this.boardButtons = [];
     this.lastResultText = '';
     this.spin = null;
     this.pullDrag = 0;
@@ -36,40 +34,9 @@ export class WheelOfFortuneController extends MachineBase {
     this.winFlashTimer = 0;
     this.winFlashHex = 0xfacc15;
 
-    // Build lit physical button per segment type on the betting board below
-    const types = this.model.boardTypes;
-    const spacing = 0.22;
-    const startX = -((types.length - 1) * spacing) / 2;
-    types.forEach((bt, idx) => {
-      const ctrl = this.addPanelButton(
-        `WOF_${bt.id}`,
-        () => (bt.id === 'ALL'
-          ? i18n.pick('Play All Segments', '全盘模式')
-          : i18n.pick(`Bet ${bt.en} (${bt.payMult}×)`, `押注 ${bt.zh} (${bt.payMult}倍)`)),
-        bt.en,
-        bt.zh,
-        startX + idx * spacing,
-        0,
-        0.19,
-        0.115,
-        bt.hex,
-        this.model.boardGroup,
-        () => {
-          if (this.roundActive) return;
-          this.selectedTypeId = bt.id;
-          this.updateBoardSelection();
-          this.sendChoiceUpdate();
-        },
-        true
-      );
-      ctrl.boardTypeId = bt.id;
-      this.boardButtons.push(ctrl);
-    });
-    this.updateBoardSelection();
-
-    // Register physical rim pull-handle (LMB hold & drag down scales cosmetic revolutions)
+    // Register physical rim pull-handle (click or LMB hold & drag down to spin immediately)
     this.registerControlMesh(this.model.pullHandleGroup, {
-      label: () => i18n.pick('Hold & Pull Wheel Down', '按住向下拉动转盘'),
+      label: () => i18n.pick('Pull Handle to Spin Wheel', '拉动把手旋转大转盘'),
       draggable: true,
       onInteract: () => {
         if (!this.roundActive) {
@@ -100,35 +67,24 @@ export class WheelOfFortuneController extends MachineBase {
     this.redrawBetScreen();
   }
 
-  updateBoardSelection() {
-    for (const c of this.boardButtons) {
-      c.selected = c.boardTypeId === this.selectedTypeId;
-    }
-  }
-
   hasChoiceSelected() {
-    return !!this.selectedTypeId;
+    return true;
   }
 
   getBetChoice() {
-    return { typeId: this.selectedTypeId };
+    return null;
   }
 
-  applyBetChoice(choice) {
-    if (choice?.typeId) {
-      this.selectedTypeId = choice.typeId;
-      this.updateBoardSelection();
-    }
+  applyBetChoice(_choice) {
+    // Direct multiplier wheel requires no pre-spin selection
   }
 
   resetSavedChoice() {
-    this.selectedTypeId = 'ALL';
-    this.updateBoardSelection();
     this.lastResultText = '';
   }
 
   startPhysicalRound(wager, isAllIn) {
-    const outcome = resolveWofSpin(wager, this.selectedTypeId, this.rng);
+    const outcome = resolveWofSpin(wager, null, this.rng);
     const startZ = this.model.wheelPivot.rotation.z;
     const baseTargetZ = targetWheelZForSegment(outcome.segmentIndex);
 
@@ -159,9 +115,7 @@ export class WheelOfFortuneController extends MachineBase {
 
   getExtraScreenLine() {
     if (this.lastResultText) return this.lastResultText;
-    const bt = this.model?.boardTypes?.find((b) => b.id === this.selectedTypeId);
-    const modeLabel = bt ? i18n.pick(bt.en, bt.zh) : 'WHEEL';
-    return i18n.pick(`MODE: ${modeLabel} · PULL HANDLE`, `模式：${modeLabel} · 拉动把手`);
+    return i18n.pick('WIN LANDED MULTIPLIER · SPIN', '转到几倍赢几倍 · 直接旋转');
   }
 
   updatePhysicalRound(dt) {
@@ -241,7 +195,7 @@ export class WheelOfFortuneController extends MachineBase {
         `结果：${out.segment.labelZh}`
       );
 
-      // Distinct cyan flash for 0.75× partial refund, gold for win, crimson for 0×
+      // Cyan flash for 0.1× / 0.5× partial return, gold for profit (>= 1.5×), crimson for 0×
       this.winFlashHex = out.isPartialRefund ? 0x38bdf8 : (out.won ? 0xfacc15 : 0xef4444);
       this.winFlashTimer = 2.4;
       this.redrawBetScreen();

@@ -167,11 +167,13 @@ export const CONFIG = {
     WHEEL_OF_FORTUNE: {
       name: 'Wheel of Fortune',
       segments: [
-        { id: 'gold',    label: 'Gold Bar', weight: 4, hitMult: 4.0, color: '#facc15' },
-        { id: 'diamond', label: 'Diamond',  weight: 3, hitMult: 5.5, color: '#38bdf8' },
-        { id: 'star',    label: 'Star',     weight: 5, hitMult: 3.2, color: '#f472b6' },
-        { id: 'clover',  label: 'Clover',   weight: 4, hitMult: 4.0, color: '#4ade80' },
-        { id: 'refund',  label: 'Refund',   weight: 4, refundMult: 0.75, color: '#94a3b8' },
+        { id: '8x',   label: '8×',   weight: 1, mult: 8.0, color: '#eab308' },
+        { id: '4x',   label: '4×',   weight: 1, mult: 4.0, color: '#9333ea' },
+        { id: '2x',   label: '2×',   weight: 2, mult: 2.0, color: '#d97706' },
+        { id: '1.5x', label: '1.5×', weight: 2, mult: 1.5, color: '#16a34a' },
+        { id: '0.5x', label: '0.5×', weight: 7, mult: 0.5, color: '#0284c7' },
+        { id: '0.1x', label: '0.1×', weight: 7, mult: 0.1, color: '#475569' },
+        { id: '0x',   label: '0×',   weight: 4, mult: 0.0, color: '#1e293b' },
       ],
       rtpRange: [0.92, 1.00],
     },

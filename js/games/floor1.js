@@ -81,19 +81,11 @@ export const WheelOfFortuneGame = {
     return segs[segs.length - 1];
   },
 
-  play(bet, action, rng) {
-    const pick = action.segmentId || 'gold';
+  play(bet, _action, rng) {
     const landed = this.spinSegment(rng);
-    let mult = 0;
-    let status = 'Miss';
-    if (landed.id === pick) {
-      mult = landed.hitMult;
-      status = 'JACKPOT HIT';
-    } else if (landed.id === 'refund') {
-      mult = landed.refundMult;
-      status = 'Partial Refund';
-    }
+    const mult = landed.mult ?? 0;
     const payout = Math.round(bet * mult);
+    const status = mult >= 1.5 ? 'WIN' : (mult > 0 ? 'Partial Return' : 'Zero');
     return {
       payout,
       net: payout - bet,
@@ -108,12 +100,10 @@ export const WheelOfFortuneGame = {
     const bet = 100;
     let totalBet = 0, totalPayout = 0, payoutErrors = 0;
     for (let i = 0; i < rounds; i++) {
-      const r = this.play(bet, { segmentId: 'gold' }, rng);
+      const r = this.play(bet, {}, rng);
       totalBet += bet;
       totalPayout += r.payout;
-      const landed = r.details.landed;
-      const expected = landed.id === 'gold' ? Math.round(bet * landed.hitMult)
-        : (landed.id === 'refund' ? Math.round(bet * landed.refundMult) : 0);
+      const expected = Math.round(bet * (r.details.landed.mult ?? 0));
       if (r.payout !== expected) payoutErrors++;
     }
     const rtp = totalPayout / totalBet;
