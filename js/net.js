@@ -76,6 +76,10 @@ export class MultiplayerManager {
     this._reconnectDeadline = 0;
     this._hostRetryCount = 0;
     this._dialInFlight = false;
+    this._cachedIceServers = null;
+    this._iceCacheExpiresAt = 0;
+    this._iceFetchPromise = null;
+    this._peerOpSeq = 0;
 
     // Periodic timers
     this._poseAccum = 0;
@@ -247,23 +251,105 @@ export class MultiplayerManager {
     return true;
   }
 
-  createPeerInstance(peerId = undefined) {
+  async resolveIceServers() {
+    const fallback = Array.isArray(CONFIG.NET.ICE_SERVERS) ? CONFIG.NET.ICE_SERVERS : [];
+    const endpoint = typeof CONFIG.NET.TURN_ENDPOINT === 'string' ? CONFIG.NET.TURN_ENDPOINT.trim() : '';
+
+    if (
+      !endpoint ||
+      typeof window === 'undefined' ||
+      window.location?.protocol === 'file:' ||
+      typeof fetch !== 'function'
+    ) {
+      return fallback.slice();
+    }
+
+    const now = Date.now();
+    if (this._cachedIceServers && now < this._iceCacheExpiresAt) {
+      return this._cachedIceServers.slice();
+    }
+
+    if (this._iceFetchPromise) {
+      return this._iceFetchPromise;
+    }
+
+    const timeoutMs = CONFIG.NET.TURN_FETCH_TIMEOUT_MS || 3000;
+    const req = (async () => {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: controller?.signal,
+        });
+        if (!res.ok) {
+          if (res.status === 404) {
+            this._cachedIceServers = fallback.slice();
+            this._iceCacheExpiresAt = Date.now() + 300000;
+          }
+          return fallback.slice();
+        }
+
+        const data = await res.json();
+        const rawList = Array.isArray(data?.iceServers)
+          ? data.iceServers
+          : (data?.iceServers ? [data.iceServers] : []);
+        const dynamicServers = rawList.filter((entry) => entry && entry.urls);
+
+        if (dynamicServers.length === 0) {
+          this._cachedIceServers = fallback.slice();
+          this._iceCacheExpiresAt = Date.now() + 60000;
+          return fallback.slice();
+        }
+
+        const seen = new Set();
+        const merged = [];
+        for (const entry of [...dynamicServers, ...fallback]) {
+          const key = JSON.stringify([entry.urls, entry.username || '']);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          merged.push(entry);
+        }
+
+        const ttlSec = Number(data?.ttl) > 0 ? Number(data.ttl) : 3600;
+        this._cachedIceServers = merged;
+        this._iceCacheExpiresAt = Date.now() + Math.floor(ttlSec * 0.8 * 1000);
+        return merged.slice();
+      } catch (_) {
+        return fallback.slice();
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (this._iceFetchPromise === req) this._iceFetchPromise = null;
+      }
+    })();
+
+    this._iceFetchPromise = req;
+    return req;
+  }
+
+  createPeerInstance(peerId = undefined, iceServers = CONFIG.NET.ICE_SERVERS) {
+    const servers = Array.isArray(iceServers) && iceServers.length > 0
+      ? iceServers
+      : CONFIG.NET.ICE_SERVERS;
     const opts = {
-      config: { iceServers: CONFIG.NET.ICE_SERVERS },
+      config: { iceServers: servers },
     };
     return peerId ? new window.Peer(peerId, opts) : new window.Peer(opts);
   }
 
-  hostRoom() {
+  async hostRoom() {
     if (!this.ensurePeerLib()) return;
     this.disconnect({ silent: true });
     this._hostRetryCount = 0;
-    this._startHostWithNewCode();
+    await this._startHostWithNewCode();
   }
 
-  _startHostWithNewCode() {
+  async _startHostWithNewCode() {
     const code = this.generateRoomCode();
     const peerId = `sp-room-${code}`;
+    const opSeq = ++this._peerOpSeq;
     this.roomCode = code;
     this.role = 'host';
     this.localId = 'host';
@@ -275,9 +361,15 @@ export class MultiplayerManager {
       try { this.peer.destroy(); } catch (_) {}
       this.peer = null;
     }
-    this.peer = this.createPeerInstance(peerId);
 
-    this.peer.on('open', () => {
+    const iceServers = await this.resolveIceServers();
+    if (opSeq !== this._peerOpSeq || this.role !== 'host') return;
+
+    const peer = this.createPeerInstance(peerId, iceServers);
+    this.peer = peer;
+
+    peer.on('open', () => {
+      if (this.peer !== peer) return;
       this.lastSnapshotAt = Date.now();
       this.sound.playCashRegister();
       this.setConnStatus('joined', i18n.pick(`Hosting ${code}`, `房间 ${code} 已创建`));
@@ -288,7 +380,8 @@ export class MultiplayerManager {
       this.notifyUI();
     });
 
-    this.peer.on('connection', (conn) => {
+    peer.on('connection', (conn) => {
+      if (this.peer !== peer) return;
       if (this.connections.size >= this.maxPlayers - 1) {
         conn.on('open', () => {
           conn.send({ type: 'REJECT', code: 'room_full', reason: i18n.pick('Room is full (6/6 players).', '房间已满 (6/6 人)。') });
@@ -299,8 +392,12 @@ export class MultiplayerManager {
       this.wireHostConnection(conn);
     });
 
-    this.peer.on('call', (call) => this.handleIncomingVoiceCall(call));
-    this.peer.on('error', (err) => {
+    peer.on('call', (call) => {
+      if (this.peer !== peer) return;
+      this.handleIncomingVoiceCall(call);
+    });
+    peer.on('error', (err) => {
+      if (this.peer !== peer) return;
       if (err?.type === 'unavailable-id' && this._hostRetryCount < 5) {
         this._hostRetryCount++;
         this._startHostWithNewCode();
@@ -313,7 +410,7 @@ export class MultiplayerManager {
     this.notifyUI();
   }
 
-  joinRoom(rawCode, isReconnect = false) {
+  async joinRoom(rawCode, isReconnect = false) {
     if (!this.ensurePeerLib()) return;
     const code = (rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
     if (code.length < 4) {
@@ -329,6 +426,7 @@ export class MultiplayerManager {
       this.setConnStatus('reconnecting', i18n.pick('Reconnecting to host…', '正在重连房主…'));
     }
 
+    const opSeq = ++this._peerOpSeq;
     this.roomCode = code;
     this.role = 'client';
     this._dialInFlight = true;
@@ -341,8 +439,8 @@ export class MultiplayerManager {
       if (this.connStatus !== 'joined') {
         this.sound.playError();
         const msg = i18n.pick(
-          'Timed out after 15 seconds — host unreachable (configure TURN in config.js for different networks).',
-          '15 秒连接超时 — 无法连接到房主（跨网络请在 config.js 配置 TURN 中继）。'
+          'Timed out after 15 seconds — host unreachable (configure Cloudflare TURN secrets or TURN in config.js for different networks).',
+          '15 秒连接超时 — 无法连接到房主（跨网络请配置 Cloudflare TURN 凭证或在 config.js 配置 TURN 中继）。'
         );
         this.setConnStatus('error', msg);
         this.ui.toast(msg);
@@ -354,18 +452,28 @@ export class MultiplayerManager {
       try { this.peer.destroy(); } catch (_) {}
       this.peer = null;
     }
-    this.peer = this.createPeerInstance();
 
-    this.peer.on('open', (myId) => {
+    const iceServers = await this.resolveIceServers();
+    if (opSeq !== this._peerOpSeq || this.role !== 'client') return;
+
+    const peer = this.createPeerInstance(undefined, iceServers);
+    this.peer = peer;
+
+    peer.on('open', (myId) => {
+      if (this.peer !== peer) return;
       this.localId = myId;
       this.setConnStatus('looking', i18n.pick(`Looking for room ${code}…`, `正在查找房间 ${code}…`));
-      const conn = this.peer.connect(hostPeerId, { reliable: true });
+      const conn = peer.connect(hostPeerId, { reliable: true });
       this.setConnStatus('dialing', i18n.pick('Connecting to host…', '正在连接房主…'));
       this.wireClientConnection(conn);
     });
 
-    this.peer.on('call', (call) => this.handleIncomingVoiceCall(call));
-    this.peer.on('error', (err) => {
+    peer.on('call', (call) => {
+      if (this.peer !== peer) return;
+      this.handleIncomingVoiceCall(call);
+    });
+    peer.on('error', (err) => {
+      if (this.peer !== peer) return;
       clearTimeout(this._joinTimeout);
       this._dialInFlight = false;
       this.sound.playError();
@@ -374,8 +482,8 @@ export class MultiplayerManager {
         errMsg = i18n.pick(`Room ${code} not found.`, `未找到房间 ${code}。`);
       } else if (err?.type === 'network' || err?.type === 'webrtc' || err?.type === 'ice-failed') {
         errMsg = i18n.pick(
-          'Host unreachable — different networks may require TURN in config.js.',
-          '无法连接房主 — 不同网络可能需要在 config.js 中配置 TURN 服务器。'
+          'Host unreachable — different networks may require Cloudflare TURN secrets or TURN in config.js.',
+          '无法连接房主 — 不同网络可能需要配置 Cloudflare TURN 凭证或在 config.js 中配置 TURN 服务器。'
         );
       } else {
         errMsg = i18n.pick(`Could not join ${code}: ${err.type || err.message}`, `无法加入 ${code}：${err.type || err.message}`);
@@ -1207,6 +1315,8 @@ export class MultiplayerManager {
   }
 
   disconnect({ silent = false, keepStatus = false } = {}) {
+    this._peerOpSeq++;
+    this._dialInFlight = false;
     clearTimeout(this._joinTimeout);
     if (this._reconnectTimer) {
       clearInterval(this._reconnectTimer);

@@ -404,6 +404,8 @@ export const CONFIG = {
     POSE_HZ: 15,
     POSE_BUFFER_MS: 100,
     READY_COUNTDOWN_S: 10,
+    TURN_ENDPOINT: '/api/turn-credentials',
+    TURN_FETCH_TIMEOUT_MS: 3000,
     ICE_SERVERS: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
