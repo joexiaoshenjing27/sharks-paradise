@@ -27,8 +27,9 @@ class I18nManager {
   }
 
   async init() {
-    if (typeof window !== 'undefined' && window.__BUNDLED_LANGS__) {
-      this.dicts = window.__BUNDLED_LANGS__;
+    const bundled = typeof window !== 'undefined' && (window.__BUNDLED_LANGS__ || window.__SP_LANG__);
+    if (bundled) {
+      this.dicts = bundled;
       this.ready = true;
       this.applyDom();
       return;

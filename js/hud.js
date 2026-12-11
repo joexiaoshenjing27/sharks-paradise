@@ -1197,11 +1197,11 @@ export class HudManager {
     `).join('');
 
     const slotRows = slots.map((sl, i) => `
-      <div class="flex items-center justify-between p-2 rounded-lg bg-slate-800 border border-slate-700 text-xs">
-        <span>${i18n.t('settings.slotLabel', { n: i + 1 })}: ${sl.exists ? i18n.t('settings.slotInfo', { day: sl.day, floor: sl.floor || 1, balance: formatMoney(sl.balance), tickets: sl.tickets }) : i18n.t('settings.slotEmpty')}</span>
-        <div class="flex gap-1.5">
-          <button data-save="${i}" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold">${i18n.t('settings.saveBtn')}</button>
-          ${sl.exists ? `<button data-load="${i}" class="px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold">${i18n.t('settings.loadBtn')}</button>` : ''}
+      <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-800 border border-slate-700 text-xs">
+        <span class="min-w-0">${i18n.t('settings.slotLabel', { n: i + 1 })}: ${sl.exists ? i18n.t('settings.slotInfo', { day: sl.day, floor: sl.floor || 1, balance: formatMoney(sl.balance), tickets: sl.tickets }) : i18n.t('settings.slotEmpty')}</span>
+        <div class="flex gap-1.5 shrink-0">
+          <button data-save="${i}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold whitespace-nowrap">${i18n.t('settings.saveBtn')}</button>
+          ${sl.exists ? `<button data-load="${i}" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold whitespace-nowrap">${i18n.t('settings.loadBtn')}</button>` : ''}
         </div>
       </div>
     `).join('');
@@ -1213,16 +1213,16 @@ export class HudManager {
         <div class="space-y-3">
           <div class="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-300">${i18n.t('settings.languageLabel')}</span>
-              <div class="flex gap-1.5">
-                <button data-pause-lang="en" class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${curLang === 'en' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">English</button>
-                <button data-pause-lang="zh-CN" class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${curLang === 'zh-CN' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">简体中文</button>
+              <span class="text-xs font-bold text-slate-300 whitespace-nowrap">${i18n.t('settings.languageLabel')}</span>
+              <div class="flex gap-1.5 shrink-0">
+                <button data-pause-lang="en" class="px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap ${curLang === 'en' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">English</button>
+                <button data-pause-lang="zh-CN" class="px-2.5 py-1 rounded-lg text-xs font-extrabold whitespace-nowrap ${curLang === 'zh-CN' ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">简体中文</button>
               </div>
             </div>
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-300">${i18n.t('settings.graphicsPreset')}</span>
-              <div class="flex gap-1">
-                ${[['low', 'presetLowShort'], ['medium', 'presetMediumShort'], ['high', 'presetHighShort']].map(([p, k]) => `<button data-gfx-preset="${p}" class="px-2 py-1 rounded-lg text-[11px] font-extrabold ${curPreset === p ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">${i18n.t('settings.' + k)}</button>`).join('')}
+              <span class="text-xs font-bold text-slate-300 whitespace-nowrap">${i18n.t('settings.graphicsPreset')}</span>
+              <div class="flex gap-1 shrink-0">
+                ${[['low', 'presetLowShort'], ['medium', 'presetMediumShort'], ['high', 'presetHighShort']].map(([p, k]) => `<button data-gfx-preset="${p}" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap ${curPreset === p ? 'bg-sky-400 text-slate-950' : 'bg-slate-700 text-slate-200'}">${i18n.t('settings.' + k)}</button>`).join('')}
               </div>
             </div>
             <label class="block text-xs text-slate-300">${i18n.t('settings.bloom')}: <strong id="bloom-val">${Math.round((s.bloomStrength ?? 1.0) * 100)}%</strong>
@@ -1272,7 +1272,8 @@ export class HudManager {
         this.postfx?.applyPreset(preset);
         this.particles?.setPreset(preset);
         this.sound.playClick();
-        this.toast(i18n.t('toasts.presetSwitched', { preset: preset.toUpperCase() }));
+        const presetKey = preset === 'low' ? 'presetLowShort' : (preset === 'high' ? 'presetHighShort' : 'presetMediumShort');
+        this.toast(i18n.t('toasts.presetSwitched', { preset: i18n.t('settings.' + presetKey) }));
         this.openPauseModal();
       }));
       root.querySelector('#inp-bloom').addEventListener('input', (e) => {
