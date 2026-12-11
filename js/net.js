@@ -617,16 +617,18 @@ export class MultiplayerManager {
   }
 
   // ---- Request Senders (used by both Host and Guest transparently) ----
-  sendSetBet({ machineId, amount }) {
+  sendSetBet({ machineId, amount = 0, mode = 'typing', preset = null }) {
     if (this.role === 'client') {
       if (this.hostConn?.open) {
-        this.hostConn.send({ type: 'SET_BET', machineId, amount, playerName: this.localName });
+        this.hostConn.send({ type: 'SET_BET', machineId, amount, mode, preset, playerName: this.localName });
       }
       return;
     }
     this.handlers.onHostSetBet?.({
       machineId,
       amount,
+      mode,
+      preset,
       playerId: this.localId,
       playerName: this.localName,
       isLocal: true,
@@ -833,6 +835,8 @@ export class MultiplayerManager {
       this.handlers.onHostSetBet?.({
         machineId: msg.machineId,
         amount: msg.amount,
+        mode: msg.mode || 'typing',
+        preset: msg.preset || null,
         playerId: conn.peer,
         playerName: meta?.name || msg.playerName || 'Guest',
         replyConn: conn,

@@ -104,17 +104,19 @@ export function buildBlackjackModel() {
     group.add(leg);
   }
 
-  // 2. Curved Semicircular Table Body (2.2 m wide × 1.25 m deep)
-  const makeDShape = (rx, rzBack, rzFront) => {
+  // 2. Curved Semicircular Table Body (2.2 m wide × 1.5 m deep, flush with curved leatherRim & backRim)
+  const makeDShape = (rx, backLen) => {
     const sh = new THREE.Shape();
-    sh.moveTo(-rx, -rzBack);
-    sh.lineTo(rx, -rzBack);
-    sh.absarc(0, -rzBack, rx, 0, Math.PI, false); // curves toward +Y in 2D -> +Z after rotateX(pi/2)
+    sh.moveTo(-rx, -backLen);
+    sh.lineTo(rx, -backLen);
+    sh.lineTo(rx, 0);
+    sh.absarc(0, 0, rx, 0, Math.PI, false); // curves toward +Y in 2D -> +Z after rotateX(pi/2)
+    sh.lineTo(-rx, -backLen);
     sh.closePath();
     return sh;
   };
 
-  const baseShape = makeDShape(1.10, -0.45, 0.65);
+  const baseShape = makeDShape(1.06, 0.43);
   const apronGeo = new THREE.ExtrudeGeometry(baseShape, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3, curveSegments: 40 });
   apronGeo.rotateX(Math.PI / 2);
   const apron = new THREE.Mesh(apronGeo, MATS.lacqueredWood('mahogany'));
@@ -122,7 +124,7 @@ export function buildBlackjackModel() {
   apron.castShadow = true;
   group.add(apron);
 
-  const feltShape = makeDShape(1.00, -0.40, 0.56);
+  const feltShape = makeDShape(1.00, 0.39);
   const feltGeo = new THREE.ExtrudeGeometry(feltShape, { depth: 0.02, bevelEnabled: false, curveSegments: 40 });
   feltGeo.rotateX(Math.PI / 2);
   const felt = new THREE.Mesh(feltGeo, MATS.felt('#14532d'));

@@ -6,25 +6,25 @@ import { MATS, createChipTexture, createRoundedBoxGeometry, createHighResLathe, 
 import { BetKeypad } from './keypad.js';
 
 const MACHINE_BUTTON_FOOTPRINTS = {
-  roulette:         { w: 2.65, d: 1.55, en: 'SPIN',  zh: '旋转' },
-  wheel_of_fortune: { w: 1.90, d: 1.20, en: 'SPIN',  zh: '旋转' },
-  slots:            { w: 1.50, d: 1.10, en: 'SPIN',  zh: '旋转' },
-  duck_race:        { w: 3.10, d: 1.45, en: 'START', zh: '开始' },
-  blackjack:        { w: 2.35, d: 1.45, en: 'DEAL',  zh: '发牌' },
-  street_craps:     { w: 2.40, d: 1.40, en: 'START', zh: '开始' },
-  money_wheel:      { w: 1.90, d: 1.20, en: 'SPIN',  zh: '旋转' },
-  penguin_cross:    { w: 2.75, d: 1.42, en: 'START', zh: '开始' },
-  crash:            { w: 1.85, d: 1.15, en: 'START', zh: '开始' },
-  hilo:             { w: 1.78, d: 1.15, en: 'START', zh: '开始' },
-  keno:             { w: 1.95, d: 1.22, en: 'START', zh: '开始' },
-  plinko:           { w: 1.85, d: 1.12, en: 'DROP',  zh: '落球' },
-  dragon_tower:     { w: 1.95, d: 1.35, en: 'START', zh: '开始' },
-  poker_1p:         { w: 2.25, d: 1.35, en: 'DEAL',  zh: '发牌' },
-  mine_sweeper:     { w: 2.00, d: 1.35, en: 'START', zh: '开始' },
-  baccarat:         { w: 2.35, d: 1.40, en: 'DEAL',  zh: '发牌' },
+  roulette:         { minX: -1.67, maxX: 1.24, minZ: -0.69, maxZ: 0.69, en: 'SPIN',  zh: '旋转' },
+  wheel_of_fortune: { minX: -0.89, maxX: 0.94, minZ: -0.52, maxZ: 0.54, en: 'SPIN',  zh: '旋转' },
+  slots:            { minX: -0.69, maxX: 0.79, minZ: -0.48, maxZ: 0.62, en: 'SPIN',  zh: '旋转' },
+  duck_race:        { minX: -1.51, maxX: 1.51, minZ: -0.66, maxZ: 0.76, en: 'START', zh: '开始' },
+  blackjack:        { minX: -1.12, maxX: 1.12, minZ: -1.13, maxZ: 0.96, en: 'DEAL',  zh: '发牌' },
+  street_craps:     { minX: -1.15, maxX: 1.15, minZ: -0.65, maxZ: 0.65, en: 'START', zh: '开始' },
+  money_wheel:      { minX: -0.89, maxX: 0.94, minZ: -0.52, maxZ: 0.54, en: 'SPIN',  zh: '旋转' },
+  penguin_cross:    { minX: -1.34, maxX: 1.34, minZ: -0.66, maxZ: 0.76, en: 'START', zh: '开始' },
+  crash:            { minX: -0.88, maxX: 0.88, minZ: -0.53, maxZ: 0.60, en: 'START', zh: '开始' },
+  hilo:             { minX: -0.84, maxX: 0.84, minZ: -0.53, maxZ: 0.64, en: 'START', zh: '开始' },
+  keno:             { minX: -0.93, maxX: 0.93, minZ: -0.56, maxZ: 0.59, en: 'START', zh: '开始' },
+  plinko:           { minX: -0.89, maxX: 0.89, minZ: -0.51, maxZ: 0.58, en: 'DROP',  zh: '落球' },
+  dragon_tower:     { minX: -1.08, maxX: 1.08, minZ: -0.73, maxZ: 0.73, en: 'START', zh: '开始' },
+  poker_1p:         { minX: -1.25, maxX: 1.25, minZ: -0.77, maxZ: 0.77, en: 'DEAL',  zh: '发牌' },
+  mine_sweeper:     { minX: -1.13, maxX: 1.13, minZ: -0.75, maxZ: 0.75, en: 'START', zh: '开始' },
+  baccarat:         { minX: -1.20, maxX: 1.20, minZ: -1.13, maxZ: 0.68, en: 'DEAL',  zh: '发牌' },
 };
 
-const TYPING_TIMEOUT_SEC = 15.0;
+const TYPING_CONTINUATION_SEC = 3.0;
 
 /**
  * Shared Diegetic 3D Machine Base (Host-Authoritative + Machine-Owned savedBet)
@@ -58,7 +58,7 @@ export class MachineBase {
     marqueeY = 2.28,
     marqueeZ = -0.82,
   }) {
-    const fp = MACHINE_BUTTON_FOOTPRINTS[gameId] || { w: 2.2, d: 1.35, en: 'START', zh: '开始' };
+    const fp = MACHINE_BUTTON_FOOTPRINTS[gameId] || { minX: -1.1, maxX: 1.1, minZ: -0.7, maxZ: 0.7, en: 'START', zh: '开始' };
     this.machineId = machineId || `${gameId}_${copyIndex}`;
     this.copyIndex = copyIndex;
     this.gameId = gameId;
@@ -99,14 +99,14 @@ export class MachineBase {
     this.stateTimer = 0;
     this.pendingOutcome = null;
 
-    // Machine-owned savedBet + local keypad typing buffer (15s timeout)
+    // Machine-owned savedBet + live multi-digit entry continuation state
     const initialMin = floorCfg?.minBet || 50;
     this.savedBet = initialMin;
     this.betAmount = initialMin; // alias for visual chip-stack helpers
     this.betStep = Math.max(10, Math.round(initialMin / 2));
-    this.isTyping = false;
-    this.typingAmount = 0;
-    this.typingIdleTimer = 0;
+    this._activelyTyping = false;
+    this._pendingTypedBet = initialMin;
+    this._typingIdleTimer = 0;
 
     // Result display & modifier flags
     this.lastMult = 0;
@@ -390,12 +390,14 @@ export class MachineBase {
   }
 
   /**
-   * Unified Physical 4x3 Betting Keypad Console (sets machine's savedBet)
+   * Unified Physical Betting Terminal Console (Reference Redesign: 4×3 Numpad + Scanline Screen + 4×1 Presets)
+   * Positioned dynamically outside each machine's exact bounding box (zero clipping).
    */
   buildPhysicalBettingPanel(offset = null) {
-    const px = offset ? offset.x : 1.78;
-    const pz = offset ? offset.z : 0.72;
-    const rotY = offset?.rotY !== undefined ? offset.rotY : -0.32;
+    const fp = this.footprint;
+    const px = Math.max(fp.maxX + 0.54, offset?.x ?? 0);
+    const pz = Math.min(0.56, fp.maxZ - 0.04);
+    const rotY = -0.24;
 
     this.keypadGroup = new THREE.Group();
     this.keypadGroup.position.set(px, 0, pz);
@@ -411,32 +413,43 @@ export class MachineBase {
       accentHex: this.accentHex,
       registerControl: (mesh, opts) => this.registerControlMesh(mesh, opts),
       onKeyDigit: (d) => this.handleKeypadDigit(d),
+      onTripleZero: () => this.handleKeypadTripleZero(),
       onClear: () => this.handleKeypadClear(),
-      onConfirm: () => this.handleKeypadConfirm(),
+      onPreset: (preset) => this.handleKeypadPreset(preset),
       onKeypadItemUse: () => this.handleKeypadItemInteract(),
     });
     this.keypadGroup.add(this.betKeypad.group);
     this.ledMat = this.betKeypad.ledMat;
 
-    // Optional sidecar consoleHead for game-specific mid-round buttons (hidden unless a subclass adds buttons to it)
+    // Optional front-left sidecar pedestal for game-specific mid-round buttons (e.g. Street Craps ROLL)
+    // Placed completely clear of mechanismMount, betBtnPod, and betKeypad (zero clipping)
+    this.consolePod = new THREE.Group();
+    this.consolePod.position.set(fp.minX + 0.34, 0, fp.maxZ + 0.24);
+    this.consolePod.visible = false;
+    const podFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.155, 0.03, 18), MATS.painted(0x0f172a));
+    podFoot.position.y = 0.015;
+    const podPost = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.90, 14), MATS.brushedSteel());
+    podPost.position.y = 0.46;
+    this.consolePod.add(podFoot, podPost);
+
     this.consoleHead = new THREE.Group();
-    this.consoleHead.position.set(-0.46, 0.96, 0.14);
-    this.consoleHead.rotation.x = -0.52;
-    this.consoleHead.visible = false;
-    const sideHousing = new THREE.Mesh(createRoundedBoxGeometry(0.44, 0.30, 0.08, 0.02, 3), MATS.painted(0x111827));
+    this.consoleHead.position.set(0, 0.93, 0.01);
+    this.consoleHead.rotation.x = -0.50;
+    const sideHousing = new THREE.Mesh(createRoundedBoxGeometry(0.46, 0.26, 0.085, 0.018, 3), MATS.painted(0x111827));
     sideHousing.castShadow = true;
     this.consoleHead.add(sideHousing);
-    this.keypadGroup.add(this.consoleHead);
+    this.consolePod.add(this.consoleHead);
+    this.root.add(this.consolePod);
   }
 
   /**
-   * Dedicated Physical 3D Bet Button mounted on every machine (SPIN / DEAL / DROP / START)
+   * Dedicated Physical 3D Bet Button mounted cleanly in front of every machine (SPIN / DEAL / DROP / START)
    * Places one bet of savedBet on every press; dims and does nothing while a round is active.
    */
   buildPhysicalMachineBetButton() {
     const fp = this.footprint;
-    const bx = fp.w * 0.5 - 0.18;
-    const bz = fp.d * 0.5 + 0.17;
+    const bx = fp.maxX - 0.24;
+    const bz = fp.maxZ + 0.24;
 
     this.betBtnPod = new THREE.Group();
     this.betBtnPod.position.set(bx, 0, bz);
@@ -541,8 +554,8 @@ export class MachineBase {
   }
 
   addPanelButton(id, hoverLabelFn, enCap, zhCap, x, y, w, h, hex, parentGroup = this.consoleHead, onClickOverride = null, isChoiceButton = false) {
-    if (parentGroup === this.consoleHead) {
-      this.consoleHead.visible = true;
+    if (parentGroup === this.consoleHead && this.consolePod) {
+      this.consolePod.visible = true;
     }
     const c = document.createElement('canvas');
     c.width = 160; c.height = 72;
@@ -661,9 +674,9 @@ export class MachineBase {
     const nextMin = minBet || this.floorCfg?.minBet || 50;
     this.savedBet = nextMin;
     this.betAmount = nextMin;
-    this.isTyping = false;
-    this.typingAmount = 0;
-    this.typingIdleTimer = 0;
+    this._activelyTyping = false;
+    this._pendingTypedBet = nextMin;
+    this._typingIdleTimer = 0;
     this.taserBoostActive = false;
     this.goldenChipActive = false;
     this.resultBanner = '';
@@ -682,50 +695,67 @@ export class MachineBase {
     }
   }
 
-  // ---- Keypad Input (Changes savedBet, Zero Reservation) ----
+  // ---- Live Keypad Input (Immediate Host-Authoritative savedBet, Zero Reservation) ----
   handleKeypadDigit(digit) {
-    if (!this.isTyping) {
-      this.isTyping = true;
-      this.typingAmount = digit;
-    } else {
-      const next = this.typingAmount * 10 + digit;
-      if (next <= 999999999) {
-        this.typingAmount = next;
-      }
-    }
-    this.typingIdleTimer = 0;
+    const base = this._activelyTyping ? this._pendingTypedBet : 0;
+    const next = base === 0 ? digit : Math.min(999999999, base * 10 + digit);
+    this._activelyTyping = true;
+    this._pendingTypedBet = next;
+    this._typingIdleTimer = 0;
     this.playMachineTone(520 + digit * 28, 0.045, 'triangle', 0.09);
-    this.redrawBetScreen();
+    this.getNet?.()?.sendSetBet({
+      machineId: this.machineId,
+      amount: next,
+      mode: 'typing',
+    });
+  }
+
+  handleKeypadTripleZero() {
+    const cur = this._activelyTyping ? this._pendingTypedBet : (this.savedBet || 0);
+    if (cur <= 0) {
+      this.playMachineTone(380, 0.04, 'triangle', 0.07);
+      return;
+    }
+    const next = Math.min(999999999, cur * 1000);
+    this._activelyTyping = true;
+    this._pendingTypedBet = next;
+    this._typingIdleTimer = 0;
+    this.playMachineTone(640, 0.055, 'triangle', 0.10, 760);
+    this.getNet?.()?.sendSetBet({
+      machineId: this.machineId,
+      amount: next,
+      mode: 'typing',
+    });
   }
 
   handleKeypadClear() {
-    this.isTyping = false;
-    this.typingAmount = 0;
-    this.typingIdleTimer = 0;
+    this._activelyTyping = true;
+    this._pendingTypedBet = 0;
+    this._typingIdleTimer = 0;
     this.playMachineTone(340, 0.06, 'sine', 0.08, 240);
-    this.redrawBetScreen();
-  }
-
-  handleKeypadConfirm() {
-    if (!this.isTyping) {
-      this.playMachineTone(420, 0.04, 'sine', 0.06);
-      return;
-    }
-    const rawAmount = Math.round(this.typingAmount);
-    this.isTyping = false;
-    this.typingAmount = 0;
-    this.typingIdleTimer = 0;
-    this.playMachineTone(780, 0.08, 'triangle', 0.12, 980);
     this.getNet?.()?.sendSetBet({
       machineId: this.machineId,
-      amount: rawAmount,
+      amount: 0,
+      mode: 'clear',
     });
-    this.redrawBetScreen();
+  }
+
+  handleKeypadPreset(preset) {
+    this._activelyTyping = false;
+    this._typingIdleTimer = 0;
+    this.playMachineTone(760, 0.07, 'triangle', 0.11, 940);
+    this.getNet?.()?.sendSetBet({
+      machineId: this.machineId,
+      preset,
+      mode: 'preset',
+    });
   }
 
   // ---- Physical Bet Button (Places 1 Bet of savedBet) ----
   pressBetButton() {
     if (this.roundActive) return;
+    this._activelyTyping = false;
+    this._typingIdleTimer = 0;
     this.playMachineTone(680, 0.07, 'triangle', 0.12, 920);
     this.getNet?.()?.sendPressBet({
       machineId: this.machineId,
@@ -741,7 +771,10 @@ export class MachineBase {
       this.goldenChipActive = msg.goldenChipFree;
     }
     if (typeof msg.savedBet === 'number') {
-      this.savedBet = Math.max(1, Math.round(msg.savedBet));
+      this.savedBet = Math.max(0, Math.round(msg.savedBet));
+      if (!this._activelyTyping || msg.notice === 'max') {
+        this._pendingTypedBet = this.savedBet;
+      }
       if (!this.roundActive) this.betAmount = this.savedBet;
       this.onSavedBetChanged(this.savedBet);
       this.refreshMachineBetButtonTexture();
@@ -1077,8 +1110,6 @@ export class MachineBase {
 
     this.betKeypad.setState({
       savedBet: this.savedBet,
-      isTyping: this.isTyping,
-      typingAmount: this.typingAmount,
       choiceHint: this.getExtraScreenLine(),
       statusKind,
       statusDetail,
@@ -1102,14 +1133,13 @@ export class MachineBase {
   }
 
   update(dt, isOffScreen = false) {
-    // 1. Always tick 15-second keypad typing discard timer (even if player turns away!)
-    if (this.isTyping) {
-      this.typingIdleTimer += dt;
-      if (this.typingIdleTimer >= TYPING_TIMEOUT_SEC) {
-        this.isTyping = false;
-        this.typingAmount = 0;
-        this.typingIdleTimer = 0;
-        this.redrawBetScreen();
+    // 1. After short pause in digit typing, next digit starts a fresh bet entry cleanly
+    if (this._activelyTyping) {
+      this._typingIdleTimer += dt;
+      if (this._typingIdleTimer >= TYPING_CONTINUATION_SEC) {
+        this._activelyTyping = false;
+        this._typingIdleTimer = 0;
+        this._pendingTypedBet = this.savedBet;
       }
     }
 

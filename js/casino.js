@@ -77,22 +77,22 @@ const TABLE_VISUALS = {
 const DEFAULT_MACHINE_DIMS = { w: 2.40, h: 2.10, d: 1.45, px: 1.56, pz: 0.60, pr: -0.36, backZ: 0.85 };
 
 const MACHINE_DIMS = {
-  roulette:         { w: 2.65, h: 1.85, d: 1.55, px: 1.56, pz: 0.62, pr: -0.38, backZ: 0.94 },
-  wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36, backZ: 0.64 },
-  slots:            { w: 1.50, h: 2.05, d: 1.10, px: 1.24, pz: 0.50, pr: -0.38, backZ: 0.58 },
-  duck_race:        { w: 3.10, h: 1.80, d: 1.45, px: 1.78, pz: 0.56, pr: -0.36, backZ: 0.78 },
-  blackjack:        { w: 2.35, h: 1.85, d: 1.45, px: 1.46, pz: 0.62, pr: -0.38, backZ: 1.24, hasRearDealer: true },
-  street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.56, pz: 0.56, pr: -0.36, backZ: 0.82 },
-  money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.42, pz: 0.56, pr: -0.36, backZ: 0.64 },
-  penguin_cross:    { w: 2.75, h: 1.80, d: 1.42, px: 1.66, pz: 0.56, pr: -0.36, backZ: 0.78 },
-  crash:            { w: 1.85, h: 2.35, d: 1.15, px: 1.40, pz: 0.54, pr: -0.36, backZ: 0.62 },
-  hilo:             { w: 1.78, h: 2.05, d: 1.15, px: 1.38, pz: 0.54, pr: -0.36, backZ: 0.62 },
-  keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.56, pr: -0.36, backZ: 0.66 },
-  plinko:           { w: 1.85, h: 2.40, d: 1.12, px: 1.42, pz: 0.54, pr: -0.36, backZ: 0.60 },
-  dragon_tower:     { w: 1.95, h: 2.40, d: 1.35, px: 1.44, pz: 0.56, pr: -0.36, backZ: 0.74 },
-  poker_1p:         { w: 2.25, h: 1.85, d: 1.35, px: 1.52, pz: 0.58, pr: -0.36, backZ: 0.90 },
-  mine_sweeper:     { w: 2.00, h: 2.15, d: 1.35, px: 1.48, pz: 0.56, pr: -0.36, backZ: 0.78 },
-  baccarat:         { w: 2.35, h: 1.85, d: 1.40, px: 1.54, pz: 0.60, pr: -0.36, backZ: 1.24, hasRearDealer: true },
+  roulette:         { w: 2.92, h: 1.85, d: 1.55, px: 1.78, pz: 0.56, pr: -0.24, backZ: 0.96 },
+  wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.48, pz: 0.50, pr: -0.24, backZ: 0.88 },
+  slots:            { w: 1.54, h: 2.05, d: 1.15, px: 1.34, pz: 0.52, pr: -0.24, backZ: 0.88 },
+  duck_race:        { w: 3.10, h: 1.80, d: 1.48, px: 2.06, pz: 0.56, pr: -0.24, backZ: 0.88 },
+  blackjack:        { w: 2.35, h: 1.85, d: 1.55, px: 1.66, pz: 0.56, pr: -0.24, backZ: 1.24, hasRearDealer: true },
+  street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.70, pz: 0.56, pr: -0.24, backZ: 0.86 },
+  money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.48, pz: 0.50, pr: -0.24, backZ: 0.88 },
+  penguin_cross:    { w: 2.75, h: 1.80, d: 1.48, px: 1.88, pz: 0.56, pr: -0.24, backZ: 0.88 },
+  crash:            { w: 1.85, h: 2.35, d: 1.18, px: 1.42, pz: 0.52, pr: -0.24, backZ: 0.88 },
+  hilo:             { w: 1.78, h: 2.05, d: 1.22, px: 1.38, pz: 0.54, pr: -0.24, backZ: 0.88 },
+  keno:             { w: 1.95, h: 2.25, d: 1.22, px: 1.48, pz: 0.52, pr: -0.24, backZ: 0.88 },
+  plinko:           { w: 1.85, h: 2.40, d: 1.15, px: 1.44, pz: 0.52, pr: -0.24, backZ: 0.88 },
+  dragon_tower:     { w: 2.20, h: 2.40, d: 1.50, px: 1.62, pz: 0.56, pr: -0.24, backZ: 0.88 },
+  poker_1p:         { w: 2.55, h: 1.85, d: 1.56, px: 1.80, pz: 0.56, pr: -0.24, backZ: 0.94 },
+  mine_sweeper:     { w: 2.30, h: 2.15, d: 1.52, px: 1.68, pz: 0.56, pr: -0.24, backZ: 0.88 },
+  baccarat:         { w: 2.44, h: 1.85, d: 1.55, px: 1.74, pz: 0.56, pr: -0.24, backZ: 1.24, hasRearDealer: true },
 };
 
 // 6 primary organic non-grid island anchors + 2 spare anchors (min base spacing 14.5m for primary 6)
@@ -665,23 +665,68 @@ export class CasinoFloorScene {
     const fc = this.state.getFloorConfig();
     const minB = fc.minBet || 50;
     const maxB = machine.getEffectiveMaxBet();
-    const raw = Math.round(Number(req.amount) || 0);
+    const bank = Math.max(0, Math.round(this.state.data.balance || 0));
 
-    let clamped = raw;
+    const reject = (reason) => {
+      if (req.replyConn?.open) {
+        req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason });
+      } else {
+        machine.showBetRejected(reason);
+      }
+    };
+
+    let nextBet = 0;
     let notice = null;
-    if (raw < minB) {
-      clamped = minB;
-      notice = 'min';
-    } else if (raw > maxB) {
-      clamped = maxB;
-      notice = 'max';
+
+    if (req.preset) {
+      if (req.preset === 'min') {
+        nextBet = minB;
+      } else if (req.preset === 'quarter' || req.preset === 'half' || req.preset === 'all_in') {
+        if (bank < minB) {
+          return reject(i18n.pick('Not enough money in the bank', '账户余额不足'));
+        }
+        const frac = req.preset === 'quarter' ? 0.25 : (req.preset === 'half' ? 0.5 : 1.0);
+        const raw = Math.floor(bank * frac);
+        if (raw < minB) {
+          nextBet = minB;
+          notice = 'min';
+        } else if (raw > maxB) {
+          nextBet = maxB;
+          notice = 'max';
+        } else {
+          nextBet = raw;
+        }
+      } else {
+        nextBet = minB;
+      }
+    } else if (req.mode === 'clear') {
+      nextBet = 0;
+    } else if (req.mode === 'typing') {
+      const raw = Math.max(0, Math.round(Number(req.amount) || 0));
+      if (raw > maxB) {
+        nextBet = maxB;
+        notice = 'max';
+      } else {
+        nextBet = raw;
+      }
+    } else {
+      const raw = Math.max(0, Math.round(Number(req.amount) || 0));
+      if (raw < minB) {
+        nextBet = minB;
+        notice = 'min';
+      } else if (raw > maxB) {
+        nextBet = maxB;
+        notice = 'max';
+      } else {
+        nextBet = raw;
+      }
     }
 
-    this.state.setMachineSavedBet(req.machineId, clamped);
+    this.state.setMachineSavedBet(req.machineId, nextBet);
     const msg = {
       type: 'MACHINE_STATE',
       machineId: req.machineId,
-      savedBet: clamped,
+      savedBet: nextBet,
       choice: machine.getBetChoice(),
       roundState: machine.roundActive ? 'PLAYING' : 'IDLE',
       notice,
@@ -736,11 +781,19 @@ export class CasinoFloorScene {
 
     const fc = this.state.getFloorConfig();
     const minB = fc.minBet || 50;
-    const wager = Math.max(1, Math.round(machine.savedBet || minB));
+    const maxB = machine.getEffectiveMaxBet();
     const isGolden = !!(machine.goldenChipActive || this.state.data.goldenChipMachine === req.machineId);
+    let wager = Math.max(0, Math.round(machine.savedBet || 0));
+    if (isGolden && wager < minB) wager = maxB;
     let actualDeducted = 0;
 
     if (!isGolden) {
+      if (wager < minB) {
+        return reject(i18n.pick('Below minimum', '低于最小下注额'));
+      }
+      if (wager > maxB) {
+        return reject(i18n.pick('Above maximum', '超过最大下注额'));
+      }
       if (this.state.data.balance < wager) {
         return reject(i18n.pick('Not enough money in the bank', '账户余额不足'));
       }

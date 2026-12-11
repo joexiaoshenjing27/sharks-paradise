@@ -372,7 +372,7 @@ export class GameState {
     const prev = this.data.machineStates[machineId] || { choice: null };
     this.data.machineStates[machineId] = {
       ...prev,
-      savedBet: Math.max(1, Math.round(savedBet || 0)),
+      savedBet: Math.max(0, Math.round(savedBet || 0)),
     };
     this.emit('stateChanged', this.data);
   }
