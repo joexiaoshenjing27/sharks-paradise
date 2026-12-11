@@ -224,16 +224,44 @@ export class ElevatorScene {
     const floor = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), floorMat); floor.position.set(0, -0.11, 0);
     floor.receiveShadow = true;
     const ceil  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), ceilMat);  ceil.position.set(0, 4.11, 0);
-    const back  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 4.2, 0.22, 0.05, 4), wallMat); back.position.set(0, 2, 3.5);
-    const left  = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.2, 7.0, 0.05, 4), wallMat); left.position.set(-3.5, 2, 0);
-    const right = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.2, 7.0, 0.05, 4), wallMat); right.position.set(3.5, 2, 0);
-    // Double brushed-gold elevator sliding doors with center seam & frame
-    const doorFrame = new THREE.Mesh(createRoundedBoxGeometry(4.85, 3.85, 0.26, 0.06, 4), brassMat);
-    doorFrame.position.set(0, 1.92, -3.48);
-    const doorL = new THREE.Mesh(createRoundedBoxGeometry(2.14, 3.56, 0.18, 0.05, 4), goldMat);
-    doorL.position.set(-1.10, 1.78, -3.40);
-    const doorR = new THREE.Mesh(createRoundedBoxGeometry(2.14, 3.56, 0.18, 0.05, 4), goldMat);
-    doorR.position.set(1.10, 1.78, -3.40);
+    const back  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 4.0, 0.22, 0.05, 4), wallMat); back.position.set(0, 2.0, 3.5);
+    const left  = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.0, 7.0, 0.05, 4), wallMat); left.position.set(-3.5, 2.0, 0);
+    const right = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.0, 7.0, 0.05, 4), wallMat); right.position.set(3.5, 2.0, 0);
+
+    // Front elevator wall surrounding the doorway (left/right mahogany pillars + upper transom)
+    const frontWallL = new THREE.Mesh(createRoundedBoxGeometry(1.30, 4.0, 0.22, 0.04, 4), wallMat);
+    frontWallL.position.set(-2.85, 2.0, -3.50);
+    const frontWallR = new THREE.Mesh(createRoundedBoxGeometry(1.30, 4.0, 0.22, 0.04, 4), wallMat);
+    frontWallR.position.set(2.85, 2.0, -3.50);
+    const frontTransom = new THREE.Mesh(createRoundedBoxGeometry(4.40, 1.00, 0.22, 0.04, 4), wallMat);
+    frontTransom.position.set(0, 3.50, -3.50);
+
+    // Recessed dark shaft backing behind the double doors (shows crisp center seam, zero Z-fighting)
+    const shaftBacking = new THREE.Mesh(createRoundedBoxGeometry(4.42, 3.04, 0.08, 0.02, 3), MATS.satinMetal(0x090d1a));
+    shaftBacking.position.set(0, 1.52, -3.64);
+
+    // 3-piece perimeter brass door surround (jambs + lintel, cleanly clear of the recessed gold leaves)
+    const jambGeo = createRoundedBoxGeometry(0.18, 3.02, 0.20, 0.04, 4);
+    const jambL = new THREE.Mesh(jambGeo, brassMat);
+    jambL.position.set(-2.14, 1.51, -3.38);
+    const jambR = new THREE.Mesh(jambGeo, brassMat);
+    jambR.position.set(2.14, 1.51, -3.38);
+    const lintel = new THREE.Mesh(createRoundedBoxGeometry(4.48, 0.16, 0.22, 0.04, 4), brassMat);
+    lintel.position.set(0, 3.06, -3.37);
+
+    // Double brushed-gold sliding doors recessed cleanly between jambs (z in [-3.57, -3.43], zero overlap)
+    const doorGeo = createRoundedBoxGeometry(2.00, 2.94, 0.14, 0.04, 4);
+    const doorL = new THREE.Mesh(doorGeo, goldMat);
+    doorL.position.set(-1.03, 1.48, -3.50);
+    const doorR = new THREE.Mesh(doorGeo, goldMat);
+    doorR.position.set(1.03, 1.48, -3.50);
+    // Subtle decorative vertical brass inlays cleanly offset in front of door face (z = -3.41)
+    const inlayGeo = createRoundedBoxGeometry(0.06, 2.48, 0.02, 0.008, 3);
+    const inlayL = new THREE.Mesh(inlayGeo, brassMat);
+    inlayL.position.set(-1.03, 1.48, -3.41);
+    const inlayR = new THREE.Mesh(inlayGeo, brassMat);
+    inlayR.position.set(1.03, 1.48, -3.41);
+
     // Brass handrails along side & back walls + warm ceiling cove ring
     const railSideGeo = new THREE.CylinderGeometry(0.042, 0.042, 6.2, 24);
     for (const sx of [-3.28, 3.28]) {
@@ -249,14 +277,21 @@ export class ElevatorScene {
     coveLight.rotation.x = Math.PI / 2;
     coveLight.position.set(0, 3.95, 0);
 
-    const bannerFrame = new THREE.Mesh(createRoundedBoxGeometry(4.76, 1.34, 0.12, 0.04, 4), goldMat);
-    bannerFrame.position.set(0, 3.28, -3.35);
+    // Floor indicator banner mounted cleanly on upper transom ABOVE the door lintel (exact 512:192 aspect ratio, zero overlap)
+    const bannerFrame = new THREE.Mesh(createRoundedBoxGeometry(2.38, 0.82, 0.10, 0.03, 4), goldMat);
+    bannerFrame.position.set(0, 3.56, -3.33);
     this.banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 1.2),
+      new THREE.PlaneGeometry(2.08, 0.72),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#1e1b4b', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
-    this.banner.position.set(0, 3.28, -3.28);
-    this.root.add(floor, ceil, back, left, right, doorFrame, doorL, doorR, railBack, coveLight, bannerFrame, this.banner);
+    this.banner.position.set(0, 3.56, -3.25);
+    this.root.add(
+      floor, ceil, back, left, right,
+      frontWallL, frontWallR, frontTransom,
+      shaftBacking, jambL, jambR, lintel,
+      doorL, doorR, inlayL, inlayR,
+      railBack, coveLight, bannerFrame, this.banner
+    );
 
     this.sketchyChar = new StylizedCharacter({ npcRole: 'sketchy_guy', outfitColor: 0x1e293b, skinColor: 0xfde68a });
     const sketchy = this.sketchyChar.root;
@@ -295,8 +330,8 @@ export class ElevatorScene {
     });
 
     const btnGroup = new THREE.Group();
-    btnGroup.position.set(2.45, 1.45, -3.32);
-    const btnPlate = new THREE.Mesh(createRoundedBoxGeometry(0.56, 0.78, 0.08, 0.03, 4), MATS.gold());
+    btnGroup.position.set(2.74, 1.45, -3.34);
+    const btnPlate = new THREE.Mesh(createRoundedBoxGeometry(0.54, 0.78, 0.08, 0.03, 4), MATS.gold());
     const btnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.10, 32), MATS.neon(0x22c55e, 1.6));
     btnCap.rotation.x = Math.PI / 2;
     btnCap.position.z = 0.07;
@@ -427,13 +462,23 @@ export class CasinoFloorScene {
     makeWall(0.6, 8, 48, 22.5, 4, 0);
 
     // Architectural brass dado rail & glowing cornice molding around all 4 hall walls
+    // (South wall dado is split around the exit elevator doorway so it never clips the door frame)
     const goldMat = MATS.gold();
-    for (const [w, d, x, z] of [[45.2, 0.14, 0, -23.16], [45.2, 0.14, 0, 23.16], [0.14, 47.2, -22.16, 0], [0.14, 47.2, 22.16, 0]]) {
+    for (const [w, d, x, z] of [
+      [45.2, 0.14, 0, -23.13],
+      [19.8, 0.14, -12.4, 23.13],
+      [19.8, 0.14,  12.4, 23.13],
+      [0.14, 47.2, -22.13, 0],
+      [0.14, 47.2,  22.13, 0],
+    ]) {
       const dado = new THREE.Mesh(createRoundedBoxGeometry(w, 0.16, d, 0.04, 3), goldMat);
       dado.position.set(x, 1.35, z);
+      this.root.add(dado);
+    }
+    for (const [w, d, x, z] of [[45.2, 0.14, 0, -23.13], [45.2, 0.14, 0, 23.13], [0.14, 47.2, -22.13, 0], [0.14, 47.2, 22.13, 0]]) {
       const neonCornice = new THREE.Mesh(createRoundedBoxGeometry(w, 0.14, d, 0.04, 3), this.stripMat);
       neonCornice.position.set(x, 7.25, z);
-      this.root.add(dado, neonCornice);
+      this.root.add(neonCornice);
     }
 
     const marqueeFrame = new THREE.Mesh(createRoundedBoxGeometry(13.8, 2.65, 0.22, 0.08, 4), goldMat);
@@ -445,26 +490,38 @@ export class CasinoFloorScene {
     this.marquee.position.set(0, 5.8, -23.04);
     this.root.add(marqueeFrame, this.marquee);
 
-    // Grand bevelled double brass casino exit doors with push-bars
+    // Grand bevelled double brass casino exit elevator doors (3-piece perimeter frame + recessed leaves, zero Z-fighting)
     const exitDoor = new THREE.Group();
-    exitDoor.position.set(0, 0, 23.05);
-    const exFrame = new THREE.Mesh(createRoundedBoxGeometry(3.85, 3.92, 0.34, 0.08, 4), MATS.satinMetal(0x78350f));
-    exFrame.position.y = 1.96;
+    exitDoor.position.set(0, 0, 23.02);
+    const exBronzeMat = MATS.satinMetal(0x78350f);
+    const exShaftBack = new THREE.Mesh(createRoundedBoxGeometry(3.56, 3.64, 0.08, 0.02, 3), MATS.satinMetal(0x090d1a));
+    exShaftBack.position.set(0, 1.82, 0.11);
+    const exJambGeo = createRoundedBoxGeometry(0.24, 3.76, 0.28, 0.05, 4);
+    const exJambL = new THREE.Mesh(exJambGeo, exBronzeMat);
+    exJambL.position.set(-1.84, 1.88, -0.02);
+    const exJambR = new THREE.Mesh(exJambGeo, exBronzeMat);
+    exJambR.position.set(1.84, 1.88, -0.02);
+    const exLintel = new THREE.Mesh(createRoundedBoxGeometry(3.92, 0.24, 0.30, 0.05, 4), exBronzeMat);
+    exLintel.position.set(0, 3.84, -0.02);
+    exitDoor.add(exShaftBack, exJambL, exJambR, exLintel);
+
     for (const sx of [-1, 1]) {
-      const leaf = new THREE.Mesh(createRoundedBoxGeometry(1.66, 3.60, 0.22, 0.06, 4), goldMat);
-      leaf.position.set(sx * 0.86, 1.80, -0.06);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.25, 20), MATS.chrome());
+      const leaf = new THREE.Mesh(createRoundedBoxGeometry(1.64, 3.60, 0.14, 0.04, 4), goldMat);
+      leaf.position.set(sx * 0.85, 1.81, -0.01);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.22, 20), MATS.chrome());
       bar.rotation.z = Math.PI / 2;
-      bar.position.set(sx * 0.86, 1.32, -0.22);
+      bar.position.set(sx * 0.85, 1.32, -0.14);
       exitDoor.add(leaf, bar);
     }
-    exitDoor.add(exFrame);
+    const exitSignFrame = new THREE.Mesh(createRoundedBoxGeometry(3.84, 1.06, 0.10, 0.03, 4), goldMat);
+    exitSignFrame.position.set(0, 4.58, 23.12);
     const exitSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.6, 0.9),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')), side: THREE.DoubleSide })
+      new THREE.PlaneGeometry(3.6, 0.86),
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')) })
     );
-    exitSign.position.set(0, 4.3, 22.92);
-    this.root.add(exitDoor, exitSign);
+    exitSign.rotation.y = Math.PI;
+    exitSign.position.set(0, 4.58, 23.02);
+    this.root.add(exitDoor, exitSignFrame, exitSign);
 
     this.interact.register(exitDoor, {
       isEnabled: () => this.root.visible,

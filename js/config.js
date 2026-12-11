@@ -231,8 +231,8 @@ export const CONFIG = {
     HILO: {
       name: 'HiLo',
       houseEdge: 0.03,
-      minDial: 10,
-      maxDial: 90,
+      minDial: 5,
+      maxDial: 95,
       rtpRange: [0.94, 0.99],
     },
     KENO: {

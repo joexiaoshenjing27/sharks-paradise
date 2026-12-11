@@ -76,9 +76,10 @@ function createReelTexture(blurred = false) {
 
         ctx.save();
         ctx.translate(x0 + sw / 2, c.height / 2);
-        // Cylinder rotated by rotateZ(pi/2): canvas +X maps around circumference (+theta),
-        // canvas +Y maps along cylinder axis (-X). Rotate -90 deg so symbols sit upright facing +Z!
-        ctx.rotate(-Math.PI / 2);
+        // CylinderGeometry rotated by rotateZ(+pi/2) maps canvas +X (u) -> world +Y (up)
+        // and canvas +Y (flipY -> -v) -> world +X (right) on the front (+Z) face.
+        // Rotating +90 deg maps text +X (right) -> canvas +Y (world right) and text -Y (up) -> canvas +X (world up).
+        ctx.rotate(Math.PI / 2);
         ctx.fillStyle = sym.color;
         ctx.font = `900 54px ${FONT_STACK}`;
         ctx.textAlign = 'center';
@@ -171,21 +172,34 @@ export function buildSlotsModel() {
     reels.push({ mesh, mat, sharpTex, blurTex });
   }
 
-  // Clear Glass Window + Glowing Single Payline Bar
-  const glassWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.48), MATS.glass());
+  // Crystal-Clear Reel Window + Side Golden Payline Pointers (keeps symbols 100% sharp & unobstructed)
+  const clearGlassMat = MATS.registerMaterial(new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.05,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.11,
+    depthWrite: false,
+  }), false);
+  const glassWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.48), clearGlassMat);
   glassWindow.position.set(0, 1.24, 0.375);
   group.add(glassWindow);
 
   const paylineMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
     color: 0xfacc15,
     emissive: 0xfacc15,
-    emissiveIntensity: 0.8,
-    roughness: 0.3,
-    metalness: 0.0,
+    emissiveIntensity: 0.9,
+    roughness: 0.28,
+    metalness: 0.15,
   }), false);
-  const paylineBar = new THREE.Mesh(createRoundedBoxGeometry(0.92, 0.014, 0.014, 0.005, 3), paylineMat);
-  paylineBar.position.set(0, 1.24, 0.382);
-  group.add(paylineBar);
+  const ptrGeo = new THREE.ConeGeometry(0.026, 0.068, 16);
+  const payPtrL = new THREE.Mesh(ptrGeo, paylineMat);
+  payPtrL.rotation.z = -Math.PI / 2;
+  payPtrL.position.set(-0.445, 1.24, 0.388);
+  const payPtrR = new THREE.Mesh(ptrGeo, paylineMat);
+  payPtrR.rotation.z = Math.PI / 2;
+  payPtrR.position.set(0.445, 1.24, 0.388);
+  group.add(payPtrL, payPtrR);
 
   // 3. Long Side Lever with Red Ball Grip (right side, draggable down)
   const leverMount = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.10, 32), MATS.gold());

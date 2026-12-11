@@ -589,7 +589,7 @@ window.__BUNDLED_LANGS__ = { 'en': {
     "street_craps": "街头掷骰",
     "penguin_cross": "企鹅过冰",
     "crash": "火箭崩盘",
-    "hilo": "猜大小转盘",
+    "hilo": "猜大小",
     "keno": "基诺乐透",
     "plinko": "弹珠落袋",
     "money_wheel": "彩金转盘",
@@ -1034,8 +1034,8 @@ const CONFIG = {
     HILO: {
       name: 'HiLo',
       houseEdge: 0.03,
-      minDial: 10,
-      maxDial: 90,
+      minDial: 5,
+      maxDial: 95,
       rtpRange: [0.94, 0.99],
     },
     KENO: {
@@ -9605,9 +9605,10 @@ function createReelTexture(blurred = false) {
 
         ctx.save();
         ctx.translate(x0 + sw / 2, c.height / 2);
-        // Cylinder rotated by rotateZ(pi/2): canvas +X maps around circumference (+theta),
-        // canvas +Y maps along cylinder axis (-X). Rotate -90 deg so symbols sit upright facing +Z!
-        ctx.rotate(-Math.PI / 2);
+        // CylinderGeometry rotated by rotateZ(+pi/2) maps canvas +X (u) -> world +Y (up)
+        // and canvas +Y (flipY -> -v) -> world +X (right) on the front (+Z) face.
+        // Rotating +90 deg maps text +X (right) -> canvas +Y (world right) and text -Y (up) -> canvas +X (world up).
+        ctx.rotate(Math.PI / 2);
         ctx.fillStyle = sym.color;
         ctx.font = `900 54px ${FONT_STACK}`;
         ctx.textAlign = 'center';
@@ -9700,21 +9701,34 @@ function buildSlotsModel() {
     reels.push({ mesh, mat, sharpTex, blurTex });
   }
 
-  // Clear Glass Window + Glowing Single Payline Bar
-  const glassWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.48), MATS.glass());
+  // Crystal-Clear Reel Window + Side Golden Payline Pointers (keeps symbols 100% sharp & unobstructed)
+  const clearGlassMat = MATS.registerMaterial(new THREE.MeshPhysicalMaterial({
+    color: 0xe0f2fe,
+    roughness: 0.05,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.11,
+    depthWrite: false,
+  }), false);
+  const glassWindow = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.48), clearGlassMat);
   glassWindow.position.set(0, 1.24, 0.375);
   group.add(glassWindow);
 
   const paylineMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
     color: 0xfacc15,
     emissive: 0xfacc15,
-    emissiveIntensity: 0.8,
-    roughness: 0.3,
-    metalness: 0.0,
+    emissiveIntensity: 0.9,
+    roughness: 0.28,
+    metalness: 0.15,
   }), false);
-  const paylineBar = new THREE.Mesh(createRoundedBoxGeometry(0.92, 0.014, 0.014, 0.005, 3), paylineMat);
-  paylineBar.position.set(0, 1.24, 0.382);
-  group.add(paylineBar);
+  const ptrGeo = new THREE.ConeGeometry(0.026, 0.068, 16);
+  const payPtrL = new THREE.Mesh(ptrGeo, paylineMat);
+  payPtrL.rotation.z = -Math.PI / 2;
+  payPtrL.position.set(-0.445, 1.24, 0.388);
+  const payPtrR = new THREE.Mesh(ptrGeo, paylineMat);
+  payPtrR.rotation.z = Math.PI / 2;
+  payPtrR.position.set(0.445, 1.24, 0.388);
+  group.add(payPtrL, payPtrR);
 
   // 3. Long Side Lever with Red Ball Grip (right side, draggable down)
   const leverMount = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.10, 32), MATS.gold());
@@ -11662,233 +11676,529 @@ function buildCrashModel() {
 }
 
 // === js/machines/hilo/logic.js ===
-const HILO_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const HILO_SUITS = ['♠', '♥', '♦', '♣'];
+const HILO_MIN_DIAL = CONFIG.GAMES.HILO.minDial ?? 5;
+const HILO_MAX_DIAL = CONFIG.GAMES.HILO.maxDial ?? 95;
+const HILO_DEFAULT_DIAL = 50;
+const HILO_HOUSE_EDGE = CONFIG.GAMES.HILO.houseEdge ?? 0.03;
 
-function rankToNumber(rank) {
-  return HILO_RANKS.indexOf(rank) + 1; // A=1 .. K=13
-}
-
-function drawHiLoCard(rng) {
-  const rank = rng ? rng.pick(HILO_RANKS) : HILO_RANKS[Math.floor(Math.random() * 13)];
-  const suit = rng ? rng.pick(HILO_SUITS) : HILO_SUITS[Math.floor(Math.random() * 4)];
-  return { rank, suit, value: rankToNumber(rank) };
+function clampHiLoDial(dial) {
+  const n = Number(dial);
+  if (!Number.isFinite(n)) return HILO_DEFAULT_DIAL;
+  return Math.max(HILO_MIN_DIAL, Math.min(HILO_MAX_DIAL, Math.round(n)));
 }
 
 /**
- * Computes fair step multipliers for HIGHER (>= current) and LOWER (<= current)
- * with a clean 4% house edge and bounds [1.08× .. 6.0×].
+ * Computes exact win probabilities & payout multipliers for the straight-line Hi-Lo bar.
+ * Default dial = 50 -> Low 50% (1.94×) : High 50% (1.94×) with 3% house edge (97% RTP).
+ * Dragging the disc scales Low/High ratios and inversely scales each side's multiplier.
  */
-function getHiLoStepOdds(currentValue) {
-  // Higher wins if nextValue > currentValue (or === 13 when currentValue === 13)
-  const higherWins = currentValue === 13 ? 1 : (13 - currentValue);
-  // Lower wins if nextValue < currentValue (or === 1 when currentValue === 1)
-  const lowerWins = currentValue === 1 ? 1 : (currentValue - 1);
-
-  const calc = (wins) => {
-    const prob = wins / 13;
-    return Math.min(6.0, Math.max(1.08, Math.round((0.96 / prob) * 100) / 100));
-  };
+function getHiLoOdds(dial = HILO_DEFAULT_DIAL) {
+  const d = clampHiLoDial(dial);
+  const lowChance = d;
+  const highChance = 100 - d;
+  const rtp = 1 - HILO_HOUSE_EDGE;
+  const lowMult = Number((rtp / (lowChance / 100)).toFixed(2));
+  const highMult = Number((rtp / (highChance / 100)).toFixed(2));
   return {
-    higherMult: calc(higherWins),
-    lowerMult: calc(lowerWins),
+    dial: d,
+    lowChance,
+    highChance,
+    lowMult,
+    highMult,
   };
 }
 
-function evaluateHiLoGuess(currentCard, nextCard, guess) {
-  const cur = currentCard.value;
-  const nxt = nextCard.value;
-  const odds = getHiLoStepOdds(cur);
-
-  let won = false;
-  let stepMult = 1.0;
-  if (guess === 'HIGHER') {
-    won = cur === 13 ? (nxt === 13) : (nxt > cur);
-    stepMult = odds.higherMult;
-  } else {
-    won = cur === 1 ? (nxt === 1) : (nxt < cur);
-    stepMult = odds.lowerMult;
-  }
+/**
+ * Resolves a single Hi-Lo slider roll on [0.00, 100.00).
+ * - side === 'low'  wins when roll < dial
+ * - side === 'high' wins when roll > dial
+ */
+function resolveHiLoRoll(wager, dial = HILO_DEFAULT_DIAL, side = 'high', rng = null) {
+  const d = clampHiLoDial(dial);
+  const chosenSide = side === 'low' ? 'low' : 'high';
+  const raw = (rng ? rng.next() : Math.random()) * 100;
+  const roll = Number(Math.min(99.99, Math.max(0, raw)).toFixed(2));
+  const odds = getHiLoOdds(d);
+  const won = chosenSide === 'high' ? (roll > d) : (roll < d);
+  const activeMult = chosenSide === 'high' ? odds.highMult : odds.lowMult;
+  const payout = won ? Math.round(wager * activeMult) : 0;
 
   return {
+    dial: d,
+    side: chosenSide,
+    roll,
     won,
-    stepMult: won ? stepMult : 0,
-    guess,
-    currentValue: cur,
-    nextValue: nxt,
+    mult: won ? activeMult : 0,
+    activeMult,
+    payout,
+    odds,
   };
 }
 
 function verifyHiLo200Rounds(seed = 'audit-hilo-200') {
   const rng = new SeededRNG(seed);
   let mismatches = 0;
+  const testDials = [5, 20, 35, 50, 65, 80, 95];
+
   for (let i = 0; i < 200; i++) {
-    let cur = drawHiLoCard(rng);
-    let streakMult = 1.0;
-    const targetSteps = 1 + (i % 4);
-    let busted = false;
-    for (let s = 0; s < targetSteps; s++) {
-      const guess = cur.value <= 7 ? 'HIGHER' : 'LOWER';
-      const nxt = drawHiLoCard(rng);
-      const res = evaluateHiLoGuess(cur, nxt, guess);
-      const expectedWin = guess === 'HIGHER'
-        ? (cur.value === 13 ? nxt.value === 13 : nxt.value > cur.value)
-        : (cur.value === 1 ? nxt.value === 1 : nxt.value < cur.value);
-      if (res.won !== expectedWin) mismatches++;
-      if (!res.won) {
-        busted = true;
-        streakMult = 0;
-        break;
-      }
-      streakMult = Math.round(streakMult * res.stepMult * 100) / 100;
-      cur = nxt;
-    }
-    const payout = busted ? 0 : Math.round(100 * streakMult);
-    if (busted && payout !== 0) mismatches++;
-    if (!busted && payout <= 100) mismatches++;
+    const dial = testDials[i % testDials.length];
+    const side = i % 2 === 0 ? 'high' : 'low';
+    const wager = 100;
+    const res = resolveHiLoRoll(wager, dial, side, rng);
+    const odds = getHiLoOdds(dial);
+    const expectedWin = side === 'high' ? (res.roll > dial) : (res.roll < dial);
+    const expectedMult = side === 'high' ? odds.highMult : odds.lowMult;
+    const expectedPayout = expectedWin ? Math.round(wager * expectedMult) : 0;
+
+    if (res.won !== expectedWin) mismatches++;
+    if (res.payout !== expectedPayout) mismatches++;
+    if (res.won && res.mult !== expectedMult) mismatches++;
+    if (!res.won && res.mult !== 0) mismatches++;
+    if (odds.lowChance + odds.highChance !== 100) mismatches++;
   }
+
   return { machine: 'hilo', rounds: 200, mismatches, passed: mismatches === 0 };
 }
 
 // === js/machines/hilo/model.js ===
-function createHiLoBackMat() {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 192;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 128, 192);
-  ctx.fillStyle = '#312e81'; ctx.fillRect(8, 8, 112, 176);
-  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 5; ctx.strokeRect(14, 14, 100, 164);
-  ctx.fillStyle = '#facc15'; ctx.font = `900 36px ${FONT_STACK}`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('▲▼', 64, 96);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }), false);
-}
+const HILO_TRACK_WIDTH = 1.08;
 
 function createOddsScreen() {
   const c = document.createElement('canvas');
-  c.width = 480; c.height = 180;
+  c.width = 560;
+  c.height = 196;
   const ctx = c.getContext('2d');
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-    map: tex, emissiveMap: tex, emissive: 0xe2e8f0,
-    emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_SIGN, roughness: 0.35,
-  }), false);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.42), mat);
+  tex.anisotropy = 4;
 
-  const redraw = ({ streakMult = 1.0, higherMult = 0, lowerMult = 0, status = '' }) => {
+  const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+    map: tex,
+    emissiveMap: tex,
+    emissive: 0xe2e8f0,
+    emissiveIntensity: CONFIG.RENDER.EMISSIVE_INTENSITY_SIGN,
+    roughness: 0.32,
+  }), false);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.30, 0.45), mat);
+
+  const redraw = ({ dial = HILO_DEFAULT_DIAL, side = 'high', status = '', statusColor = '#facc15' } = {}) => {
+    const odds = getHiLoOdds(dial);
     ctx.fillStyle = '#090d1a';
-    ctx.fillRect(0, 0, 480, 180);
+    ctx.fillRect(0, 0, c.width, c.height);
     ctx.strokeStyle = '#818cf8';
     ctx.lineWidth = 6;
-    ctx.strokeRect(4, 4, 472, 172);
+    ctx.strokeRect(4, 4, c.width - 8, c.height - 8);
 
+    // Top status / ratio headline
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#facc15';
-    ctx.font = `900 32px ${FONT_STACK}`;
-    ctx.fillText(
-      status || i18n.pick(`STREAK: ${streakMult.toFixed(2)}×`, `连胜倍率：${streakMult.toFixed(2)}倍`),
-      240, 48, 448
+    ctx.fillStyle = status ? statusColor : '#facc15';
+    ctx.font = `900 28px ${FONT_STACK}`;
+    const defaultHeader = i18n.pick(
+      `SPLIT ${odds.lowChance}% : ${odds.highChance}%  ·  DRAG DISC TO ADJUST`,
+      `比例 ${odds.lowChance}% : ${odds.highChance}%  ·  拖动圆盘调整倍率`
     );
+    ctx.fillText(status || defaultHeader, c.width / 2, 38, c.width - 36);
 
-    if (higherMult > 0 && lowerMult > 0) {
-      ctx.fillStyle = '#4ade80';
-      ctx.font = `900 28px ${FONT_STACK}`;
-      ctx.fillText(i18n.pick(`▲ HIGHER ${higherMult.toFixed(2)}×`, `▲ 更大 ${higherMult.toFixed(2)}倍`), 128, 124, 210);
-      ctx.fillStyle = '#f87171';
-      ctx.fillText(i18n.pick(`▼ LOWER ${lowerMult.toFixed(2)}×`, `▼ 更小 ${lowerMult.toFixed(2)}倍`), 352, 124, 210);
-    } else {
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = `700 24px ${FONT_STACK}`;
-      ctx.fillText(i18n.pick('PRESS START TO DRAW OPENING CARD', '按开始抽取起始牌'), 240, 124, 448);
-    }
+    // Two live side cards: LOW (< dial) on left, HIGH (> dial) on right
+    const drawCard = (x, w, isActive, title, pct, mult) => {
+      ctx.fillStyle = isActive ? 'rgba(22, 163, 74, 0.28)' : 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(x, 68, w, 110);
+      ctx.strokeStyle = isActive ? '#4ade80' : '#475569';
+      ctx.lineWidth = isActive ? 5 : 2;
+      ctx.strokeRect(x, 68, w, 110);
+
+      ctx.fillStyle = isActive ? '#86efac' : '#94a3b8';
+      ctx.font = `900 23px ${FONT_STACK}`;
+      ctx.fillText(title, x + w / 2, 95, w - 16);
+
+      ctx.fillStyle = isActive ? '#ffffff' : '#cbd5e1';
+      ctx.font = `900 32px ${FONT_STACK}`;
+      ctx.fillText(`${pct}%  ·  ${mult.toFixed(2)}×`, x + w / 2, 144, w - 16);
+    };
+
+    const lowTitle = i18n.pick(`▼ LOW (< ${odds.dial})`, `▼ 猜小 (< ${odds.dial})`);
+    const highTitle = i18n.pick(`▲ HIGH (> ${odds.dial})`, `▲ 猜大 (> ${odds.dial})`);
+    drawCard(18, 254, side === 'low', lowTitle, odds.lowChance, odds.lowMult);
+    drawCard(288, 254, side === 'high', highTitle, odds.highChance, odds.highMult);
+
     tex.needsUpdate = true;
   };
+
   return { mesh, redraw };
 }
 
+function createScaleStripTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  const pad = 22;
+  const span = c.width - pad * 2;
+  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = `800 22px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  for (let v = 0; v <= 100; v += 5) {
+    const x = pad + (v / 100) * span;
+    const major = v % 25 === 0;
+    ctx.lineWidth = major ? 4 : 2;
+    ctx.strokeStyle = major ? '#facc15' : '#64748b';
+    ctx.beginPath();
+    ctx.moveTo(x, major ? 34 : 44);
+    ctx.lineTo(x, 60);
+    ctx.stroke();
+    if (major) {
+      ctx.fillStyle = v === 50 ? '#fde047' : '#e2e8f0';
+      ctx.fillText(String(v), x, 4);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createDiscFaceDisplay() {
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const draw = (dial) => {
+    ctx.clearRect(0, 0, 160, 160);
+    const grad = ctx.createRadialGradient(80, 68, 10, 80, 80, 78);
+    grad.addColorStop(0, '#1e293b');
+    grad.addColorStop(1, '#020617');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(80, 80, 76, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(80, 80, 72, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `900 58px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(Math.round(dial)), 80, 76);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `800 20px ${FONT_STACK}`;
+    ctx.fillText('◀  ▶', 80, 124);
+    tex.needsUpdate = true;
+  };
+  draw(HILO_DEFAULT_DIAL);
+  return { tex, draw };
+}
+
+function createMarkerBadgeDisplay() {
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 84;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const draw = (valText, accent = '#facc15') => {
+    ctx.fillStyle = '#090d1a';
+    ctx.fillRect(0, 0, 192, 84);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 184, 76);
+    ctx.fillStyle = accent;
+    ctx.font = `900 42px ${FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(valText, 96, 44, 168);
+    tex.needsUpdate = true;
+  };
+  draw('50.0');
+  return { tex, draw };
+}
+
+function createNudgeCapButton(symbol) {
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(48, 48, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `900 48px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(symbol, 48, 50);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const grp = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.048, 0.032, 32), MATS.satinMetal(0x334155));
+  body.rotation.x = Math.PI / 2;
+  const face = new THREE.Mesh(
+    new THREE.CircleGeometry(0.040, 32),
+    MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 }), false)
+  );
+  face.position.z = 0.017;
+  grp.add(body, face);
+  return grp;
+}
+
 /**
- * Builds the 1.9 m tall HiLo royal-indigo & gold card cabinet:
- * - Velvet card easel with Left (Current) & Right (Next) 3D card presentation stands
- * - Acrylic card dispenser shoe
- * - Live streak & dynamic HIGHER/LOWER odds 3D screen
- * - Front physical HIGHER / LOWER / CASH OUT button deck
+ * Builds the Hi-Lo straight-line draggable disc slider cabinet (zero BoxGeometry, zero MeshToonMaterial):
+ * - High-poly beveled royal-indigo & gold console
+ * - Live top telemetry screen showing exact Low% / High% & dynamic multipliers
+ * - Straight horizontal track bar with dynamic green (winning) & red (losing) split bars
+ * - Draggable 3D gold-rimmed disc puck with center threshold readout + fine -5% / +5% rail caps
+ * - Animated diamond roll pointer + live value badge sweeping along the straight track
+ * - Front physical LOW (小) / HIGH (大) side selector deck
  */
 function buildHiLoModel() {
   const group = new THREE.Group();
 
-  const plinth = new THREE.Mesh(createRoundedBoxGeometry(1.68, 0.14, 1.06, 0.03, 3), MATS.brushedSteel());
+  // 1. Cabinet Base & Sculpted Housing
+  const plinth = new THREE.Mesh(createRoundedBoxGeometry(1.62, 0.14, 1.00, 0.03, 4), MATS.brushedSteel());
   plinth.position.set(0, 0.07, 0);
   plinth.castShadow = true;
 
-  const baseBody = new THREE.Mesh(createRoundedBoxGeometry(1.54, 0.72, 0.94, 0.04, 4), MATS.painted(0x1e1b4b));
+  const baseBody = new THREE.Mesh(createRoundedBoxGeometry(1.50, 0.72, 0.90, 0.045, 5), MATS.painted(0x1e1b4b));
   baseBody.position.set(0, 0.50, 0);
   baseBody.castShadow = true;
 
-  const upperBack = new THREE.Mesh(createRoundedBoxGeometry(1.48, 0.96, 0.52, 0.035, 3), MATS.painted(0x312e81));
-  upperBack.position.set(0, 1.32, -0.18);
+  const upperBack = new THREE.Mesh(createRoundedBoxGeometry(1.48, 1.12, 0.50, 0.04, 4), MATS.painted(0x312e81));
+  upperBack.position.set(0, 1.40, -0.18);
   upperBack.castShadow = true;
 
-  const goldTrim = new THREE.Mesh(createRoundedBoxGeometry(1.58, 0.055, 0.98, 0.015, 2), MATS.gold());
+  const goldTrim = new THREE.Mesh(createRoundedBoxGeometry(1.54, 0.055, 0.94, 0.018, 3), MATS.gold());
   goldTrim.position.set(0, 0.88, 0);
 
-  // Velvet easel top
-  const easel = new THREE.Mesh(createRoundedBoxGeometry(1.36, 0.04, 0.62, 0.015, 2), MATS.felt('#1e1b4b'));
-  easel.position.set(0, 0.92, 0.08);
-  group.add(plinth, baseBody, upperBack, goldTrim, easel);
+  const deckPad = new THREE.Mesh(createRoundedBoxGeometry(1.36, 0.036, 0.54, 0.014, 3), MATS.felt('#1e1b4b'));
+  deckPad.position.set(0, 0.92, 0.12);
 
-  // Live 3D Streak & Odds Screen
+  group.add(plinth, baseBody, upperBack, goldTrim, deckPad);
+
+  // 2. Top Live Odds & Ratio Telemetry Screen
+  const screenBezel = new THREE.Mesh(createRoundedBoxGeometry(1.36, 0.51, 0.05, 0.018, 3), MATS.gold());
+  screenBezel.position.set(0, 1.66, 0.075);
   const oddsScreen = createOddsScreen();
-  oddsScreen.mesh.position.set(0, 1.48, 0.09);
-  group.add(oddsScreen.mesh);
+  oddsScreen.mesh.position.set(0, 1.66, 0.104);
+  group.add(screenBezel, oddsScreen.mesh);
 
-  // Acrylic Card Dispenser Shoe (far left)
-  const shoe = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.12, 0.22, 0.01, 2), MATS.glass());
-  shoe.position.set(-0.56, 1.00, 0.02);
-  const deck = new THREE.Mesh(createRoundedBoxGeometry(0.10, 0.085, 0.17, 0.012, 3), MATS.ceramic(0xf8fafc));
-  deck.position.set(-0.56, 0.99, 0.02);
-  group.add(shoe, deck);
+  // 3. Center Straight-Line Slider Stage (slightly tilted toward player for crisp readability & smooth dragging)
+  const sliderStage = new THREE.Group();
+  sliderStage.position.set(0, 1.15, 0.19);
+  sliderStage.rotation.x = -0.22;
+  group.add(sliderStage);
 
-  // Two Gold-Rimmed Card Presentation Stands (Current on left, Next on right)
-  const standGeo = createRoundedBoxGeometry(0.24, 0.02, 0.32, 0.008, 2);
-  const leftStand = new THREE.Mesh(standGeo, MATS.gold());
-  leftStand.position.set(-0.18, 0.95, 0.08);
-  const rightStand = new THREE.Mesh(standGeo, MATS.gold());
-  rightStand.position.set(0.22, 0.95, 0.08);
-  group.add(leftStand, rightStand);
+  const stageOuter = new THREE.Mesh(createRoundedBoxGeometry(1.42, 0.36, 0.07, 0.022, 4), MATS.gold());
+  stageOuter.position.set(0, 0, -0.025);
+  const stageRecess = new THREE.Mesh(createRoundedBoxGeometry(1.36, 0.30, 0.045, 0.016, 3), MATS.satinMetal(0x0f172a));
+  stageRecess.position.set(0, 0, -0.002);
+  sliderStage.add(stageOuter, stageRecess);
 
-  // Front Action Rail (HIGHER / LOWER / CASH OUT)
+  // Numeric scale ruler (0 · 25 · 50 · 75 · 100) cleanly above the track
+  const scaleStrip = new THREE.Mesh(
+    new THREE.PlaneGeometry(HILO_TRACK_WIDTH + 0.09, 0.085),
+    new THREE.MeshBasicMaterial({ map: createScaleStripTexture(), transparent: true, depthWrite: false })
+  );
+  scaleStrip.position.set(0, 0.102, 0.024);
+  sliderStage.add(scaleStrip);
+
+  // Recessed dark track housing
+  const trackHousing = new THREE.Mesh(
+    createRoundedBoxGeometry(HILO_TRACK_WIDTH + 0.04, 0.086, 0.032, 0.012, 3),
+    MATS.satinMetal(0x1e293b)
+  );
+  trackHousing.position.set(0, -0.018, 0.020);
+  sliderStage.add(trackHousing);
+
+  // Dynamic Left (LOW) & Right (HIGH) colored ratio bars along the straight line
+  const lowBarMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0x991b1b,
+    emissiveIntensity: 0.45,
+    roughness: 0.32,
+    metalness: 0.12,
+  }), false);
+  const highBarMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x15803d,
+    emissiveIntensity: 0.72,
+    roughness: 0.32,
+    metalness: 0.12,
+  }), false);
+
+  const unitBarGeo = createRoundedBoxGeometry(1.0, 0.066, 0.026, 0.009, 3);
+  const lowBar = new THREE.Mesh(unitBarGeo, lowBarMat);
+  lowBar.position.set(-HILO_TRACK_WIDTH * 0.25, -0.018, 0.034);
+  lowBar.scale.x = HILO_TRACK_WIDTH * 0.5;
+
+  const highBar = new THREE.Mesh(unitBarGeo, highBarMat);
+  highBar.position.set(HILO_TRACK_WIDTH * 0.25, -0.018, 0.034);
+  highBar.scale.x = HILO_TRACK_WIDTH * 0.5;
+
+  // Sleek chrome guide rail rod passing behind the disc
+  const guideRod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.009, 0.009, HILO_TRACK_WIDTH + 0.04, 24),
+    MATS.chrome()
+  );
+  guideRod.rotation.z = Math.PI / 2;
+  guideRod.position.set(0, -0.018, 0.049);
+  sliderStage.add(lowBar, highBar, guideRod);
+
+  // Transparent click-to-jump hitbox spanning the entire straight track (no hover outline clutter)
+  const trackHitMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(HILO_TRACK_WIDTH, 0.14),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.001, depthWrite: false })
+  );
+  trackHitMesh.position.set(0, -0.018, 0.052);
+  trackHitMesh.userData._skipOutline = true;
+  sliderStage.add(trackHitMesh);
+
+  // Draggable 3D Gold-Rimmed Slider Disc (圆盘)
+  const discFace = createDiscFaceDisplay();
+  const sliderDisc = new THREE.Group();
+  sliderDisc.position.set(0, -0.018, 0.074);
+
+  const discBody = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.066, 0.032, 40), MATS.gold());
+  discBody.rotation.x = Math.PI / 2;
+  const discRim = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.010, 14, 40), MATS.chrome());
+  discRim.position.z = 0.004;
+  const discCap = new THREE.Mesh(
+    new THREE.CircleGeometry(0.052, 36),
+    MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      map: discFace.tex,
+      emissiveMap: discFace.tex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.28,
+      roughness: 0.30,
+    }), false)
+  );
+  discCap.position.z = 0.018;
+  const splitNeedle = new THREE.Mesh(
+    createRoundedBoxGeometry(0.010, 0.108, 0.012, 0.003, 2),
+    MATS.neon(0xfef08a, 1.3)
+  );
+  splitNeedle.position.set(0, 0, -0.016);
+  sliderDisc.add(discBody, discRim, discCap, splitNeedle);
+  sliderStage.add(sliderDisc);
+
+  // Fine -5% / +5% circular end-cap buttons flanking the straight rail
+  const nudgeDownBtn = createNudgeCapButton('−');
+  nudgeDownBtn.position.set(-0.625, -0.018, 0.036);
+  const nudgeUpBtn = createNudgeCapButton('+');
+  nudgeUpBtn.position.set(0.625, -0.018, 0.036);
+  sliderStage.add(nudgeDownBtn, nudgeUpBtn);
+
+  // Animated Rolled Result Pointer + Floating Value Badge (tip sits cleanly above disc top)
+  const markerBadge = createMarkerBadgeDisplay();
+  const resultMarker = new THREE.Group();
+  resultMarker.position.set(0, 0.082, 0.076);
+  resultMarker.visible = false;
+
+  const markerMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xfacc15,
+    emissiveIntensity: 1.15,
+    roughness: 0.25,
+    metalness: 0.2,
+  }), false);
+  const pointerCone = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.056, 20), markerMat);
+  pointerCone.rotation.z = Math.PI;
+  const pointerOrb = new THREE.Mesh(new THREE.SphereGeometry(0.018, 20, 14), markerMat);
+  pointerOrb.position.y = 0.028;
+  const badgePlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.19, 0.082),
+    MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      map: markerBadge.tex,
+      emissiveMap: markerBadge.tex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.72,
+      roughness: 0.3,
+    }), false)
+  );
+  badgePlane.position.set(0, 0.104, 0.014);
+  resultMarker.add(pointerCone, pointerOrb, badgePlane);
+  sliderStage.add(resultMarker);
+
+  // 4. Front Action Rail (LOW / HIGH selector buttons)
   const actionRail = new THREE.Group();
-  actionRail.position.set(0, 0.89, 0.54);
-  actionRail.rotation.x = -0.58;
-  const railSlab = new THREE.Mesh(createRoundedBoxGeometry(1.06, 0.20, 0.06, 0.016, 3), MATS.painted(0x0f172a));
+  actionRail.position.set(0, 0.89, 0.50);
+  actionRail.rotation.x = -0.52;
+  const railSlab = new THREE.Mesh(createRoundedBoxGeometry(1.12, 0.21, 0.06, 0.016, 3), MATS.painted(0x0f172a));
   actionRail.add(railSlab);
   group.add(actionRail);
 
-  const cardLayer = new THREE.Group();
-  group.add(cardLayer);
+  /** Updates the straight-line split bars & disc position for a given threshold (5..95) & side ('low'|'high') */
+  const syncSliderVisuals = (dial, side) => {
+    const t = THREE.MathUtils.clamp(dial / 100, 0.05, 0.95);
+    const halfW = HILO_TRACK_WIDTH * 0.5;
+    const splitX = -halfW + t * HILO_TRACK_WIDTH;
 
-  const backMat = createHiLoBackMat();
-  const edgeMat = MATS.ceramic(0xf8fafc);
-  const createCardMesh = (rank, suit) => {
-    const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: createCardFaceTexture(rank, suit), roughness: 0.38,
-    }), false);
-    return createRoundedCardMesh(0.18, 0.25, 0.0045, faceMat, backMat, edgeMat);
+    const lowW = Math.max(0.02, t * HILO_TRACK_WIDTH);
+    const highW = Math.max(0.02, (1 - t) * HILO_TRACK_WIDTH);
+
+    lowBar.scale.x = lowW;
+    lowBar.position.x = -halfW + lowW * 0.5;
+
+    highBar.scale.x = highW;
+    highBar.position.x = splitX + highW * 0.5;
+
+    sliderDisc.position.x = splitX;
+    discFace.draw(dial);
+
+    const lowWin = side === 'low';
+    lowBarMat.color.setHex(lowWin ? 0x22c55e : 0xdc2626);
+    lowBarMat.emissive.setHex(lowWin ? 0x15803d : 0x991b1b);
+    lowBarMat.emissiveIntensity = lowWin ? 0.78 : 0.36;
+
+    highBarMat.color.setHex(lowWin ? 0xdc2626 : 0x22c55e);
+    highBarMat.emissive.setHex(lowWin ? 0x991b1b : 0x15803d);
+    highBarMat.emissiveIntensity = lowWin ? 0.36 : 0.78;
   };
+
+  /** Positions the result pointer & updates its color/readout */
+  const setMarkerValue = (val, state = 'rolling') => {
+    const t = THREE.MathUtils.clamp(val / 100, 0, 1);
+    resultMarker.position.x = -HILO_TRACK_WIDTH * 0.5 + t * HILO_TRACK_WIDTH;
+    const hex = state === 'win' ? 0x4ade80 : (state === 'lose' ? 0xf87171 : 0xfacc15);
+    const css = state === 'win' ? '#4ade80' : (state === 'lose' ? '#f87171' : '#facc15');
+    markerMat.color.setHex(hex);
+    markerMat.emissive.setHex(hex);
+    markerBadge.draw(val.toFixed(1), css);
+  };
+
+  syncSliderVisuals(HILO_DEFAULT_DIAL, 'high');
 
   return {
     group,
     oddsScreen,
-    shoePos: new THREE.Vector3(-0.56, 1.02, 0.02),
-    leftPos: new THREE.Vector3(-0.18, 0.97, 0.08),
-    rightPos: new THREE.Vector3(0.22, 0.97, 0.08),
+    sliderStage,
+    sliderDisc,
+    trackHitMesh,
+    nudgeDownBtn,
+    nudgeUpBtn,
+    resultMarker,
     actionRail,
-    cardLayer,
-    createCardMesh,
+    syncSliderVisuals,
+    setMarkerValue,
   };
 }
 
@@ -18043,212 +18353,285 @@ class HiLoController extends MachineBase {
       actionLabelZh: '开始',
       customBody: true,
       betPanelOffset: { x: 1.38, z: 0.54, rotY: -0.36 },
-      marqueeY: 2.26,
+      marqueeY: 2.28,
       marqueeZ: -0.22,
     });
 
     this.model = buildHiLoModel();
     this.mechanismMount.add(this.model.group);
 
-    this.session = null;
+    this.dial = HILO_DEFAULT_DIAL; // Default 50% : 50%
+    this.side = 'high';            // 'low' (小) | 'high' (大)
+    this.rollAnim = null;
     this.lastResultText = '';
+    this.lastStatusColor = '#facc15';
+    this._draggingDisc = false;
+    this._dragDialFloat = this.dial;
+    this._lastTickVal = -1;
 
-    this.btnHigher = this.addPanelButton(
-      'HIGHER', () => i18n.pick('Guess Higher (▲)', '猜更大 (▲)'), '▲ HIGHER', '▲ 更大',
-      -0.34, 0, 0.30, 0.115, 0x16a34a, this.model.actionRail, () => this.sendSyncedAction('HIGHER'), false
-    );
-    this.btnLower = this.addPanelButton(
-      'LOWER', () => i18n.pick('Guess Lower (▼)', '猜更小 (▼)'), '▼ LOWER', '▼ 更小',
-      0.0, 0, 0.30, 0.115, 0xdc2626, this.model.actionRail, () => this.sendSyncedAction('LOWER'), false
-    );
-    this.btnCashOut = this.addPanelButton(
-      'CASH_OUT', () => i18n.pick('Cash Out Streak', '连胜提现'), 'CASH OUT', '提现',
-      0.34, 0, 0.30, 0.115, 0xd97706, this.model.actionRail, () => this.sendSyncedAction('CASH_OUT'), false
+    // 1. Draggable 3D Disc Puck along the straight line
+    this.registerControlMesh(this.model.sliderDisc, {
+      label: () => {
+        const odds = getHiLoOdds(this.dial);
+        return i18n.pick(
+          `Drag Disc (${odds.lowChance}% : ${odds.highChance}%)`,
+          `拖动圆盘调整比例 (${odds.lowChance}% : ${odds.highChance}%)`
+        );
+      },
+      draggable: true,
+      onInteract: () => {
+        if (this.roundActive) return;
+        // Clicking the disc without dragging resets quickly back to 50% : 50%
+        if (this.dial !== HILO_DEFAULT_DIAL) {
+          this.setDialLocal(HILO_DEFAULT_DIAL, true);
+        }
+      },
+      onDragStart: () => {
+        if (this.roundActive) return;
+        this._draggingDisc = true;
+        this._dragDialFloat = this.dial;
+      },
+      onDrag: (dx, _dy) => {
+        if (this.roundActive || !this._draggingDisc) return;
+        this._dragDialFloat = THREE.MathUtils.clamp(this._dragDialFloat + dx * 0.22, 5, 95);
+        const nextDial = clampHiLoDial(this._dragDialFloat);
+        if (nextDial !== this.dial) {
+          this.setDialLocal(nextDial, false);
+        }
+      },
+      onDragEnd: () => {
+        if (!this._draggingDisc) return;
+        this._draggingDisc = false;
+        this.sendChoiceUpdate();
+      },
+    });
+
+    // 2. Click anywhere directly on the straight track bar to jump the disc there
+    this.registerControlMesh(this.model.trackHitMesh, {
+      label: () => i18n.pick('Click Bar to Move Disc', '点击直线快速移动圆盘'),
+      onInteract: (hit) => {
+        if (this.roundActive || !hit?.point) return;
+        const localPt = this.model.sliderStage.worldToLocal(hit.point.clone());
+        const t = THREE.MathUtils.clamp((localPt.x + HILO_TRACK_WIDTH * 0.5) / HILO_TRACK_WIDTH, 0.05, 0.95);
+        this.setDialLocal(clampHiLoDial(t * 100), true);
+      },
+    });
+
+    // 3. Fine -5% / +5% rail end-cap buttons
+    this.registerControlMesh(this.model.nudgeDownBtn, {
+      label: () => i18n.pick('Shift Split −5%', '左移分割线 −5%'),
+      onInteract: () => {
+        if (this.roundActive) return;
+        this.setDialLocal(clampHiLoDial(this.dial - 5), true);
+      },
+    });
+    this.registerControlMesh(this.model.nudgeUpBtn, {
+      label: () => i18n.pick('Shift Split +5%', '右移分割线 +5%'),
+      onInteract: () => {
+        if (this.roundActive) return;
+        this.setDialLocal(clampHiLoDial(this.dial + 5), true);
+      },
+    });
+
+    // 4. Physical LOW (猜小) / HIGH (猜大) side buttons on the front deck
+    this.btnLow = this.addPanelButton(
+      'HILO_LOW',
+      () => {
+        const odds = getHiLoOdds(this.dial);
+        return i18n.pick(
+          `Bet LOW (< ${odds.dial} · ${odds.lowChance}% · ${odds.lowMult.toFixed(2)}×)`,
+          `猜小 (< ${odds.dial} · ${odds.lowChance}% · ${odds.lowMult.toFixed(2)}倍)`
+        );
+      },
+      '▼ LOW',
+      '▼ 猜小',
+      -0.28, 0, 0.46, 0.125, 0x0284c7, this.model.actionRail,
+      () => {
+        if (this.roundActive) return;
+        this.side = 'low';
+        this.lastResultText = '';
+        this.syncAllVisuals();
+        this.playMachineTone(520, 0.05, 'triangle', 0.08, 420);
+        this.sendChoiceUpdate();
+      },
+      true
     );
 
-    this.model.oddsScreen.redraw({});
-    i18n.registerCanvasSign(() => this.refreshOddsScreen());
+    this.btnHigh = this.addPanelButton(
+      'HILO_HIGH',
+      () => {
+        const odds = getHiLoOdds(this.dial);
+        return i18n.pick(
+          `Bet HIGH (> ${odds.dial} · ${odds.highChance}% · ${odds.highMult.toFixed(2)}×)`,
+          `猜大 (> ${odds.dial} · ${odds.highChance}% · ${odds.highMult.toFixed(2)}倍)`
+        );
+      },
+      '▲ HIGH',
+      '▲ 猜大',
+      0.28, 0, 0.46, 0.125, 0xd97706, this.model.actionRail,
+      () => {
+        if (this.roundActive) return;
+        this.side = 'high';
+        this.lastResultText = '';
+        this.syncAllVisuals();
+        this.playMachineTone(580, 0.05, 'triangle', 0.08, 740);
+        this.sendChoiceUpdate();
+      },
+      true
+    );
+
+    this.syncAllVisuals();
+    this._signDisposers.push(i18n.registerCanvasSign(() => {
+      if (!this._disposed) this.refreshOddsScreen();
+    }, false));
     this.redrawBetScreen();
   }
 
-  clearCards() {
-    while (this.model.cardLayer.children.length > 0) {
-      this.model.cardLayer.remove(this.model.cardLayer.children[0]);
-    }
+  setDialLocal(nextDial, broadcastNow = false) {
+    const clamped = clampHiLoDial(nextDial);
+    this.dial = clamped;
+    this.lastResultText = '';
+    this.syncAllVisuals();
+    this.playMachineTone(420 + clamped * 4.5, 0.025, 'sine', 0.045);
+    if (broadcastNow) this.sendChoiceUpdate();
   }
 
-  refreshOddsScreen(status = '') {
-    if (!this.session || !this.session.currentCard) {
-      this.model.oddsScreen.redraw({ status });
-      return;
-    }
-    const odds = getHiLoStepOdds(this.session.currentCard.value);
-    this.model.oddsScreen.redraw({
-      streakMult: this.session.streakMult,
-      higherMult: odds.higherMult,
-      lowerMult: odds.lowerMult,
-      status,
-    });
-  }
-
-  startPhysicalRound(wager, isAllIn) {
-    this.clearCards();
-    const firstCard = drawHiLoCard(this.rng);
-    const mesh = this.model.createCardMesh(firstCard.rank, firstCard.suit);
-    mesh.position.copy(this.model.shoePos);
-    mesh.rotation.z = Math.PI;
-    this.model.cardLayer.add(mesh);
-
-    this.session = {
-      phase: 'DEAL_FIRST', // DEAL_FIRST | DECISION | DEAL_NEXT | PROMOTE | FAIL
-      t: 0,
-      wager,
-      isAllIn,
-      streak: 0,
-      streakMult: 1.0,
-      currentCard: firstCard,
-      currentMesh: mesh,
-      nextCard: null,
-      nextMesh: null,
-      lastEval: null,
-    };
-    this.lastResultText = i18n.pick('DEALING CARD...', '正在发牌...');
-    this.playMachineTone(640, 0.06, 'triangle', 0.09, 440);
+  syncAllVisuals() {
+    this.model.syncSliderVisuals(this.dial, this.side);
+    this.btnLow.selected = this.side === 'low';
+    this.btnHigh.selected = this.side === 'high';
     this.refreshOddsScreen();
     this.redrawBetScreen();
   }
 
-  applySyncedAction(action) {
-    if (action === 'HIGHER' || action === 'LOWER') this.onGuess(action);
-    else if (action === 'CASH_OUT') this.onCashOut();
+  refreshOddsScreen(status = null, color = null) {
+    this.model.oddsScreen.redraw({
+      dial: this.dial,
+      side: this.side,
+      status: status !== null ? status : this.lastResultText,
+      statusColor: color || this.lastStatusColor,
+    });
   }
 
-  onGuess(guess) {
-    if (!this.session || this.session.phase !== 'DECISION') {
-      this.sound?.playError?.();
-      return;
-    }
-    const nextCard = drawHiLoCard(this.rng);
-    const ev = evaluateHiLoGuess(this.session.currentCard, nextCard, guess);
-    const mesh = this.model.createCardMesh(nextCard.rank, nextCard.suit);
-    mesh.position.copy(this.model.shoePos);
-    mesh.rotation.z = Math.PI;
-    this.model.cardLayer.add(mesh);
-
-    this.session.nextCard = nextCard;
-    this.session.nextMesh = mesh;
-    this.session.lastEval = ev;
-    this.session.phase = 'DEAL_NEXT';
-    this.session.t = 0;
-    this.playMachineTone(720, 0.06, 'triangle', 0.10, 480);
+  hasChoiceSelected() {
+    return this.side === 'low' || this.side === 'high';
   }
 
-  onCashOut() {
-    if (!this.session || this.session.phase !== 'DECISION' || this.session.streak <= 0) {
-      this.sound?.playError?.();
-      return;
-    }
-    const payout = Math.round(this.session.wager * this.session.streakMult);
-    const wager = this.session.wager;
-    const isAllIn = this.session.isAllIn;
-    const mult = this.session.streakMult;
-    this.lastResultText = i18n.pick(`CASHED OUT ${mult.toFixed(2)}×!`, `提现成功 ${mult.toFixed(2)}倍！`);
-    this.session = null;
-    this.refreshOddsScreen(this.lastResultText);
+  getBetChoice() {
+    return { dial: this.dial, side: this.side };
+  }
+
+  applyBetChoice(choice) {
+    if (!choice || typeof choice !== 'object') return;
+    if (choice.dial !== undefined) this.dial = clampHiLoDial(choice.dial);
+    if (choice.side === 'low' || choice.side === 'high') this.side = choice.side;
+    this.syncAllVisuals();
+  }
+
+  resetSavedChoice() {
+    this.dial = HILO_DEFAULT_DIAL;
+    this.side = 'high';
+    this.lastResultText = '';
+    this.lastStatusColor = '#facc15';
+    this.model.resultMarker.visible = false;
+    this.syncAllVisuals();
+  }
+
+  startPhysicalRound(wager, isAllIn) {
+    const outcome = resolveHiLoRoll(wager, this.dial, this.side, this.rng);
+    this.model.resultMarker.visible = true;
+    this._lastTickVal = -1;
+
+    this.rollAnim = {
+      t: 0,
+      dur: 1.48,
+      holdDur: 0.35,
+      settled: false,
+      outcome,
+      wager,
+      isAllIn,
+      startPos: this.dial,
+    };
+
+    const sideText = this.side === 'high' ? i18n.pick('HIGH', '大') : i18n.pick('LOW', '小');
+    this.lastResultText = i18n.pick(
+      `ROLLING (${sideText} · ${outcome.activeMult.toFixed(2)}×)...`,
+      `滚动判定中（猜${sideText} · ${outcome.activeMult.toFixed(2)}倍）...`
+    );
+    this.lastStatusColor = '#facc15';
+    this.refreshOddsScreen();
+    this.playMachineTone(520, 0.08, 'triangle', 0.10, 780);
     this.redrawBetScreen();
-    this.enterResolvingPhase({ bet: wager, payout, won: payout > wager, isAllIn, mult });
   }
 
   getExtraScreenLine() {
-    if (this.session?.phase === 'DECISION') {
-      return i18n.pick(
-        `CARD ${this.session.currentCard.rank}${this.session.currentCard.suit} · ${this.session.streakMult.toFixed(2)}×`,
-        `当前 ${this.session.currentCard.rank}${this.session.currentCard.suit} · ${this.session.streakMult.toFixed(2)}倍`
-      );
-    }
-    return this.lastResultText || i18n.pick('GUESS HIGHER OR LOWER', '竞猜下一张更大或更小');
+    if (this.lastResultText) return this.lastResultText;
+    const odds = getHiLoOdds(this.dial);
+    const activePct = this.side === 'low' ? odds.lowChance : odds.highChance;
+    const activeMult = this.side === 'low' ? odds.lowMult : odds.highMult;
+    return this.side === 'low'
+      ? i18n.pick(`LOW < ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}×)`, `猜小 < ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}倍)`)
+      : i18n.pick(`HIGH > ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}×)`, `猜大 > ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}倍)`);
   }
 
   updatePhysicalRound(dt) {
-    const inDec = this.session?.phase === 'DECISION';
-    this.btnHigher.selected = inDec;
-    this.btnLower.selected = inDec;
-    this.btnCashOut.selected = inDec && this.session.streak > 0;
+    if (!this.rollAnim) return;
+    const anim = this.rollAnim;
+    anim.t += dt;
 
-    if (!this.session) return;
-    const s = this.session;
-    s.t += dt;
-
-    if (s.phase === 'DEAL_FIRST') {
-      const u = Math.min(1, s.t / 0.42);
+    if (anim.t < anim.dur) {
+      const u = anim.t / anim.dur;
+      // Exciting damped oscillation sweeping across the straight bar before locking onto outcome.roll
       const ease = 1 - Math.pow(1 - u, 3);
-      s.currentMesh.position.lerpVectors(this.model.shoePos, this.model.leftPos, ease);
-      s.currentMesh.position.y += Math.sin(u * Math.PI) * 0.12;
-      s.currentMesh.rotation.z = Math.PI * (1 - ease);
-      if (u >= 1) {
-        s.phase = 'DECISION';
-        this.refreshOddsScreen();
-        this.redrawBetScreen();
+      const sweep = Math.sin(u * Math.PI * 5.0) * Math.pow(1 - u, 1.85) * 44;
+      const curVal = THREE.MathUtils.clamp(
+        anim.startPos + (anim.outcome.roll - anim.startPos) * ease + sweep,
+        0,
+        99.99
+      );
+      this.model.setMarkerValue(curVal, 'rolling');
+
+      const bucket = Math.floor(curVal / 8);
+      if (bucket !== this._lastTickVal) {
+        this._lastTickVal = bucket;
+        this.playMachineTone(420 + curVal * 5, 0.022, 'sine', 0.045);
       }
       return;
     }
 
-    if (s.phase === 'DEAL_NEXT') {
-      const u = Math.min(1, s.t / 0.55);
-      const ease = 1 - Math.pow(1 - u, 3);
-      s.nextMesh.position.lerpVectors(this.model.shoePos, this.model.rightPos, ease);
-      s.nextMesh.position.y += Math.sin(u * Math.PI) * 0.14;
-      s.nextMesh.rotation.z = Math.PI * (1 - ease);
-      if (u >= 1) {
-        if (s.lastEval.won) {
-          s.streak++;
-          s.streakMult = Math.round(s.streakMult * s.lastEval.stepMult * 100) / 100;
-          s.phase = 'PROMOTE';
-          s.t = 0;
-          this.playMachineTone(820 + s.streak * 90, 0.10, 'triangle', 0.12, 1120);
-          this.refreshOddsScreen(i18n.pick(`CORRECT! ${s.streakMult.toFixed(2)}×`, `猜对了！${s.streakMult.toFixed(2)}倍`));
-          this.redrawBetScreen();
-        } else {
-          s.phase = 'FAIL';
-          s.t = 0;
-          this.lastResultText = i18n.pick(
-            `WRONG! DREW ${s.nextCard.rank}${s.nextCard.suit}`,
-            `猜错了！开出 ${s.nextCard.rank}${s.nextCard.suit}`
-          );
-          this.playMachineTone(240, 0.20, 'sawtooth', 0.13, 120);
-          this.refreshOddsScreen(this.lastResultText);
-          this.redrawBetScreen();
-        }
+    if (!anim.settled) {
+      anim.settled = true;
+      const out = anim.outcome;
+      this.model.setMarkerValue(out.roll, out.won ? 'win' : 'lose');
+      if (out.won) {
+        this.lastResultText = i18n.pick(
+          `LANDED ${out.roll.toFixed(1)} — WIN ${out.mult.toFixed(2)}×!`,
+          `落点 ${out.roll.toFixed(1)} — 猜中！${out.mult.toFixed(2)}倍`
+        );
+        this.lastStatusColor = '#4ade80';
+        this.playMachineTone(880, 0.14, 'triangle', 0.13, 1320);
+      } else {
+        this.lastResultText = i18n.pick(
+          `LANDED ${out.roll.toFixed(1)} — MISSED`,
+          `落点 ${out.roll.toFixed(1)} — 未猜中`
+        );
+        this.lastStatusColor = '#f87171';
+        this.playMachineTone(240, 0.18, 'sawtooth', 0.12, 130);
       }
-      return;
+      this.refreshOddsScreen();
+      this.redrawBetScreen();
     }
 
-    if (s.phase === 'PROMOTE') {
-      if (s.t >= 0.55) {
-        const u = Math.min(1, (s.t - 0.55) / 0.35);
-        s.nextMesh.position.lerpVectors(this.model.rightPos, this.model.leftPos, u);
-        s.currentMesh.position.y = this.model.leftPos.y - u * 0.02;
-        if (u >= 1) {
-          this.model.cardLayer.remove(s.currentMesh);
-          s.currentMesh = s.nextMesh;
-          s.currentCard = s.nextCard;
-          s.nextMesh = null;
-          s.nextCard = null;
-          s.phase = 'DECISION';
-          this.refreshOddsScreen();
-          this.redrawBetScreen();
-        }
-      }
-      return;
-    }
-
-    if (s.phase === 'FAIL') {
-      if (s.t >= 0.85) {
-        const wager = s.wager;
-        const isAllIn = s.isAllIn;
-        this.session = null;
-        this.enterResolvingPhase({ bet: wager, payout: 0, won: false, isAllIn, mult: 0 });
-      }
+    if (anim.t >= anim.dur + anim.holdDur) {
+      const { wager, isAllIn, outcome } = anim;
+      this.rollAnim = null;
+      this.enterResolvingPhase({
+        bet: wager,
+        payout: outcome.payout,
+        won: outcome.won,
+        isAllIn,
+        mult: outcome.mult,
+      });
     }
   }
 }
@@ -20049,16 +20432,44 @@ class ElevatorScene {
     const floor = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), floorMat); floor.position.set(0, -0.11, 0);
     floor.receiveShadow = true;
     const ceil  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), ceilMat);  ceil.position.set(0, 4.11, 0);
-    const back  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 4.2, 0.22, 0.05, 4), wallMat); back.position.set(0, 2, 3.5);
-    const left  = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.2, 7.0, 0.05, 4), wallMat); left.position.set(-3.5, 2, 0);
-    const right = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.2, 7.0, 0.05, 4), wallMat); right.position.set(3.5, 2, 0);
-    // Double brushed-gold elevator sliding doors with center seam & frame
-    const doorFrame = new THREE.Mesh(createRoundedBoxGeometry(4.85, 3.85, 0.26, 0.06, 4), brassMat);
-    doorFrame.position.set(0, 1.92, -3.48);
-    const doorL = new THREE.Mesh(createRoundedBoxGeometry(2.14, 3.56, 0.18, 0.05, 4), goldMat);
-    doorL.position.set(-1.10, 1.78, -3.40);
-    const doorR = new THREE.Mesh(createRoundedBoxGeometry(2.14, 3.56, 0.18, 0.05, 4), goldMat);
-    doorR.position.set(1.10, 1.78, -3.40);
+    const back  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 4.0, 0.22, 0.05, 4), wallMat); back.position.set(0, 2.0, 3.5);
+    const left  = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.0, 7.0, 0.05, 4), wallMat); left.position.set(-3.5, 2.0, 0);
+    const right = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.0, 7.0, 0.05, 4), wallMat); right.position.set(3.5, 2.0, 0);
+
+    // Front elevator wall surrounding the doorway (left/right mahogany pillars + upper transom)
+    const frontWallL = new THREE.Mesh(createRoundedBoxGeometry(1.30, 4.0, 0.22, 0.04, 4), wallMat);
+    frontWallL.position.set(-2.85, 2.0, -3.50);
+    const frontWallR = new THREE.Mesh(createRoundedBoxGeometry(1.30, 4.0, 0.22, 0.04, 4), wallMat);
+    frontWallR.position.set(2.85, 2.0, -3.50);
+    const frontTransom = new THREE.Mesh(createRoundedBoxGeometry(4.40, 1.00, 0.22, 0.04, 4), wallMat);
+    frontTransom.position.set(0, 3.50, -3.50);
+
+    // Recessed dark shaft backing behind the double doors (shows crisp center seam, zero Z-fighting)
+    const shaftBacking = new THREE.Mesh(createRoundedBoxGeometry(4.42, 3.04, 0.08, 0.02, 3), MATS.satinMetal(0x090d1a));
+    shaftBacking.position.set(0, 1.52, -3.64);
+
+    // 3-piece perimeter brass door surround (jambs + lintel, cleanly clear of the recessed gold leaves)
+    const jambGeo = createRoundedBoxGeometry(0.18, 3.02, 0.20, 0.04, 4);
+    const jambL = new THREE.Mesh(jambGeo, brassMat);
+    jambL.position.set(-2.14, 1.51, -3.38);
+    const jambR = new THREE.Mesh(jambGeo, brassMat);
+    jambR.position.set(2.14, 1.51, -3.38);
+    const lintel = new THREE.Mesh(createRoundedBoxGeometry(4.48, 0.16, 0.22, 0.04, 4), brassMat);
+    lintel.position.set(0, 3.06, -3.37);
+
+    // Double brushed-gold sliding doors recessed cleanly between jambs (z in [-3.57, -3.43], zero overlap)
+    const doorGeo = createRoundedBoxGeometry(2.00, 2.94, 0.14, 0.04, 4);
+    const doorL = new THREE.Mesh(doorGeo, goldMat);
+    doorL.position.set(-1.03, 1.48, -3.50);
+    const doorR = new THREE.Mesh(doorGeo, goldMat);
+    doorR.position.set(1.03, 1.48, -3.50);
+    // Subtle decorative vertical brass inlays cleanly offset in front of door face (z = -3.41)
+    const inlayGeo = createRoundedBoxGeometry(0.06, 2.48, 0.02, 0.008, 3);
+    const inlayL = new THREE.Mesh(inlayGeo, brassMat);
+    inlayL.position.set(-1.03, 1.48, -3.41);
+    const inlayR = new THREE.Mesh(inlayGeo, brassMat);
+    inlayR.position.set(1.03, 1.48, -3.41);
+
     // Brass handrails along side & back walls + warm ceiling cove ring
     const railSideGeo = new THREE.CylinderGeometry(0.042, 0.042, 6.2, 24);
     for (const sx of [-3.28, 3.28]) {
@@ -20074,14 +20485,21 @@ class ElevatorScene {
     coveLight.rotation.x = Math.PI / 2;
     coveLight.position.set(0, 3.95, 0);
 
-    const bannerFrame = new THREE.Mesh(createRoundedBoxGeometry(4.76, 1.34, 0.12, 0.04, 4), goldMat);
-    bannerFrame.position.set(0, 3.28, -3.35);
+    // Floor indicator banner mounted cleanly on upper transom ABOVE the door lintel (exact 512:192 aspect ratio, zero overlap)
+    const bannerFrame = new THREE.Mesh(createRoundedBoxGeometry(2.38, 0.82, 0.10, 0.03, 4), goldMat);
+    bannerFrame.position.set(0, 3.56, -3.33);
     this.banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 1.2),
+      new THREE.PlaneGeometry(2.08, 0.72),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#1e1b4b', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
-    this.banner.position.set(0, 3.28, -3.28);
-    this.root.add(floor, ceil, back, left, right, doorFrame, doorL, doorR, railBack, coveLight, bannerFrame, this.banner);
+    this.banner.position.set(0, 3.56, -3.25);
+    this.root.add(
+      floor, ceil, back, left, right,
+      frontWallL, frontWallR, frontTransom,
+      shaftBacking, jambL, jambR, lintel,
+      doorL, doorR, inlayL, inlayR,
+      railBack, coveLight, bannerFrame, this.banner
+    );
 
     this.sketchyChar = new StylizedCharacter({ npcRole: 'sketchy_guy', outfitColor: 0x1e293b, skinColor: 0xfde68a });
     const sketchy = this.sketchyChar.root;
@@ -20120,8 +20538,8 @@ class ElevatorScene {
     });
 
     const btnGroup = new THREE.Group();
-    btnGroup.position.set(2.45, 1.45, -3.32);
-    const btnPlate = new THREE.Mesh(createRoundedBoxGeometry(0.56, 0.78, 0.08, 0.03, 4), MATS.gold());
+    btnGroup.position.set(2.74, 1.45, -3.34);
+    const btnPlate = new THREE.Mesh(createRoundedBoxGeometry(0.54, 0.78, 0.08, 0.03, 4), MATS.gold());
     const btnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.10, 32), MATS.neon(0x22c55e, 1.6));
     btnCap.rotation.x = Math.PI / 2;
     btnCap.position.z = 0.07;
@@ -20252,13 +20670,23 @@ class CasinoFloorScene {
     makeWall(0.6, 8, 48, 22.5, 4, 0);
 
     // Architectural brass dado rail & glowing cornice molding around all 4 hall walls
+    // (South wall dado is split around the exit elevator doorway so it never clips the door frame)
     const goldMat = MATS.gold();
-    for (const [w, d, x, z] of [[45.2, 0.14, 0, -23.16], [45.2, 0.14, 0, 23.16], [0.14, 47.2, -22.16, 0], [0.14, 47.2, 22.16, 0]]) {
+    for (const [w, d, x, z] of [
+      [45.2, 0.14, 0, -23.13],
+      [19.8, 0.14, -12.4, 23.13],
+      [19.8, 0.14,  12.4, 23.13],
+      [0.14, 47.2, -22.13, 0],
+      [0.14, 47.2,  22.13, 0],
+    ]) {
       const dado = new THREE.Mesh(createRoundedBoxGeometry(w, 0.16, d, 0.04, 3), goldMat);
       dado.position.set(x, 1.35, z);
+      this.root.add(dado);
+    }
+    for (const [w, d, x, z] of [[45.2, 0.14, 0, -23.13], [45.2, 0.14, 0, 23.13], [0.14, 47.2, -22.13, 0], [0.14, 47.2, 22.13, 0]]) {
       const neonCornice = new THREE.Mesh(createRoundedBoxGeometry(w, 0.14, d, 0.04, 3), this.stripMat);
       neonCornice.position.set(x, 7.25, z);
-      this.root.add(dado, neonCornice);
+      this.root.add(neonCornice);
     }
 
     const marqueeFrame = new THREE.Mesh(createRoundedBoxGeometry(13.8, 2.65, 0.22, 0.08, 4), goldMat);
@@ -20270,26 +20698,38 @@ class CasinoFloorScene {
     this.marquee.position.set(0, 5.8, -23.04);
     this.root.add(marqueeFrame, this.marquee);
 
-    // Grand bevelled double brass casino exit doors with push-bars
+    // Grand bevelled double brass casino exit elevator doors (3-piece perimeter frame + recessed leaves, zero Z-fighting)
     const exitDoor = new THREE.Group();
-    exitDoor.position.set(0, 0, 23.05);
-    const exFrame = new THREE.Mesh(createRoundedBoxGeometry(3.85, 3.92, 0.34, 0.08, 4), MATS.satinMetal(0x78350f));
-    exFrame.position.y = 1.96;
+    exitDoor.position.set(0, 0, 23.02);
+    const exBronzeMat = MATS.satinMetal(0x78350f);
+    const exShaftBack = new THREE.Mesh(createRoundedBoxGeometry(3.56, 3.64, 0.08, 0.02, 3), MATS.satinMetal(0x090d1a));
+    exShaftBack.position.set(0, 1.82, 0.11);
+    const exJambGeo = createRoundedBoxGeometry(0.24, 3.76, 0.28, 0.05, 4);
+    const exJambL = new THREE.Mesh(exJambGeo, exBronzeMat);
+    exJambL.position.set(-1.84, 1.88, -0.02);
+    const exJambR = new THREE.Mesh(exJambGeo, exBronzeMat);
+    exJambR.position.set(1.84, 1.88, -0.02);
+    const exLintel = new THREE.Mesh(createRoundedBoxGeometry(3.92, 0.24, 0.30, 0.05, 4), exBronzeMat);
+    exLintel.position.set(0, 3.84, -0.02);
+    exitDoor.add(exShaftBack, exJambL, exJambR, exLintel);
+
     for (const sx of [-1, 1]) {
-      const leaf = new THREE.Mesh(createRoundedBoxGeometry(1.66, 3.60, 0.22, 0.06, 4), goldMat);
-      leaf.position.set(sx * 0.86, 1.80, -0.06);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.25, 20), MATS.chrome());
+      const leaf = new THREE.Mesh(createRoundedBoxGeometry(1.64, 3.60, 0.14, 0.04, 4), goldMat);
+      leaf.position.set(sx * 0.85, 1.81, -0.01);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.22, 20), MATS.chrome());
       bar.rotation.z = Math.PI / 2;
-      bar.position.set(sx * 0.86, 1.32, -0.22);
+      bar.position.set(sx * 0.85, 1.32, -0.14);
       exitDoor.add(leaf, bar);
     }
-    exitDoor.add(exFrame);
+    const exitSignFrame = new THREE.Mesh(createRoundedBoxGeometry(3.84, 1.06, 0.10, 0.03, 4), goldMat);
+    exitSignFrame.position.set(0, 4.58, 23.12);
     const exitSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.6, 0.9),
-      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')), side: THREE.DoubleSide })
+      new THREE.PlaneGeometry(3.6, 0.86),
+      new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')) })
     );
-    exitSign.position.set(0, 4.3, 22.92);
-    this.root.add(exitDoor, exitSign);
+    exitSign.rotation.y = Math.PI;
+    exitSign.position.set(0, 4.58, 23.02);
+    this.root.add(exitDoor, exitSignFrame, exitSign);
 
     this.interact.register(exitDoor, {
       isEnabled: () => this.root.visible,

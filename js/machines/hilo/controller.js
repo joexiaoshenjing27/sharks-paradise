@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { i18n } from '../../i18n.js';
 import { MachineBase } from '../machine_base.js';
 import {
-  drawHiLoCard,
-  getHiLoStepOdds,
-  evaluateHiLoGuess,
+  HILO_DEFAULT_DIAL,
+  clampHiLoDial,
+  getHiLoOdds,
+  resolveHiLoRoll,
 } from './logic.js';
-import { buildHiLoModel } from './model.js';
+import { HILO_TRACK_WIDTH, buildHiLoModel } from './model.js';
 
 export class HiLoController extends MachineBase {
   constructor(opts) {
@@ -18,212 +19,285 @@ export class HiLoController extends MachineBase {
       actionLabelZh: '开始',
       customBody: true,
       betPanelOffset: { x: 1.38, z: 0.54, rotY: -0.36 },
-      marqueeY: 2.26,
+      marqueeY: 2.28,
       marqueeZ: -0.22,
     });
 
     this.model = buildHiLoModel();
     this.mechanismMount.add(this.model.group);
 
-    this.session = null;
+    this.dial = HILO_DEFAULT_DIAL; // Default 50% : 50%
+    this.side = 'high';            // 'low' (小) | 'high' (大)
+    this.rollAnim = null;
     this.lastResultText = '';
+    this.lastStatusColor = '#facc15';
+    this._draggingDisc = false;
+    this._dragDialFloat = this.dial;
+    this._lastTickVal = -1;
 
-    this.btnHigher = this.addPanelButton(
-      'HIGHER', () => i18n.pick('Guess Higher (▲)', '猜更大 (▲)'), '▲ HIGHER', '▲ 更大',
-      -0.34, 0, 0.30, 0.115, 0x16a34a, this.model.actionRail, () => this.sendSyncedAction('HIGHER'), false
-    );
-    this.btnLower = this.addPanelButton(
-      'LOWER', () => i18n.pick('Guess Lower (▼)', '猜更小 (▼)'), '▼ LOWER', '▼ 更小',
-      0.0, 0, 0.30, 0.115, 0xdc2626, this.model.actionRail, () => this.sendSyncedAction('LOWER'), false
-    );
-    this.btnCashOut = this.addPanelButton(
-      'CASH_OUT', () => i18n.pick('Cash Out Streak', '连胜提现'), 'CASH OUT', '提现',
-      0.34, 0, 0.30, 0.115, 0xd97706, this.model.actionRail, () => this.sendSyncedAction('CASH_OUT'), false
+    // 1. Draggable 3D Disc Puck along the straight line
+    this.registerControlMesh(this.model.sliderDisc, {
+      label: () => {
+        const odds = getHiLoOdds(this.dial);
+        return i18n.pick(
+          `Drag Disc (${odds.lowChance}% : ${odds.highChance}%)`,
+          `拖动圆盘调整比例 (${odds.lowChance}% : ${odds.highChance}%)`
+        );
+      },
+      draggable: true,
+      onInteract: () => {
+        if (this.roundActive) return;
+        // Clicking the disc without dragging resets quickly back to 50% : 50%
+        if (this.dial !== HILO_DEFAULT_DIAL) {
+          this.setDialLocal(HILO_DEFAULT_DIAL, true);
+        }
+      },
+      onDragStart: () => {
+        if (this.roundActive) return;
+        this._draggingDisc = true;
+        this._dragDialFloat = this.dial;
+      },
+      onDrag: (dx, _dy) => {
+        if (this.roundActive || !this._draggingDisc) return;
+        this._dragDialFloat = THREE.MathUtils.clamp(this._dragDialFloat + dx * 0.22, 5, 95);
+        const nextDial = clampHiLoDial(this._dragDialFloat);
+        if (nextDial !== this.dial) {
+          this.setDialLocal(nextDial, false);
+        }
+      },
+      onDragEnd: () => {
+        if (!this._draggingDisc) return;
+        this._draggingDisc = false;
+        this.sendChoiceUpdate();
+      },
+    });
+
+    // 2. Click anywhere directly on the straight track bar to jump the disc there
+    this.registerControlMesh(this.model.trackHitMesh, {
+      label: () => i18n.pick('Click Bar to Move Disc', '点击直线快速移动圆盘'),
+      onInteract: (hit) => {
+        if (this.roundActive || !hit?.point) return;
+        const localPt = this.model.sliderStage.worldToLocal(hit.point.clone());
+        const t = THREE.MathUtils.clamp((localPt.x + HILO_TRACK_WIDTH * 0.5) / HILO_TRACK_WIDTH, 0.05, 0.95);
+        this.setDialLocal(clampHiLoDial(t * 100), true);
+      },
+    });
+
+    // 3. Fine -5% / +5% rail end-cap buttons
+    this.registerControlMesh(this.model.nudgeDownBtn, {
+      label: () => i18n.pick('Shift Split −5%', '左移分割线 −5%'),
+      onInteract: () => {
+        if (this.roundActive) return;
+        this.setDialLocal(clampHiLoDial(this.dial - 5), true);
+      },
+    });
+    this.registerControlMesh(this.model.nudgeUpBtn, {
+      label: () => i18n.pick('Shift Split +5%', '右移分割线 +5%'),
+      onInteract: () => {
+        if (this.roundActive) return;
+        this.setDialLocal(clampHiLoDial(this.dial + 5), true);
+      },
+    });
+
+    // 4. Physical LOW (猜小) / HIGH (猜大) side buttons on the front deck
+    this.btnLow = this.addPanelButton(
+      'HILO_LOW',
+      () => {
+        const odds = getHiLoOdds(this.dial);
+        return i18n.pick(
+          `Bet LOW (< ${odds.dial} · ${odds.lowChance}% · ${odds.lowMult.toFixed(2)}×)`,
+          `猜小 (< ${odds.dial} · ${odds.lowChance}% · ${odds.lowMult.toFixed(2)}倍)`
+        );
+      },
+      '▼ LOW',
+      '▼ 猜小',
+      -0.28, 0, 0.46, 0.125, 0x0284c7, this.model.actionRail,
+      () => {
+        if (this.roundActive) return;
+        this.side = 'low';
+        this.lastResultText = '';
+        this.syncAllVisuals();
+        this.playMachineTone(520, 0.05, 'triangle', 0.08, 420);
+        this.sendChoiceUpdate();
+      },
+      true
     );
 
-    this.model.oddsScreen.redraw({});
-    i18n.registerCanvasSign(() => this.refreshOddsScreen());
+    this.btnHigh = this.addPanelButton(
+      'HILO_HIGH',
+      () => {
+        const odds = getHiLoOdds(this.dial);
+        return i18n.pick(
+          `Bet HIGH (> ${odds.dial} · ${odds.highChance}% · ${odds.highMult.toFixed(2)}×)`,
+          `猜大 (> ${odds.dial} · ${odds.highChance}% · ${odds.highMult.toFixed(2)}倍)`
+        );
+      },
+      '▲ HIGH',
+      '▲ 猜大',
+      0.28, 0, 0.46, 0.125, 0xd97706, this.model.actionRail,
+      () => {
+        if (this.roundActive) return;
+        this.side = 'high';
+        this.lastResultText = '';
+        this.syncAllVisuals();
+        this.playMachineTone(580, 0.05, 'triangle', 0.08, 740);
+        this.sendChoiceUpdate();
+      },
+      true
+    );
+
+    this.syncAllVisuals();
+    this._signDisposers.push(i18n.registerCanvasSign(() => {
+      if (!this._disposed) this.refreshOddsScreen();
+    }, false));
     this.redrawBetScreen();
   }
 
-  clearCards() {
-    while (this.model.cardLayer.children.length > 0) {
-      this.model.cardLayer.remove(this.model.cardLayer.children[0]);
-    }
+  setDialLocal(nextDial, broadcastNow = false) {
+    const clamped = clampHiLoDial(nextDial);
+    this.dial = clamped;
+    this.lastResultText = '';
+    this.syncAllVisuals();
+    this.playMachineTone(420 + clamped * 4.5, 0.025, 'sine', 0.045);
+    if (broadcastNow) this.sendChoiceUpdate();
   }
 
-  refreshOddsScreen(status = '') {
-    if (!this.session || !this.session.currentCard) {
-      this.model.oddsScreen.redraw({ status });
-      return;
-    }
-    const odds = getHiLoStepOdds(this.session.currentCard.value);
-    this.model.oddsScreen.redraw({
-      streakMult: this.session.streakMult,
-      higherMult: odds.higherMult,
-      lowerMult: odds.lowerMult,
-      status,
-    });
-  }
-
-  startPhysicalRound(wager, isAllIn) {
-    this.clearCards();
-    const firstCard = drawHiLoCard(this.rng);
-    const mesh = this.model.createCardMesh(firstCard.rank, firstCard.suit);
-    mesh.position.copy(this.model.shoePos);
-    mesh.rotation.z = Math.PI;
-    this.model.cardLayer.add(mesh);
-
-    this.session = {
-      phase: 'DEAL_FIRST', // DEAL_FIRST | DECISION | DEAL_NEXT | PROMOTE | FAIL
-      t: 0,
-      wager,
-      isAllIn,
-      streak: 0,
-      streakMult: 1.0,
-      currentCard: firstCard,
-      currentMesh: mesh,
-      nextCard: null,
-      nextMesh: null,
-      lastEval: null,
-    };
-    this.lastResultText = i18n.pick('DEALING CARD...', '正在发牌...');
-    this.playMachineTone(640, 0.06, 'triangle', 0.09, 440);
+  syncAllVisuals() {
+    this.model.syncSliderVisuals(this.dial, this.side);
+    this.btnLow.selected = this.side === 'low';
+    this.btnHigh.selected = this.side === 'high';
     this.refreshOddsScreen();
     this.redrawBetScreen();
   }
 
-  applySyncedAction(action) {
-    if (action === 'HIGHER' || action === 'LOWER') this.onGuess(action);
-    else if (action === 'CASH_OUT') this.onCashOut();
+  refreshOddsScreen(status = null, color = null) {
+    this.model.oddsScreen.redraw({
+      dial: this.dial,
+      side: this.side,
+      status: status !== null ? status : this.lastResultText,
+      statusColor: color || this.lastStatusColor,
+    });
   }
 
-  onGuess(guess) {
-    if (!this.session || this.session.phase !== 'DECISION') {
-      this.sound?.playError?.();
-      return;
-    }
-    const nextCard = drawHiLoCard(this.rng);
-    const ev = evaluateHiLoGuess(this.session.currentCard, nextCard, guess);
-    const mesh = this.model.createCardMesh(nextCard.rank, nextCard.suit);
-    mesh.position.copy(this.model.shoePos);
-    mesh.rotation.z = Math.PI;
-    this.model.cardLayer.add(mesh);
-
-    this.session.nextCard = nextCard;
-    this.session.nextMesh = mesh;
-    this.session.lastEval = ev;
-    this.session.phase = 'DEAL_NEXT';
-    this.session.t = 0;
-    this.playMachineTone(720, 0.06, 'triangle', 0.10, 480);
+  hasChoiceSelected() {
+    return this.side === 'low' || this.side === 'high';
   }
 
-  onCashOut() {
-    if (!this.session || this.session.phase !== 'DECISION' || this.session.streak <= 0) {
-      this.sound?.playError?.();
-      return;
-    }
-    const payout = Math.round(this.session.wager * this.session.streakMult);
-    const wager = this.session.wager;
-    const isAllIn = this.session.isAllIn;
-    const mult = this.session.streakMult;
-    this.lastResultText = i18n.pick(`CASHED OUT ${mult.toFixed(2)}×!`, `提现成功 ${mult.toFixed(2)}倍！`);
-    this.session = null;
-    this.refreshOddsScreen(this.lastResultText);
+  getBetChoice() {
+    return { dial: this.dial, side: this.side };
+  }
+
+  applyBetChoice(choice) {
+    if (!choice || typeof choice !== 'object') return;
+    if (choice.dial !== undefined) this.dial = clampHiLoDial(choice.dial);
+    if (choice.side === 'low' || choice.side === 'high') this.side = choice.side;
+    this.syncAllVisuals();
+  }
+
+  resetSavedChoice() {
+    this.dial = HILO_DEFAULT_DIAL;
+    this.side = 'high';
+    this.lastResultText = '';
+    this.lastStatusColor = '#facc15';
+    this.model.resultMarker.visible = false;
+    this.syncAllVisuals();
+  }
+
+  startPhysicalRound(wager, isAllIn) {
+    const outcome = resolveHiLoRoll(wager, this.dial, this.side, this.rng);
+    this.model.resultMarker.visible = true;
+    this._lastTickVal = -1;
+
+    this.rollAnim = {
+      t: 0,
+      dur: 1.48,
+      holdDur: 0.35,
+      settled: false,
+      outcome,
+      wager,
+      isAllIn,
+      startPos: this.dial,
+    };
+
+    const sideText = this.side === 'high' ? i18n.pick('HIGH', '大') : i18n.pick('LOW', '小');
+    this.lastResultText = i18n.pick(
+      `ROLLING (${sideText} · ${outcome.activeMult.toFixed(2)}×)...`,
+      `滚动判定中（猜${sideText} · ${outcome.activeMult.toFixed(2)}倍）...`
+    );
+    this.lastStatusColor = '#facc15';
+    this.refreshOddsScreen();
+    this.playMachineTone(520, 0.08, 'triangle', 0.10, 780);
     this.redrawBetScreen();
-    this.enterResolvingPhase({ bet: wager, payout, won: payout > wager, isAllIn, mult });
   }
 
   getExtraScreenLine() {
-    if (this.session?.phase === 'DECISION') {
-      return i18n.pick(
-        `CARD ${this.session.currentCard.rank}${this.session.currentCard.suit} · ${this.session.streakMult.toFixed(2)}×`,
-        `当前 ${this.session.currentCard.rank}${this.session.currentCard.suit} · ${this.session.streakMult.toFixed(2)}倍`
-      );
-    }
-    return this.lastResultText || i18n.pick('GUESS HIGHER OR LOWER', '竞猜下一张更大或更小');
+    if (this.lastResultText) return this.lastResultText;
+    const odds = getHiLoOdds(this.dial);
+    const activePct = this.side === 'low' ? odds.lowChance : odds.highChance;
+    const activeMult = this.side === 'low' ? odds.lowMult : odds.highMult;
+    return this.side === 'low'
+      ? i18n.pick(`LOW < ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}×)`, `猜小 < ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}倍)`)
+      : i18n.pick(`HIGH > ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}×)`, `猜大 > ${odds.dial} (${activePct}% · ${activeMult.toFixed(2)}倍)`);
   }
 
   updatePhysicalRound(dt) {
-    const inDec = this.session?.phase === 'DECISION';
-    this.btnHigher.selected = inDec;
-    this.btnLower.selected = inDec;
-    this.btnCashOut.selected = inDec && this.session.streak > 0;
+    if (!this.rollAnim) return;
+    const anim = this.rollAnim;
+    anim.t += dt;
 
-    if (!this.session) return;
-    const s = this.session;
-    s.t += dt;
-
-    if (s.phase === 'DEAL_FIRST') {
-      const u = Math.min(1, s.t / 0.42);
+    if (anim.t < anim.dur) {
+      const u = anim.t / anim.dur;
+      // Exciting damped oscillation sweeping across the straight bar before locking onto outcome.roll
       const ease = 1 - Math.pow(1 - u, 3);
-      s.currentMesh.position.lerpVectors(this.model.shoePos, this.model.leftPos, ease);
-      s.currentMesh.position.y += Math.sin(u * Math.PI) * 0.12;
-      s.currentMesh.rotation.z = Math.PI * (1 - ease);
-      if (u >= 1) {
-        s.phase = 'DECISION';
-        this.refreshOddsScreen();
-        this.redrawBetScreen();
+      const sweep = Math.sin(u * Math.PI * 5.0) * Math.pow(1 - u, 1.85) * 44;
+      const curVal = THREE.MathUtils.clamp(
+        anim.startPos + (anim.outcome.roll - anim.startPos) * ease + sweep,
+        0,
+        99.99
+      );
+      this.model.setMarkerValue(curVal, 'rolling');
+
+      const bucket = Math.floor(curVal / 8);
+      if (bucket !== this._lastTickVal) {
+        this._lastTickVal = bucket;
+        this.playMachineTone(420 + curVal * 5, 0.022, 'sine', 0.045);
       }
       return;
     }
 
-    if (s.phase === 'DEAL_NEXT') {
-      const u = Math.min(1, s.t / 0.55);
-      const ease = 1 - Math.pow(1 - u, 3);
-      s.nextMesh.position.lerpVectors(this.model.shoePos, this.model.rightPos, ease);
-      s.nextMesh.position.y += Math.sin(u * Math.PI) * 0.14;
-      s.nextMesh.rotation.z = Math.PI * (1 - ease);
-      if (u >= 1) {
-        if (s.lastEval.won) {
-          s.streak++;
-          s.streakMult = Math.round(s.streakMult * s.lastEval.stepMult * 100) / 100;
-          s.phase = 'PROMOTE';
-          s.t = 0;
-          this.playMachineTone(820 + s.streak * 90, 0.10, 'triangle', 0.12, 1120);
-          this.refreshOddsScreen(i18n.pick(`CORRECT! ${s.streakMult.toFixed(2)}×`, `猜对了！${s.streakMult.toFixed(2)}倍`));
-          this.redrawBetScreen();
-        } else {
-          s.phase = 'FAIL';
-          s.t = 0;
-          this.lastResultText = i18n.pick(
-            `WRONG! DREW ${s.nextCard.rank}${s.nextCard.suit}`,
-            `猜错了！开出 ${s.nextCard.rank}${s.nextCard.suit}`
-          );
-          this.playMachineTone(240, 0.20, 'sawtooth', 0.13, 120);
-          this.refreshOddsScreen(this.lastResultText);
-          this.redrawBetScreen();
-        }
+    if (!anim.settled) {
+      anim.settled = true;
+      const out = anim.outcome;
+      this.model.setMarkerValue(out.roll, out.won ? 'win' : 'lose');
+      if (out.won) {
+        this.lastResultText = i18n.pick(
+          `LANDED ${out.roll.toFixed(1)} — WIN ${out.mult.toFixed(2)}×!`,
+          `落点 ${out.roll.toFixed(1)} — 猜中！${out.mult.toFixed(2)}倍`
+        );
+        this.lastStatusColor = '#4ade80';
+        this.playMachineTone(880, 0.14, 'triangle', 0.13, 1320);
+      } else {
+        this.lastResultText = i18n.pick(
+          `LANDED ${out.roll.toFixed(1)} — MISSED`,
+          `落点 ${out.roll.toFixed(1)} — 未猜中`
+        );
+        this.lastStatusColor = '#f87171';
+        this.playMachineTone(240, 0.18, 'sawtooth', 0.12, 130);
       }
-      return;
+      this.refreshOddsScreen();
+      this.redrawBetScreen();
     }
 
-    if (s.phase === 'PROMOTE') {
-      if (s.t >= 0.55) {
-        const u = Math.min(1, (s.t - 0.55) / 0.35);
-        s.nextMesh.position.lerpVectors(this.model.rightPos, this.model.leftPos, u);
-        s.currentMesh.position.y = this.model.leftPos.y - u * 0.02;
-        if (u >= 1) {
-          this.model.cardLayer.remove(s.currentMesh);
-          s.currentMesh = s.nextMesh;
-          s.currentCard = s.nextCard;
-          s.nextMesh = null;
-          s.nextCard = null;
-          s.phase = 'DECISION';
-          this.refreshOddsScreen();
-          this.redrawBetScreen();
-        }
-      }
-      return;
-    }
-
-    if (s.phase === 'FAIL') {
-      if (s.t >= 0.85) {
-        const wager = s.wager;
-        const isAllIn = s.isAllIn;
-        this.session = null;
-        this.enterResolvingPhase({ bet: wager, payout: 0, won: false, isAllIn, mult: 0 });
-      }
+    if (anim.t >= anim.dur + anim.holdDur) {
+      const { wager, isAllIn, outcome } = anim;
+      this.rollAnim = null;
+      this.enterResolvingPhase({
+        bet: wager,
+        payout: outcome.payout,
+        won: outcome.won,
+        isAllIn,
+        mult: outcome.mult,
+      });
     }
   }
 }
