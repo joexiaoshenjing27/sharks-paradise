@@ -109,7 +109,7 @@
       <span id="hud-held" data-i18n="hud.handsEmpty">Hands Empty</span>
     </div>
     <div class="hidden sm:block px-3.5 py-2 rounded-2xl bg-slate-900/80 border border-slate-700 text-[11px] text-slate-300 cjk-safe" data-i18n="hud.controlsHint">
-      WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Tab Scoreboard · G Emotes · Esc Settings
+      WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Q Drop · Tab Scoreboard · G Emotes · Esc Settings
     </div>
   </div>
 
@@ -197,7 +197,7 @@ window.__BUNDLED_LANGS__ = { 'en': {
     "closeBtn": "Close (Esc)",
     "handsEmpty": "Hands Empty",
     "holding": "Holding: {name}",
-    "controlsHint": "WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Tab Scoreboard · G Emotes · Esc Settings",
+    "controlsHint": "WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Q Drop · Tab Scoreboard · G Emotes · Esc Settings",
     "missingEye": "👁️ Missing Eye",
     "missingMouth": "👄 Missing Mouth (Muted)",
     "missingBody": "🧍 Missing Body (Roll Only)",
@@ -434,6 +434,7 @@ window.__BUNDLED_LANGS__ = { 'en': {
       "jump": "Jump",
       "crouch": "Crouch",
       "interact": "Interact",
+      "drop": "Drop Item",
       "emote": "Emote"
     }
   },
@@ -509,7 +510,7 @@ window.__BUNDLED_LANGS__ = { 'en': {
     "closeBtn": "关闭",
     "handsEmpty": "空手",
     "holding": "手持: {name}",
-    "controlsHint": "方向键移动 · 加速键冲刺 · 空格二段跳 · 下蹲键蹲下 · 互动键或左键交互 · 计分键查看战绩 · 表情键动作 · 退出键设置",
+    "controlsHint": "方向键移动 · 加速键冲刺 · 空格二段跳 · 下蹲键蹲下 · 互动键或左键交互 · 放下键放下物品 · 计分键查看战绩 · 表情键动作 · 退出键设置",
     "missingEye": "👁️ 失去一只眼",
     "missingMouth": "👄 失去嘴巴（静音）",
     "missingBody": "🧍 失去身体（仅滚动）",
@@ -746,6 +747,7 @@ window.__BUNDLED_LANGS__ = { 'en': {
       "jump": "跳跃",
       "crouch": "下蹲",
       "interact": "互动",
+      "drop": "放下物品",
       "emote": "表情"
     }
   },
@@ -1262,6 +1264,7 @@ const CONFIG = {
       jump: 'Space',
       crouch: 'ControlLeft',
       interact: 'KeyE',
+      drop: 'KeyQ',
       emote: 'KeyG',
     },
   },
@@ -5675,13 +5678,20 @@ class PlayerController {
       this.swayTargetY = THREE.MathUtils.clamp(this.swayTargetY + dy * 0.00075, -0.06, 0.06);
     });
 
+    const isTypingTarget = (el) => {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
     window.addEventListener('keydown', (e) => {
       if (this.awaitingRebind) return;
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        this.onTogglePause(e.code === 'Escape');
+      if (e.code === 'Escape') {
+        this.onTogglePause(true);
         return;
       }
       if (this.paused) return;
+      if (isTypingTarget(e.target)) return;
       const kb = this.state.settings.keybinds;
       if (e.code) this.keys.add(e.code);
       if (e.key) {
@@ -5700,6 +5710,8 @@ class PlayerController {
         this.tryJump();
       } else if (e.code === kb.interact) {
         this.onInteract();
+      } else if (e.code === (kb.drop || 'KeyQ')) {
+        this.tryDropHeld();
       } else if (e.code === kb.emote) {
         this.onEmoteWheel(true);
       } else if (e.code.startsWith('Digit') && this.onHotbarKey) {
@@ -5719,10 +5731,27 @@ class PlayerController {
         else if (k === 's') this.keys.delete('KeyS');
         else if (k === 'd') this.keys.delete('KeyD');
       }
+      if (this.paused || this.awaitingRebind) return;
       if (e.code === this.state.settings.keybinds.emote) {
         this.onEmoteWheel(false);
       }
     });
+  }
+
+  tryDropHeld() {
+    const held = this.state.data.heldItem;
+    if (!held) return false;
+    this.chargingThrow = false;
+    this.throwCharge = 0;
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    const dropPos = this.camera.position.clone().addScaledVector(dir, 0.85);
+    if (this.onDropHeld && this.onDropHeld(held, dropPos, dir) === true) {
+      return true;
+    }
+    this.state.setHeldItem(null);
+    this.sound.playClick();
+    return true;
   }
 
   handlePrimaryDown() {
@@ -5824,6 +5853,12 @@ class PlayerController {
       this.keys.clear();
       this.chargingThrow = false;
       this.throwCharge = 0;
+      if (this.draggingWorldControl) {
+        this.draggingWorldControl = false;
+        this.dragMoved = false;
+        this.onPrimaryDragEnd?.(false);
+      }
+      this.onEmoteWheel?.(false);
       if (document.pointerLockElement === this.domElement) {
         document.exitPointerLock?.();
       }
@@ -21108,13 +21143,14 @@ class LobbyScene {
       this.interact.register(mesh, {
         label: () => i18n.pick(`[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`, `[E] 拿取 ${i18n.itemName(item.id)} (${item.price} 奖券) — ${i18n.itemEffect(item.id)}`),
         onInteract: () => {
+          this.restorePreviousHeldProp(this.state.data.heldItem);
           if (item.inBox) {
             this.getNet?.()?.sendLobbyRequest('shop_box_toggle', { slotIndex: item.slotIndex, inBox: false });
           }
           this.state.setHeldItem({ kind: 'shop_item', ...item });
           mesh.visible = false;
           this.sound.playClick();
-          this.ui.toast(i18n.pick(`Holding ${item.name}. Drop it in the orange Checkout Box or LMB to toss!`, `正拿着 ${i18n.itemName(item.id)}，放进橙色结账箱或按左键投掷！`));
+          this.ui.toast(i18n.pick(`Holding ${item.name}. Drop in Checkout Box, LMB to toss, or [Q] to put down.`, `正拿着 ${i18n.itemName(item.id)}，可放入结账箱、左键投掷或按 [Q] 放下。`));
         },
       });
     });
@@ -21389,6 +21425,7 @@ class LobbyScene {
     this.interact.register(this.ballMesh, {
       label: () => i18n.pick('[E] Grab Basketball (Hold LMB to Shoot)', '[E] 捡起篮球（按住左键投篮）'),
       onInteract: () => {
+        this.restorePreviousHeldProp(this.state.data.heldItem);
         this.state.setHeldItem({ kind: 'ball', name: i18n.pick('Basketball', '篮球') });
         this.ballBody.collisionResponse = false;
         this.ballBody.type = CANNON.Body.KINEMATIC;
@@ -21415,10 +21452,11 @@ class LobbyScene {
     this.interact.register(batMesh, {
       label: () => i18n.pick('[E] Pick up Free Baseball Bat (Whacks Ragdolls!)', '[E] 捡起免费棒球棍（击飞假人！）'),
       onInteract: () => {
+        this.restorePreviousHeldProp(this.state.data.heldItem);
         this.state.setHeldItem({ kind: 'bat', name: i18n.pick('Baseball Bat', '棒球棍') });
         batMesh.visible = false;
         this.sound.playClick();
-        this.ui.toast(i18n.pick('Equipped Baseball Bat! Press Left Click near Test Buddy to whack him into ragdoll.', '已装备棒球棍！靠近假人按左键即可将其击飞。'));
+        this.ui.toast(i18n.pick('Equipped Baseball Bat! Left Click to whack, or press [Q] to put down.', '已装备棒球棍！按左键挥击，或按 [Q] 放下。'));
       },
     });
 
@@ -21531,7 +21569,101 @@ class LobbyScene {
     }
   }
 
+  restorePreviousHeldProp(prevHeld) {
+    if (!prevHeld) return;
+    if (prevHeld.kind === 'bat' && this.worldBatMesh) {
+      this.worldBatMesh.position.set(-5.8, 0.65, 8.8);
+      this.worldBatMesh.rotation.set(0, 0, 0.25);
+      this.worldBatMesh.visible = true;
+    } else if (prevHeld.kind === 'ball' && this.ballMesh && this.ballBody) {
+      this.ballMesh.visible = true;
+      this.ballBody.type = CANNON.Body.DYNAMIC;
+      this.ballBody.collisionResponse = true;
+      this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+      this.ballBody.velocity.set(0, 0, 0);
+      this.ballBody.angularVelocity.set(0, 0, 0);
+    } else if (prevHeld.kind === 'shop_item') {
+      this.rebuildShopShelves();
+    }
+  }
+
+  ensurePropsVisible() {
+    const held = this.state.data.heldItem;
+    if (this.worldBatMesh && (!held || held.kind !== 'bat') && !this.worldBatMesh.visible) {
+      this.worldBatMesh.position.set(-5.8, 0.65, 8.8);
+      this.worldBatMesh.rotation.set(0, 0, 0.25);
+      this.worldBatMesh.visible = true;
+    }
+    if (this.ballMesh && this.ballBody && (!held || held.kind !== 'ball') && !this.ballMesh.visible) {
+      this.ballMesh.visible = true;
+      this.ballBody.type = CANNON.Body.DYNAMIC;
+      this.ballBody.collisionResponse = true;
+      this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+      this.ballBody.velocity.set(0, 0, 0);
+      this.ballBody.angularVelocity.set(0, 0, 0);
+    }
+  }
+
   wirePlayerActions() {
+    this.player.onDropHeld = (held, dropPos, dir) => {
+      if (!held) return false;
+      if (held.kind === 'shop_item') {
+        this.state.setHeldItem(null);
+        this.rebuildShopShelves();
+        this.sound.playClick();
+        this.ui.toast(i18n.pick(`Put down ${held.name}.`, `已放下 ${i18n.itemName(held.id)}。`));
+        return true;
+      }
+      if (held.kind === 'bat') {
+        this.state.setHeldItem(null);
+        if (this.worldBatMesh) {
+          if (this.state.data.phase === 'lobby') {
+            const flatDir = new THREE.Vector3(dir.x, 0, dir.z);
+            if (flatDir.lengthSq() < 1e-4) flatDir.set(0, 0, -1);
+            flatDir.normalize();
+            const bx = THREE.MathUtils.clamp(this.player.body.position.x + flatDir.x * 1.0, -26, 26);
+            const bz = THREE.MathUtils.clamp(this.player.body.position.z + flatDir.z * 1.0, -18, 22);
+            this.worldBatMesh.position.set(bx, 0.07, bz);
+            this.worldBatMesh.rotation.set(Math.PI / 2, this.player.yaw + 0.35, 0);
+          } else {
+            this.worldBatMesh.position.set(-5.8, 0.65, 8.8);
+            this.worldBatMesh.rotation.set(0, 0, 0.25);
+          }
+          this.worldBatMesh.visible = true;
+        }
+        this.sound.playClick();
+        this.ui.toast(i18n.pick('Put down Baseball Bat.', '已放下棒球棍。'));
+        return true;
+      }
+      if (held.kind === 'ball') {
+        this.state.setHeldItem(null);
+        if (this.ballMesh && this.ballBody) {
+          this.ballMesh.visible = true;
+          this.ballBody.type = CANNON.Body.DYNAMIC;
+          this.ballBody.collisionResponse = true;
+          if (this.state.data.phase === 'lobby') {
+            this.ballBody.position.set(dropPos.x, Math.max(0.45, dropPos.y - 0.35), dropPos.z);
+            this.ballBody.velocity.set(dir.x * 1.4, 0.4, dir.z * 1.4);
+          } else {
+            this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+            this.ballBody.velocity.set(0, 0, 0);
+          }
+          this.ballBody.angularVelocity.set(0, 0, 0);
+        }
+        this.sound.playBounce(3.2);
+        this.ui.toast(i18n.pick('Put down Basketball.', '已放下篮球。'));
+        return true;
+      }
+      if (held.kind === 'item') {
+        this.state.setHeldItem(null);
+        this.sound.playClick();
+        const label = held.id ? i18n.itemName(held.id) : (held.name || '');
+        this.ui.toast(i18n.pick(`Put away ${held.name || label}.`, `已收起 ${label}。`));
+        return true;
+      }
+      return false;
+    };
+
     this.player.onThrowHeld = (held, spawnPos, dir, speed) => {
       if (held.kind === 'ball') {
         this.state.setHeldItem(null);
@@ -23823,21 +23955,38 @@ class HudManager {
     });
 
     this.el.modalClose.addEventListener('click', () => this.closeModal());
-    this.el.btnPause.addEventListener('click', () => this.togglePause());
-    this.el.btnCoop.addEventListener('click', () => this.openCoopModal());
-    this.el.btnDebug.addEventListener('click', () => this.openDebugModal());
+    this.el.btnPause.addEventListener('click', () => { this.el.btnPause.blur(); this.togglePause(); });
+    this.el.btnCoop.addEventListener('click', () => { this.el.btnCoop.blur(); this.openCoopModal(); });
+    this.el.btnDebug.addEventListener('click', () => { this.el.btnDebug.blur(); this.openDebugModal(); });
     this.el.btnMute.addEventListener('click', () => {
+      this.el.btnMute.blur();
       this.state.settings.muted = !this.state.settings.muted;
       this.state.saveSettings();
       this.el.btnMute.textContent = this.state.settings.muted ? '🔇' : '🔊';
     });
 
+    const isTypingTarget = (el) => {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' && !this.activeModal && this.el.startOverlay.classList.contains('hidden')) { this.openCoopModal(); return; }
+      if (this.player.awaitingRebind) return;
+      if (isTypingTarget(e.target)) return;
+      if (!this.el.startOverlay.classList.contains('hidden')) return;
+      if (e.code === 'KeyM' && !this.activeModal && !this.player.paused) {
+        this.openCoopModal();
+        return;
+      }
       if (e.code === 'F2') {
-        e.preventDefault();
-        if (this.activeModal === 'debug') this.closeModal();
-        else this.openDebugModal();
+        if (this.activeModal === 'debug') {
+          e.preventDefault();
+          this.closeModal();
+        } else if (!this.activeModal && !this.player.paused) {
+          e.preventDefault();
+          this.openDebugModal();
+        }
       }
     });
 
@@ -23884,6 +24033,13 @@ class HudManager {
   }
 
   openModal(id, title, html, wireFn, lockClose = false) {
+    if (this._rebindCleanup) { this._rebindCleanup(); this._rebindCleanup = null; }
+    this.setScoreboardOpen?.(false);
+    this.emoteOpen = false;
+    this.el.emoteWheel?.classList.add('hidden');
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur?.();
+    }
     this.activeModal = id;
     this.modalLocked = lockClose;
     this.player.setPaused(true);
@@ -23896,6 +24052,7 @@ class HudManager {
 
   closeModal({ viaEsc = false } = {}) {
     if (!this.activeModal || this.modalLocked) return;
+    if (this._rebindCleanup) { this._rebindCleanup(); this._rebindCleanup = null; }
     if (this.tableCleanup) { this.tableCleanup(); this.tableCleanup = null; }
     this.activeModal = null;
     this.player.awaitingRebind = false;
@@ -24991,10 +25148,27 @@ class HudManager {
       }));
       root.querySelectorAll('[data-rebind]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (this._rebindCleanup) { this._rebindCleanup(); this._rebindCleanup = null; }
           const action = btn.dataset.rebind;
           btn.textContent = i18n.t('settings.pressKey');
           this.player.awaitingRebind = true;
-          const handler = (ev) => { ev.preventDefault(); s.keybinds[action] = ev.code; this.player.awaitingRebind = false; this.state.saveSettings(); window.removeEventListener('keydown', handler, true); this.openPauseModal(); };
+          const handler = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.stopImmediatePropagation();
+            if (ev.code && ev.code !== 'Escape') {
+              s.keybinds[action] = ev.code;
+              this.state.saveSettings();
+            }
+            this.player.awaitingRebind = false;
+            window.removeEventListener('keydown', handler, true);
+            this._rebindCleanup = null;
+            this.openPauseModal();
+          };
+          this._rebindCleanup = () => {
+            this.player.awaitingRebind = false;
+            window.removeEventListener('keydown', handler, true);
+          };
           window.addEventListener('keydown', handler, true);
         });
       });
@@ -25347,6 +25521,7 @@ async function boot() {
       player.yaw = 0;
       player.pitch = 0;
       player.teleport(0, 0.1, state.data.inCardboardBox ? 10 : 8.2);
+      lobby.ensurePropsVisible?.();
       sound.setMusicTrack('lobby');
     } else if (isElev) {
       scene.background.setHex(0x1e1b4b);
@@ -25615,7 +25790,14 @@ async function boot() {
     }
   };
 
+  const isTypingTarget = (el) => {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  };
+
   window.addEventListener('keydown', (e) => {
+    if (player.awaitingRebind || player.paused || hud.activeModal || isTypingTarget(e.target)) return;
     if (e.code === 'F3') {
       e.preventDefault();
       hud.toggleNetDebugOverlay?.();
@@ -25626,7 +25808,7 @@ async function boot() {
   });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Tab') {
-      e.preventDefault();
+      if (!player.paused && !hud.activeModal) e.preventDefault();
       hud.setScoreboardOpen?.(false);
     }
   });

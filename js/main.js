@@ -101,6 +101,7 @@ async function boot() {
       player.yaw = 0;
       player.pitch = 0;
       player.teleport(0, 0.1, state.data.inCardboardBox ? 10 : 8.2);
+      lobby.ensurePropsVisible?.();
       sound.setMusicTrack('lobby');
     } else if (isElev) {
       scene.background.setHex(0x1e1b4b);
@@ -369,7 +370,14 @@ async function boot() {
     }
   };
 
+  const isTypingTarget = (el) => {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  };
+
   window.addEventListener('keydown', (e) => {
+    if (player.awaitingRebind || player.paused || hud.activeModal || isTypingTarget(e.target)) return;
     if (e.code === 'F3') {
       e.preventDefault();
       hud.toggleNetDebugOverlay?.();
@@ -380,7 +388,7 @@ async function boot() {
   });
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Tab') {
-      e.preventDefault();
+      if (!player.paused && !hud.activeModal) e.preventDefault();
       hud.setScoreboardOpen?.(false);
     }
   });

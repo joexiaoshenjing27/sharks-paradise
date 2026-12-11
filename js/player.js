@@ -414,13 +414,20 @@ export class PlayerController {
       this.swayTargetY = THREE.MathUtils.clamp(this.swayTargetY + dy * 0.00075, -0.06, 0.06);
     });
 
+    const isTypingTarget = (el) => {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
     window.addEventListener('keydown', (e) => {
       if (this.awaitingRebind) return;
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        this.onTogglePause(e.code === 'Escape');
+      if (e.code === 'Escape') {
+        this.onTogglePause(true);
         return;
       }
       if (this.paused) return;
+      if (isTypingTarget(e.target)) return;
       const kb = this.state.settings.keybinds;
       if (e.code) this.keys.add(e.code);
       if (e.key) {
@@ -439,6 +446,8 @@ export class PlayerController {
         this.tryJump();
       } else if (e.code === kb.interact) {
         this.onInteract();
+      } else if (e.code === (kb.drop || 'KeyQ')) {
+        this.tryDropHeld();
       } else if (e.code === kb.emote) {
         this.onEmoteWheel(true);
       } else if (e.code.startsWith('Digit') && this.onHotbarKey) {
@@ -458,10 +467,27 @@ export class PlayerController {
         else if (k === 's') this.keys.delete('KeyS');
         else if (k === 'd') this.keys.delete('KeyD');
       }
+      if (this.paused || this.awaitingRebind) return;
       if (e.code === this.state.settings.keybinds.emote) {
         this.onEmoteWheel(false);
       }
     });
+  }
+
+  tryDropHeld() {
+    const held = this.state.data.heldItem;
+    if (!held) return false;
+    this.chargingThrow = false;
+    this.throwCharge = 0;
+    const dir = new THREE.Vector3();
+    this.camera.getWorldDirection(dir);
+    const dropPos = this.camera.position.clone().addScaledVector(dir, 0.85);
+    if (this.onDropHeld && this.onDropHeld(held, dropPos, dir) === true) {
+      return true;
+    }
+    this.state.setHeldItem(null);
+    this.sound.playClick();
+    return true;
   }
 
   handlePrimaryDown() {
@@ -563,6 +589,12 @@ export class PlayerController {
       this.keys.clear();
       this.chargingThrow = false;
       this.throwCharge = 0;
+      if (this.draggingWorldControl) {
+        this.draggingWorldControl = false;
+        this.dragMoved = false;
+        this.onPrimaryDragEnd?.(false);
+      }
+      this.onEmoteWheel?.(false);
       if (document.pointerLockElement === this.domElement) {
         document.exitPointerLock?.();
       }

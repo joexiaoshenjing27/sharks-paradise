@@ -461,6 +461,7 @@ export const CONFIG = {
       jump: 'Space',
       crouch: 'ControlLeft',
       interact: 'KeyE',
+      drop: 'KeyQ',
       emote: 'KeyG',
     },
   },

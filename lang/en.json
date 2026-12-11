@@ -23,7 +23,7 @@
     "closeBtn": "Close (Esc)",
     "handsEmpty": "Hands Empty",
     "holding": "Holding: {name}",
-    "controlsHint": "WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Tab Scoreboard · G Emotes · Esc Settings",
+    "controlsHint": "WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Q Drop · Tab Scoreboard · G Emotes · Esc Settings",
     "missingEye": "👁️ Missing Eye",
     "missingMouth": "👄 Missing Mouth (Muted)",
     "missingBody": "🧍 Missing Body (Roll Only)",
@@ -260,6 +260,7 @@
       "jump": "Jump",
       "crouch": "Crouch",
       "interact": "Interact",
+      "drop": "Drop Item",
       "emote": "Emote"
     }
   },

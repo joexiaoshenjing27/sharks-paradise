@@ -636,13 +636,14 @@ export class LobbyScene {
       this.interact.register(mesh, {
         label: () => i18n.pick(`[E] Pick up ${item.name} (${item.price} Tickets) — ${item.effect}`, `[E] 拿取 ${i18n.itemName(item.id)} (${item.price} 奖券) — ${i18n.itemEffect(item.id)}`),
         onInteract: () => {
+          this.restorePreviousHeldProp(this.state.data.heldItem);
           if (item.inBox) {
             this.getNet?.()?.sendLobbyRequest('shop_box_toggle', { slotIndex: item.slotIndex, inBox: false });
           }
           this.state.setHeldItem({ kind: 'shop_item', ...item });
           mesh.visible = false;
           this.sound.playClick();
-          this.ui.toast(i18n.pick(`Holding ${item.name}. Drop it in the orange Checkout Box or LMB to toss!`, `正拿着 ${i18n.itemName(item.id)}，放进橙色结账箱或按左键投掷！`));
+          this.ui.toast(i18n.pick(`Holding ${item.name}. Drop in Checkout Box, LMB to toss, or [Q] to put down.`, `正拿着 ${i18n.itemName(item.id)}，可放入结账箱、左键投掷或按 [Q] 放下。`));
         },
       });
     });
@@ -917,6 +918,7 @@ export class LobbyScene {
     this.interact.register(this.ballMesh, {
       label: () => i18n.pick('[E] Grab Basketball (Hold LMB to Shoot)', '[E] 捡起篮球（按住左键投篮）'),
       onInteract: () => {
+        this.restorePreviousHeldProp(this.state.data.heldItem);
         this.state.setHeldItem({ kind: 'ball', name: i18n.pick('Basketball', '篮球') });
         this.ballBody.collisionResponse = false;
         this.ballBody.type = CANNON.Body.KINEMATIC;
@@ -943,10 +945,11 @@ export class LobbyScene {
     this.interact.register(batMesh, {
       label: () => i18n.pick('[E] Pick up Free Baseball Bat (Whacks Ragdolls!)', '[E] 捡起免费棒球棍（击飞假人！）'),
       onInteract: () => {
+        this.restorePreviousHeldProp(this.state.data.heldItem);
         this.state.setHeldItem({ kind: 'bat', name: i18n.pick('Baseball Bat', '棒球棍') });
         batMesh.visible = false;
         this.sound.playClick();
-        this.ui.toast(i18n.pick('Equipped Baseball Bat! Press Left Click near Test Buddy to whack him into ragdoll.', '已装备棒球棍！靠近假人按左键即可将其击飞。'));
+        this.ui.toast(i18n.pick('Equipped Baseball Bat! Left Click to whack, or press [Q] to put down.', '已装备棒球棍！按左键挥击，或按 [Q] 放下。'));
       },
     });
 
@@ -1059,7 +1062,101 @@ export class LobbyScene {
     }
   }
 
+  restorePreviousHeldProp(prevHeld) {
+    if (!prevHeld) return;
+    if (prevHeld.kind === 'bat' && this.worldBatMesh) {
+      this.worldBatMesh.position.set(-5.8, 0.65, 8.8);
+      this.worldBatMesh.rotation.set(0, 0, 0.25);
+      this.worldBatMesh.visible = true;
+    } else if (prevHeld.kind === 'ball' && this.ballMesh && this.ballBody) {
+      this.ballMesh.visible = true;
+      this.ballBody.type = CANNON.Body.DYNAMIC;
+      this.ballBody.collisionResponse = true;
+      this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+      this.ballBody.velocity.set(0, 0, 0);
+      this.ballBody.angularVelocity.set(0, 0, 0);
+    } else if (prevHeld.kind === 'shop_item') {
+      this.rebuildShopShelves();
+    }
+  }
+
+  ensurePropsVisible() {
+    const held = this.state.data.heldItem;
+    if (this.worldBatMesh && (!held || held.kind !== 'bat') && !this.worldBatMesh.visible) {
+      this.worldBatMesh.position.set(-5.8, 0.65, 8.8);
+      this.worldBatMesh.rotation.set(0, 0, 0.25);
+      this.worldBatMesh.visible = true;
+    }
+    if (this.ballMesh && this.ballBody && (!held || held.kind !== 'ball') && !this.ballMesh.visible) {
+      this.ballMesh.visible = true;
+      this.ballBody.type = CANNON.Body.DYNAMIC;
+      this.ballBody.collisionResponse = true;
+      this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+      this.ballBody.velocity.set(0, 0, 0);
+      this.ballBody.angularVelocity.set(0, 0, 0);
+    }
+  }
+
   wirePlayerActions() {
+    this.player.onDropHeld = (held, dropPos, dir) => {
+      if (!held) return false;
+      if (held.kind === 'shop_item') {
+        this.state.setHeldItem(null);
+        this.rebuildShopShelves();
+        this.sound.playClick();
+        this.ui.toast(i18n.pick(`Put down ${held.name}.`, `已放下 ${i18n.itemName(held.id)}。`));
+        return true;
+      }
+      if (held.kind === 'bat') {
+        this.state.setHeldItem(null);
+        if (this.worldBatMesh) {
+          if (this.state.data.phase === 'lobby') {
+            const flatDir = new THREE.Vector3(dir.x, 0, dir.z);
+            if (flatDir.lengthSq() < 1e-4) flatDir.set(0, 0, -1);
+            flatDir.normalize();
+            const bx = THREE.MathUtils.clamp(this.player.body.position.x + flatDir.x * 1.0, -26, 26);
+            const bz = THREE.MathUtils.clamp(this.player.body.position.z + flatDir.z * 1.0, -18, 22);
+            this.worldBatMesh.position.set(bx, 0.07, bz);
+            this.worldBatMesh.rotation.set(Math.PI / 2, this.player.yaw + 0.35, 0);
+          } else {
+            this.worldBatMesh.position.set(-5.8, 0.65, 8.8);
+            this.worldBatMesh.rotation.set(0, 0, 0.25);
+          }
+          this.worldBatMesh.visible = true;
+        }
+        this.sound.playClick();
+        this.ui.toast(i18n.pick('Put down Baseball Bat.', '已放下棒球棍。'));
+        return true;
+      }
+      if (held.kind === 'ball') {
+        this.state.setHeldItem(null);
+        if (this.ballMesh && this.ballBody) {
+          this.ballMesh.visible = true;
+          this.ballBody.type = CANNON.Body.DYNAMIC;
+          this.ballBody.collisionResponse = true;
+          if (this.state.data.phase === 'lobby') {
+            this.ballBody.position.set(dropPos.x, Math.max(0.45, dropPos.y - 0.35), dropPos.z);
+            this.ballBody.velocity.set(dir.x * 1.4, 0.4, dir.z * 1.4);
+          } else {
+            this.ballBody.position.set(this.ballHomePos.x, this.ballHomePos.y, this.ballHomePos.z);
+            this.ballBody.velocity.set(0, 0, 0);
+          }
+          this.ballBody.angularVelocity.set(0, 0, 0);
+        }
+        this.sound.playBounce(3.2);
+        this.ui.toast(i18n.pick('Put down Basketball.', '已放下篮球。'));
+        return true;
+      }
+      if (held.kind === 'item') {
+        this.state.setHeldItem(null);
+        this.sound.playClick();
+        const label = held.id ? i18n.itemName(held.id) : (held.name || '');
+        this.ui.toast(i18n.pick(`Put away ${held.name || label}.`, `已收起 ${label}。`));
+        return true;
+      }
+      return false;
+    };
+
     this.player.onThrowHeld = (held, spawnPos, dir, speed) => {
       if (held.kind === 'ball') {
         this.state.setHeldItem(null);

@@ -161,21 +161,38 @@ export class HudManager {
     });
 
     this.el.modalClose.addEventListener('click', () => this.closeModal());
-    this.el.btnPause.addEventListener('click', () => this.togglePause());
-    this.el.btnCoop.addEventListener('click', () => this.openCoopModal());
-    this.el.btnDebug.addEventListener('click', () => this.openDebugModal());
+    this.el.btnPause.addEventListener('click', () => { this.el.btnPause.blur(); this.togglePause(); });
+    this.el.btnCoop.addEventListener('click', () => { this.el.btnCoop.blur(); this.openCoopModal(); });
+    this.el.btnDebug.addEventListener('click', () => { this.el.btnDebug.blur(); this.openDebugModal(); });
     this.el.btnMute.addEventListener('click', () => {
+      this.el.btnMute.blur();
       this.state.settings.muted = !this.state.settings.muted;
       this.state.saveSettings();
       this.el.btnMute.textContent = this.state.settings.muted ? '🔇' : '🔊';
     });
 
+    const isTypingTarget = (el) => {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+    };
+
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM' && !this.activeModal && this.el.startOverlay.classList.contains('hidden')) { this.openCoopModal(); return; }
+      if (this.player.awaitingRebind) return;
+      if (isTypingTarget(e.target)) return;
+      if (!this.el.startOverlay.classList.contains('hidden')) return;
+      if (e.code === 'KeyM' && !this.activeModal && !this.player.paused) {
+        this.openCoopModal();
+        return;
+      }
       if (e.code === 'F2') {
-        e.preventDefault();
-        if (this.activeModal === 'debug') this.closeModal();
-        else this.openDebugModal();
+        if (this.activeModal === 'debug') {
+          e.preventDefault();
+          this.closeModal();
+        } else if (!this.activeModal && !this.player.paused) {
+          e.preventDefault();
+          this.openDebugModal();
+        }
       }
     });
 
@@ -222,6 +239,13 @@ export class HudManager {
   }
 
   openModal(id, title, html, wireFn, lockClose = false) {
+    if (this._rebindCleanup) { this._rebindCleanup(); this._rebindCleanup = null; }
+    this.setScoreboardOpen?.(false);
+    this.emoteOpen = false;
+    this.el.emoteWheel?.classList.add('hidden');
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur?.();
+    }
     this.activeModal = id;
     this.modalLocked = lockClose;
     this.player.setPaused(true);
@@ -234,6 +258,7 @@ export class HudManager {
 
   closeModal({ viaEsc = false } = {}) {
     if (!this.activeModal || this.modalLocked) return;
+    if (this._rebindCleanup) { this._rebindCleanup(); this._rebindCleanup = null; }
     if (this.tableCleanup) { this.tableCleanup(); this.tableCleanup = null; }
     this.activeModal = null;
     this.player.awaitingRebind = false;
@@ -1329,10 +1354,27 @@ export class HudManager {
       }));
       root.querySelectorAll('[data-rebind]').forEach((btn) => {
         btn.addEventListener('click', () => {
+          if (this._rebindCleanup) { this._rebindCleanup(); this._rebindCleanup = null; }
           const action = btn.dataset.rebind;
           btn.textContent = i18n.t('settings.pressKey');
           this.player.awaitingRebind = true;
-          const handler = (ev) => { ev.preventDefault(); s.keybinds[action] = ev.code; this.player.awaitingRebind = false; this.state.saveSettings(); window.removeEventListener('keydown', handler, true); this.openPauseModal(); };
+          const handler = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            ev.stopImmediatePropagation();
+            if (ev.code && ev.code !== 'Escape') {
+              s.keybinds[action] = ev.code;
+              this.state.saveSettings();
+            }
+            this.player.awaitingRebind = false;
+            window.removeEventListener('keydown', handler, true);
+            this._rebindCleanup = null;
+            this.openPauseModal();
+          };
+          this._rebindCleanup = () => {
+            this.player.awaitingRebind = false;
+            window.removeEventListener('keydown', handler, true);
+          };
           window.addEventListener('keydown', handler, true);
         });
       });
