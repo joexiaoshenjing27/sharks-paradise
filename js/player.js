@@ -4,6 +4,7 @@ import { CONFIG } from './config.js';
 import { i18n } from './i18n.js';
 import { MATS, createRoundedBoxGeometry, createHighResLathe } from './materials.js';
 import { createMuppetHand } from './characters.js';
+import { createItemModel, updateItemModel } from './item_models.js';
 
 /**
  * First-Person Player Controller
@@ -221,17 +222,11 @@ export class PlayerController {
     this.vmBat = batGroup;
     this.viewModel.add(this.vmBat);
 
-    // Bevelled Held Item crate with brushed gold straps & clasp
+    // Dynamic 3D Held Item mount (swaps to the actual procedural model for each of the 15 items)
     const itemGroup = new THREE.Group();
-    this.vmItemCore = new THREE.Mesh(
-      createRoundedBoxGeometry(0.21, 0.21, 0.21, 0.028, 4),
-      MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.48, metalness: 0.0 }), false)
-    );
-    const strap = new THREE.Mesh(createRoundedBoxGeometry(0.224, 0.042, 0.224, 0.008, 3), MATS.gold());
-    const clasp = new THREE.Mesh(createRoundedBoxGeometry(0.05, 0.06, 0.024, 0.006, 3), MATS.chrome());
-    clasp.position.set(0, 0, 0.112);
-    itemGroup.add(this.vmItemCore, strap, clasp);
-    itemGroup.position.set(0.34, -0.28, -0.52);
+    this.vmItemModels = new Map();
+    this.activeVmItemModel = null;
+    itemGroup.position.set(0.32, -0.26, -0.52);
     itemGroup.visible = false;
     this.vmItem = itemGroup;
     this.viewModel.add(this.vmItem);
@@ -272,9 +267,21 @@ export class PlayerController {
     const hasBody = this.state.data.bodyParts?.body !== false;
     this.vmBall.visible = held?.kind === 'ball';
     this.vmBat.visible = held?.kind === 'bat';
-    this.vmItem.visible = held?.kind === 'shop_item' || held?.kind === 'item';
-    if ((held?.kind === 'shop_item' || held?.kind === 'item') && held.color) {
-      this.vmItemCore.material.color.setHex(held.color);
+    const showItem = held?.kind === 'shop_item' || held?.kind === 'item';
+    this.vmItem.visible = showItem;
+    if (showItem) {
+      const key = held.id || `fallback_${held.color || 0xeab308}`;
+      if (!this.vmItemModels.has(key)) {
+        const model = createItemModel(held.id, { mode: 'viewmodel', color: held.color || 0xeab308 });
+        this.vmItemModels.set(key, model);
+        this.vmItem.add(model);
+      }
+      for (const [k, m] of this.vmItemModels.entries()) {
+        m.visible = k === key;
+      }
+      this.activeVmItemModel = this.vmItemModels.get(key) || null;
+    } else {
+      this.activeVmItemModel = null;
     }
     if (this.vmLeftHand) this.vmLeftHand.visible = hasBody;
     if (this.vmRightHand) this.vmRightHand.visible = hasBody;
@@ -871,22 +878,49 @@ export class PlayerController {
       rCurlTarget = 1.28;
       rThumb = 0.95;
     } else if (isCrate) {
-      // Right hand cradles the shop item / gadget from underneath like holding a box
-      const ix = 0.29 + this.swayX + floatX;
-      const iy = -0.26 - chargePull * 0.45 + this.swayY + floatY;
-      const iz = -0.52 + chargePull;
-      this.vmItem.position.set(ix, iy, iz);
-      this.vmItem.rotation.y = Math.sin(this.floatTime * 1.5) * 0.14;
+      // Right hand holds the real 3D item model with a grip style tailored to the item
+      const grip = this.activeVmItemModel?.userData?.gripStyle || 'cradle';
+      if (this.activeVmItemModel) updateItemModel(this.activeVmItemModel, dt, this.floatTime);
 
       lPos = new THREE.Vector3(-0.36 + this.swayX * 0.7 - floatX * 0.7, -0.36 + this.swayY * 0.7 + floatY * 0.8 + breathL, -0.50);
       lRot = new THREE.Euler(0.16 + this.swayY * 0.7, 0.30 + this.swayX * 0.6, -0.16);
       lCurlTarget = 0.14;
 
-      // Right palm tilted upward right beneath the crate
-      rPos = new THREE.Vector3(ix + 0.015, iy - 0.105, iz + 0.045);
-      rRot = new THREE.Euler(-0.78 + this.swayY * 0.7, -0.45 + this.swayX * 0.6, 0.15);
-      rCurlTarget = 0.48;
-      rThumb = 0.35;
+      if (grip === 'pistol') {
+        const ix = 0.26 + this.swayX + floatX;
+        const iy = -0.25 - chargePull * 0.35 + this.swayY + floatY;
+        const iz = -0.55 + chargePull;
+        this.vmItem.position.set(ix, iy, iz);
+        this.vmItem.rotation.set(0.06 + this.swayY * 0.7, -0.14 + this.swayX * 0.6, 0);
+
+        rPos = new THREE.Vector3(ix + 0.015, iy - 0.038, iz + 0.038);
+        rRot = new THREE.Euler(0.18 + this.swayY * 0.7, -1.25 + this.swayX * 0.6, 0.14);
+        rCurlTarget = 1.15;
+        rThumb = 0.85;
+      } else if (grip === 'handle') {
+        const ix = 0.29 + this.swayX + floatX;
+        const iy = -0.26 - chargePull * 0.4 + this.swayY + floatY;
+        const iz = -0.52 + chargePull;
+        this.vmItem.position.set(ix, iy, iz);
+        this.vmItem.rotation.set(0.08, Math.sin(this.floatTime * 1.4) * 0.08, 0.05);
+
+        rPos = new THREE.Vector3(ix + 0.035, iy - 0.025, iz + 0.03);
+        rRot = new THREE.Euler(0.16 + this.swayY * 0.7, -1.20 + this.swayX * 0.6, 0.12);
+        rCurlTarget = 1.05;
+        rThumb = 0.75;
+      } else {
+        const ix = 0.29 + this.swayX + floatX;
+        const iy = -0.25 - chargePull * 0.45 + this.swayY + floatY;
+        const iz = -0.52 + chargePull;
+        this.vmItem.position.set(ix, iy, iz);
+        this.vmItem.rotation.set(0, Math.sin(this.floatTime * 1.5) * 0.16, 0);
+
+        // Right palm tilted upward right beneath the presented item
+        rPos = new THREE.Vector3(ix + 0.015, iy - 0.11, iz + 0.045);
+        rRot = new THREE.Euler(-0.78 + this.swayY * 0.7, -0.45 + this.swayX * 0.6, 0.15);
+        rCurlTarget = 0.46;
+        rThumb = 0.32;
+      }
     } else {
       // Empty hands: small, rounded, neatly tucked in bottom-left & bottom-right corners
       lPos = new THREE.Vector3(

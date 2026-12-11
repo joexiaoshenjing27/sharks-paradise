@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config.js';
 import { i18n } from './i18n.js';
-import { MATS, FONT_STACK } from './materials.js';
+import { MATS, FONT_STACK, createRoundedBoxGeometry } from './materials.js';
 import { StylizedCharacter } from './characters.js';
+import { createItemModel, updateItemModel } from './item_models.js';
 
 const LOBBY_SIGN_MAP = {
   'ITEM TRAILER': 'signs.itemTrailer',
@@ -491,12 +492,30 @@ export class LobbyScene {
     sign.position.set(0, 4.45, 1.95);
     group.add(sign);
 
-    // Drop Box next to register
-    this.checkoutBoxMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.15, 0.55, 0.95),
-      new THREE.MeshToonMaterial({ color: 0xd97706 })
+    // Hollow Open-Top Checkout Crate next to register (so dropped items sit cleanly inside)
+    const crateGroup = new THREE.Group();
+    crateGroup.position.set(2.45, 1.10, 2.22);
+    const crateWoodMat = MATS.lacqueredWood('walnut');
+    const crateTrimMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55, metalness: 0.08 });
+    const crateW = 1.10, crateH = 0.36, crateD = 0.84, wallT = 0.05;
+    const crateFloor = new THREE.Mesh(new THREE.BoxGeometry(crateW, 0.05, crateD), crateWoodMat);
+    crateFloor.position.y = 0.025;
+    const wallF = new THREE.Mesh(new THREE.BoxGeometry(crateW, crateH, wallT), crateTrimMat);
+    wallF.position.set(0, crateH / 2, crateD / 2 - wallT / 2);
+    const wallB = new THREE.Mesh(new THREE.BoxGeometry(crateW, crateH, wallT), crateTrimMat);
+    wallB.position.set(0, crateH / 2, -crateD / 2 + wallT / 2);
+    const wallL = new THREE.Mesh(new THREE.BoxGeometry(wallT, crateH, crateD - wallT * 2), crateTrimMat);
+    wallL.position.set(-crateW / 2 + wallT / 2, crateH / 2, 0);
+    const wallR = new THREE.Mesh(new THREE.BoxGeometry(wallT, crateH, crateD - wallT * 2), crateTrimMat);
+    wallR.position.set(crateW / 2 - wallT / 2, crateH / 2, 0);
+    const crateBadge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.84, 0.24),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(() => i18n.pick('CHECKOUT', '结账箱'), '#78350f', '#fef08a', '') })
     );
-    this.checkoutBoxMesh.position.set(2.4, 1.38, 2.25);
+    crateBadge.position.set(0, crateH * 0.52, crateD / 2 + 0.004);
+    crateBadge.userData._skipOutline = true;
+    crateGroup.add(crateFloor, wallF, wallB, wallL, wallR, crateBadge);
+    this.checkoutBoxMesh = crateGroup;
     group.add(this.checkoutBoxMesh);
 
     this.interact.register(this.checkoutBoxMesh, {
@@ -517,12 +536,36 @@ export class LobbyScene {
       },
     });
 
+    // Helper for crisp beveled counter arcade buttons (BUY / REROLL) tilted toward customer
+    const makeCounterButton = (xPos, baseHex, topHex, textFn, bgHex, fgHex) => {
+      const btnGroup = new THREE.Group();
+      btnGroup.position.set(xPos, 1.12, 2.42);
+      const tilt = new THREE.Group();
+      tilt.rotation.x = 0.34;
+      const housing = new THREE.Mesh(
+        createRoundedBoxGeometry(0.50, 0.12, 0.42, 0.02, 2),
+        new THREE.MeshStandardMaterial({ color: baseHex, roughness: 0.42, metalness: 0.35 })
+      );
+      housing.position.y = 0.055;
+      const cap = new THREE.Mesh(
+        createRoundedBoxGeometry(0.42, 0.09, 0.34, 0.02, 2),
+        new THREE.MeshStandardMaterial({ color: topHex, roughness: 0.34, metalness: 0.1, emissive: topHex, emissiveIntensity: 0.25 })
+      );
+      cap.position.y = 0.125;
+      const lbl = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.38, 0.26),
+        new THREE.MeshBasicMaterial({ map: makeSignTexture(textFn, bgHex, fgHex, '') })
+      );
+      lbl.rotation.x = -Math.PI / 2;
+      lbl.position.y = 0.173;
+      lbl.userData._skipOutline = true;
+      tilt.add(housing, cap, lbl);
+      btnGroup.add(tilt);
+      return btnGroup;
+    };
+
     // Green BUY button on counter
-    const buyBtn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.22, 0.45),
-      new THREE.MeshToonMaterial({ color: 0x22c55e })
-    );
-    buyBtn.position.set(1.3, 1.21, 2.45);
+    const buyBtn = makeCounterButton(1.42, 0x1e293b, 0x22c55e, () => i18n.pick('BUY', '购买'), '#15803d', '#ffffff');
     group.add(buyBtn);
     this.interact.register(buyBtn, {
       label: () => {
@@ -536,11 +579,7 @@ export class LobbyScene {
     });
 
     // Blue REROLL button
-    const rerollBtn = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.22, 0.45),
-      new THREE.MeshToonMaterial({ color: 0x3b82f6 })
-    );
-    rerollBtn.position.set(-2.5, 1.21, 2.45);
+    const rerollBtn = makeCounterButton(-2.65, 0x1e293b, 0x3b82f6, () => i18n.pick('REROLL', '刷新'), '#1d4ed8', '#ffffff');
     group.add(rerollBtn);
     this.interact.register(rerollBtn, {
       label: () => i18n.pick(`[E] Reroll Shop Stock (${CONFIG.SHOP.REROLL_COST} Tickets)`, `[E] 刷新商店货架 (${CONFIG.SHOP.REROLL_COST} 奖券)`),
@@ -548,6 +587,19 @@ export class LobbyScene {
         this.getNet?.()?.sendLobbyRequest('shop_reroll');
       },
     });
+
+    // 4 subtle display mats along the counter so each item sits on its own showcase pad
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.1 });
+    const padRimMat = MATS.gold();
+    for (let i = 0; i < 4; i++) {
+      const px = -1.85 + i * 0.85;
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.02, 24), padMat);
+      pad.position.set(px, 1.11, 2.20);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.008, 8, 28), padRimMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(px, 1.12, 2.20);
+      group.add(pad, rim);
+    }
 
     this.trailerGroup = group;
     this.root.add(group);
@@ -567,16 +619,17 @@ export class LobbyScene {
     const stock = this.state.data.shopStock;
     stock.forEach((item, i) => {
       if (item.purchased) return;
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.46, 0.46, 0.46),
-        new THREE.MeshToonMaterial({ color: item.color })
-      );
+      const mesh = createItemModel(item.id, { mode: 'shelf', color: item.color });
       if (item.inBox) {
-        mesh.position.set(2.15 + (i % 2) * 0.45, 1.75 + Math.floor(i / 2) * 0.35, 2.25);
+        mesh.scale.setScalar(0.72);
+        mesh.position.set(
+          2.45 + ((i % 2) - 0.5) * 0.44,
+          1.15,
+          2.22 + (Math.floor(i / 2) - 0.5) * 0.34
+        );
       } else {
-        mesh.position.set(-1.6 + i * 0.85, 1.38, 2.25);
+        mesh.position.set(-1.85 + i * 0.85, 1.12, 2.20);
       }
-      mesh.castShadow = true;
       this.trailerGroup.add(mesh);
       this.shelfMeshes.push(mesh);
 
@@ -890,7 +943,7 @@ export class LobbyScene {
     this.interact.register(batMesh, {
       label: () => i18n.pick('[E] Pick up Free Baseball Bat (Whacks Ragdolls!)', '[E] 捡起免费棒球棍（击飞假人！）'),
       onInteract: () => {
-        this.state.setHeldItem({ kind: 'bat', name: 'Baseball Bat' });
+        this.state.setHeldItem({ kind: 'bat', name: i18n.pick('Baseball Bat', '棒球棍') });
         batMesh.visible = false;
         this.sound.playClick();
         this.ui.toast(i18n.pick('Equipped Baseball Bat! Press Left Click near Test Buddy to whack him into ragdoll.', '已装备棒球棍！靠近假人按左键即可将其击飞。'));
@@ -1116,6 +1169,11 @@ export class LobbyScene {
     }
 
     if (this.vendorChar) this.vendorChar.update(dt, 0, false);
+
+    // Subtle idle animations for displayed shop item 3D models
+    for (const m of this.shelfMeshes) {
+      if (m.visible) updateItemModel(m, dt, this.animTime);
+    }
 
     // Plushie squish animation
     for (const g of this.plushies) {

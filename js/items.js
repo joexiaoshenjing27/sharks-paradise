@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { SeededRNG } from './rng.js';
+import { createItemModel, updateItemModel } from './item_models.js';
 
 /**
  * ItemSystem — Implements all 15 items (active & passive), 3D area auras
@@ -315,15 +316,12 @@ export class ItemSystem {
   spawnHolyStatueVisual(x, z, radius, charges) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 1.8, 10), new THREE.MeshToonMaterial({ color: 0xfde047 }));
-    ped.position.y = 0.9;
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 16), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-    halo.position.y = 2.05;
-    halo.rotation.x = Math.PI / 2;
+    const statueModel = createItemModel('holy_statue', { mode: 'world' });
+    statueModel.scale.setScalar(3.6);
     const aura = this.buildAuraRing(radius, 0xfde047);
-    g.add(ped, halo, aura);
+    g.add(statueModel, aura);
     this.scene.add(g);
-    this.holyStatues.push({ mesh: g, pos: new THREE.Vector3(x, 0, z), radius, charges });
+    this.holyStatues.push({ mesh: g, statueModel, pos: new THREE.Vector3(x, 0, z), radius, charges });
   }
 
   applyClientItemEffect(msg) {
@@ -596,6 +594,14 @@ export class ItemSystem {
       }
     } else {
       this.player.drunkRoll = 0;
+    }
+
+    // Animate deployed Holy Statues
+    if (this.holyStatues.length > 0) {
+      const nowSec = performance.now() * 0.001;
+      for (const st of this.holyStatues) {
+        if (st.statueModel) updateItemModel(st.statueModel, dt, nowSec);
+      }
     }
 
     // Microphone aura & volume meter

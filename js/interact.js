@@ -159,7 +159,7 @@ export class InteractionSystem {
     if (!root) return;
     let count = 0;
     root.traverse((child) => {
-      if (!child.isMesh || child.userData._isOutline || count > 14) return;
+      if (!child.isMesh || child.userData._isOutline || child.userData._skipOutline || count > 18) return;
       count++;
       if (child.geometry && !child.isInstancedMesh) {
         const outline = new THREE.Mesh(child.geometry, this.outlineMat);

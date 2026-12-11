@@ -274,8 +274,15 @@ export class HudManager {
     } else {
       this.el.challenge.textContent = i18n.t('hud.answerPhonePrompt');
     }
+    const heldName = d.heldItem
+      ? (d.heldItem.id
+        ? i18n.itemName(d.heldItem.id)
+        : (d.heldItem.kind === 'bat'
+          ? i18n.pick('Baseball Bat', '棒球棍')
+          : (d.heldItem.kind === 'ball' ? i18n.pick('Basketball', '篮球') : d.heldItem.name)))
+      : '';
     const heldLabel = d.heldItem
-      ? i18n.t('hud.holding', { name: d.heldItem.id ? i18n.itemName(d.heldItem.id) : d.heldItem.name })
+      ? i18n.t('hud.holding', { name: heldName })
       : i18n.t('hud.handsEmpty');
     this.el.held.textContent = heldLabel;
     this.el.btnMute.textContent = this.state.settings.muted ? '🔇' : '🔊';
