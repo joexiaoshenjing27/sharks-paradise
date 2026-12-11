@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
-import { MATS, createRoundedBoxGeometry, createHighResLathe, createCardFaceTexture, FONT_STACK } from '../../materials.js';
+import { MATS, createRoundedBoxGeometry, createRoundedCardMesh, createHighResLathe, createCardFaceTexture, FONT_STACK } from '../../materials.js';
 
 function createCardBackTexture() {
   const c = document.createElement('canvas');
@@ -169,7 +169,7 @@ export function buildBlackjackModel() {
   shoeGroup.rotation.y = -0.35;
   const shoeBody = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.13, 0.26, 0.012, 2), MATS.glass());
   shoeBody.position.y = 0.065;
-  const deckStack = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.095, 0.20), MATS.painted(0xf8fafc));
+  const deckStack = new THREE.Mesh(createRoundedBoxGeometry(0.10, 0.095, 0.20, 0.012, 3), MATS.ceramic(0xf8fafc));
   deckStack.position.set(0, 0.055, -0.01);
   shoeGroup.add(shoeBody, deckStack);
   group.add(shoeGroup);
@@ -217,28 +217,28 @@ export function buildBlackjackModel() {
     group.add(bracket);
   }
 
-  // 7. Cartoon Dealer NPC behind the table (z = -0.92, facing +Z)
+  // 7. Smooth Dealer NPC behind the table (z = -0.92, facing +Z)
   const dealer = new THREE.Group();
   dealer.position.set(0, 0, -0.92);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 20), MATS.painted(0x111827));
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 32), MATS.fabric(0x111827));
   torso.position.y = 1.12;
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.06), MATS.painted(0xf8fafc));
+  const shirt = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.34, 0.06, 0.02, 4), MATS.fabric(0xf8fafc));
   shirt.position.set(0, 1.16, 0.16);
-  const tie = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.03), MATS.painted(0xdc2626));
+  const tie = new THREE.Mesh(createRoundedBoxGeometry(0.09, 0.04, 0.03, 0.012, 3), MATS.glossyPlastic(0xdc2626));
   tie.position.set(0, 1.34, 0.19);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), MATS.painted(0xfde68a));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), MATS.fabric(0xfde68a));
   head.position.y = 1.54;
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.04, 20), MATS.painted(0x15803d));
+  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.04, 32), MATS.glossyPlastic(0x15803d));
   visor.position.set(0, 1.62, 0.04);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 18), MATS.painted(0x0f172a));
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 32), MATS.fabric(0x0f172a));
   legs.position.y = 0.42;
 
   const dealArmPivot = new THREE.Group();
   dealArmPivot.position.set(0.24, 1.30, 0.06);
-  const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.46, 14), MATS.painted(0x111827));
+  const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.38, 10, 22), MATS.fabric(0x111827));
   armMesh.position.set(0, -0.18, 0.14);
   armMesh.rotation.x = -0.7;
-  const handMesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 12), MATS.painted(0xfde68a));
+  const handMesh = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
   handMesh.position.set(0, -0.34, 0.30);
   dealArmPivot.add(armMesh, handMesh);
 
@@ -251,17 +251,13 @@ export function buildBlackjackModel() {
   group.add(cardLayer, chipLayer);
 
   const cardBackTex = createCardBackTexture();
-  const cardBackMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: cardBackTex, roughness: 0.45 }), false);
-  const cardEdgeMat = MATS.painted(0xf8fafc);
+  const cardBackMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: cardBackTex, roughness: 0.40 }), false);
+  const cardEdgeMat = MATS.ceramic(0xf8fafc);
 
   const createCardMesh = (rank, suit) => {
     const faceTex = createCardFaceTexture(rank, suit);
-    const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.45 }), false);
-    // BoxGeometry material order: +x, -x, +y (top/face-up), -y (bottom/back), +z, -z
-    const geo = new THREE.BoxGeometry(0.115, 0.003, 0.165);
-    const mesh = new THREE.Mesh(geo, [cardEdgeMat, cardEdgeMat, faceMat, cardBackMat, cardEdgeMat, cardEdgeMat]);
-    mesh.castShadow = true;
-    return mesh;
+    const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.38 }), false);
+    return createRoundedCardMesh(0.115, 0.165, 0.004, faceMat, cardBackMat, cardEdgeMat);
   };
 
   return {

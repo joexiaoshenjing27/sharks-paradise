@@ -264,7 +264,7 @@ function buildTaser() {
 
   // Side LED charge indicators (both sides)
   for (const side of [-1, 1]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.022, 0.10), arcMat);
+    const strip = new THREE.Mesh(createRoundedBoxGeometry(0.009, 0.022, 0.10, 0.003, 3), arcMat);
     strip.position.set(side * 0.045, 0.185, 0.02);
     markDecal(strip);
     g.add(strip);
@@ -272,15 +272,15 @@ function buildTaser() {
 
   // Twin steel electrode prongs + crackling cyan electric arc between them
   for (const sx of [-0.025, 0.025]) {
-    const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.072, 12), steelMat);
+    const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.072, 24), steelMat);
     prong.rotation.x = Math.PI / 2;
     prong.position.set(sx, 0.178, -0.178);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.016, 10), steelMat);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.007, 0.016, 20), steelMat);
     tip.rotation.x = -Math.PI / 2;
     tip.position.set(sx, 0.178, -0.220);
     g.add(prong, tip);
   }
-  const spark = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.052, 8), arcMat);
+  const spark = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.052, 20), arcMat);
   spark.rotation.z = Math.PI / 2;
   spark.position.set(0, 0.178, -0.205);
   markDecal(spark);
@@ -413,7 +413,7 @@ function buildGoldenChip() {
   // 8 crimson inlaid edge stripes around rim
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.026, 0.038), rimStripeMat);
+    const stripe = new THREE.Mesh(createRoundedBoxGeometry(0.028, 0.026, 0.038, 0.006, 3), rimStripeMat);
     stripe.position.set(Math.cos(a) * 0.136, Math.sin(a) * 0.136, 0);
     stripe.rotation.z = a;
     chipGroup.add(stripe);
@@ -639,9 +639,9 @@ function buildTimeMachine() {
 
   const handGroup = new THREE.Group();
   handGroup.position.set(0, 0.195, 0.044);
-  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.055, 0.006), brassMat);
+  const hourHand = new THREE.Mesh(createRoundedBoxGeometry(0.012, 0.055, 0.006, 0.002, 2), brassMat);
   hourHand.position.y = 0.022;
-  const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.082, 0.006), cyanGlow);
+  const minHand = new THREE.Mesh(createRoundedBoxGeometry(0.008, 0.082, 0.006, 0.002, 2), cyanGlow);
   minHand.position.y = 0.035;
   minHand.rotation.z = -0.8;
   markDecal(minHand);
@@ -649,9 +649,9 @@ function buildTimeMachine() {
   g.add(handGroup);
 
   // Top stopwatch crown + twin copper temporal antennas
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.038, 16), brassMat);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.038, 28), brassMat);
   crown.position.set(0, 0.335, 0);
-  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.007, 10, 20), brassMat);
+  const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.007, 14, 32), brassMat);
   crownRing.position.set(0, 0.365, 0);
   g.add(crown, crownRing);
 
@@ -1046,7 +1046,16 @@ function buildBonusDraw() {
     { x:  0.042, y: 0.135, z:  0.018, rz: -0.24, ry: -0.08 },
   ];
   for (const fc of fanConfigs) {
-    const stub = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.115, 0.014), materials);
+    const stub = new THREE.Group();
+    const core = new THREE.Mesh(createRoundedBoxGeometry(0.21, 0.115, 0.014, 0.004, 3), ticketEdge);
+    const faceF = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.105), ticketMat);
+    faceF.position.z = 0.0078;
+    const faceB = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.105), ticketMat);
+    faceB.rotation.y = Math.PI;
+    faceB.position.z = -0.0078;
+    markDecal(faceF);
+    markDecal(faceB);
+    stub.add(core, faceF, faceB);
     stub.position.set(fc.x, fc.y, fc.z);
     stub.rotation.set(-0.12, fc.ry, fc.rz);
     g.add(stub);
@@ -1124,7 +1133,7 @@ export function createItemModel(itemId, { mode = 'shelf', color = 0xeab308 } = {
     inner.rotation.y = SHELF_Y_ROTATION[itemId] ?? 0;
     // Invisible generous pickup hitbox so slim models are effortless to aim at
     const hitbox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.44, 0.42),
+      new THREE.CylinderGeometry(0.25, 0.25, 0.44, 12),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
     );
     hitbox.position.y = 0.22;

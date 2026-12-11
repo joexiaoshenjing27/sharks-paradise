@@ -81,18 +81,18 @@ export function buildMineSweeperModel() {
 
   // Floor mat
   const matMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(2.25, 0.015, 1.50),
-    MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x071512, roughness: 0.92 }), false)
+    createRoundedBoxGeometry(2.25, 0.016, 1.50, 0.006, 2),
+    MATS.fabric(0x071512)
   );
   matMesh.position.y = 0.008;
   group.add(matMesh);
 
-  const steelMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 }), false);
-  const darkMetalMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.5 }), false);
-  const trimMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.45, roughness: 0.3 }), false);
+  const steelMat = MATS.satinMetal(0x1e293b);
+  const darkMetalMat = MATS.satinMetal(0x0f172a);
+  const trimMat = MATS.neon(0x10b981, 0.85);
 
   // Main console pedestal
-  const body = new THREE.Mesh(createRoundedBoxGeometry(1.88, 0.90, 1.14, 0.04), steelMat);
+  const body = new THREE.Mesh(createRoundedBoxGeometry(1.88, 0.90, 1.14, 0.045, 4), steelMat);
   body.position.set(0, 0.46, 0);
   group.add(body);
 
@@ -102,16 +102,16 @@ export function buildMineSweeperModel() {
   deckGroup.rotation.x = 0.44;
   group.add(deckGroup);
 
-  const deckBase = new THREE.Mesh(createRoundedBoxGeometry(1.56, 0.08, 1.06, 0.03), darkMetalMat);
+  const deckBase = new THREE.Mesh(createRoundedBoxGeometry(1.56, 0.08, 1.06, 0.03, 4), darkMetalMat);
   deckGroup.add(deckBase);
-  const deckBorder = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.02, 1.10), trimMat);
+  const deckBorder = new THREE.Mesh(createRoundedBoxGeometry(1.60, 0.024, 1.10, 0.008, 3), trimMat);
   deckBorder.position.y = -0.02;
   deckGroup.add(deckBorder);
 
   // 5x5 physical pressure-plate tiles
   const tiles = [];
-  const gemGeo = new THREE.OctahedronGeometry(0.056, 0);
-  const mineGeo = new THREE.IcosahedronGeometry(0.052, 0);
+  const gemGeo = new THREE.OctahedronGeometry(0.056, 1);
+  const mineGeo = new THREE.IcosahedronGeometry(0.052, 2);
   const gemMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
     color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.95, roughness: 0.14, metalness: 0.35,
   }), false);
@@ -173,37 +173,37 @@ export function buildMineSweeperModel() {
     { count: 10, en: '10 MINES', zh: '10 颗雷', x: -0.08 },
   ];
   for (const md of mineDefs) {
-    const bez = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.024, 0.11), bezelMat);
+    const bez = new THREE.Mesh(createRoundedBoxGeometry(0.24, 0.024, 0.11, 0.008, 4), bezelMat);
     bez.position.set(md.x, 0.94, 0.56);
     group.add(bez);
     const offTex = createMsButtonTex(md.en, md.zh, '#1e293b', '#475569', '#cbd5e1');
     const onTex = createMsButtonTex(md.en, md.zh, '#047857', '#6ee7b7', '#ffffff');
     const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: offTex, emissive: 0x10b981, emissiveIntensity: 0.08, roughness: 0.35,
+      map: offTex, emissive: 0x10b981, emissiveIntensity: 0.08, roughness: 0.30,
     }), false);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.022, 0.092), mat);
+    const cap = new THREE.Mesh(createRoundedBoxGeometry(0.215, 0.022, 0.092, 0.007, 4), mat);
     cap.position.set(md.x, 0.956, 0.56);
     group.add(cap);
     mineButtons.push({ ...md, mesh: cap, mat, baseY: 0.956, offTex, onTex });
   }
 
   // CASH OUT physical button
-  const coBez = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.028, 0.12), bezelMat);
+  const coBez = new THREE.Mesh(createRoundedBoxGeometry(0.46, 0.028, 0.12, 0.009, 4), bezelMat);
   coBez.position.set(0.46, 0.94, 0.56);
   group.add(coBez);
   const coOffTex = createMsButtonTex('CASH OUT', '立即兑现', '#1e293b', '#475569', '#94a3b8');
   const coOnTex = createMsButtonTex('CASH OUT', '立即兑现', '#15803d', '#86efac', '#ffffff');
   const coMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-    map: coOffTex, emissive: 0x22c55e, emissiveIntensity: 0.08, roughness: 0.32,
+    map: coOffTex, emissive: 0x22c55e, emissiveIntensity: 0.08, roughness: 0.28,
   }), false);
-  const coCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.026, 0.10), coMat);
+  const coCap = new THREE.Mesh(createRoundedBoxGeometry(0.42, 0.026, 0.10, 0.009, 4), coMat);
   coCap.position.set(0.46, 0.958, 0.56);
   group.add(coCap);
   const cashoutButton = { mesh: coCap, mat: coMat, baseY: 0.958, offTex: coOffTex, onTex: coOnTex };
 
   // Upper tactical HUD screen mounted behind deck
   for (const px of [-0.56, 0.56]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.92, 12), steelMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.92, 24), steelMat);
     post.position.set(px, 1.38, -0.52);
     group.add(post);
   }

@@ -155,23 +155,23 @@ export function buildMoneyWheelModel() {
   // Pull handle on right rim
   const pullHandleGroup = new THREE.Group();
   pullHandleGroup.position.set(0.84, wheelCenterY - 0.08, wheelZ + 0.02);
-  const hBracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.06), MATS.chrome());
-  const hGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 18), MATS.painted(0x16a34a));
+  const hBracket = new THREE.Mesh(createRoundedBoxGeometry(0.12, 0.06, 0.06, 0.016, 4), MATS.chrome());
+  const hGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 28), MATS.glossyPlastic(0x16a34a));
   hGrip.rotation.x = Math.PI / 2;
   hGrip.position.set(0.06, 0, 0.08);
-  const hBall = new THREE.Mesh(new THREE.SphereGeometry(0.042, 18, 14), MATS.gold());
+  const hBall = new THREE.Mesh(new THREE.SphereGeometry(0.042, 26, 20), MATS.gold());
   hBall.position.set(0.06, 0, 0.19);
   pullHandleGroup.add(hBracket, hGrip, hBall);
   group.add(pullHandleGroup);
 
   // Hinged top clapper
-  const clapperMount = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.10, 0.12, 0.02, 2), MATS.gold());
+  const clapperMount = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.10, 0.12, 0.025, 4), MATS.gold());
   clapperMount.position.set(0, 2.20, wheelZ + 0.04);
   group.add(clapperMount);
 
   const clapperPivot = new THREE.Group();
   clapperPivot.position.set(0, 2.16, wheelZ + 0.07);
-  const blade = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 4), MATS.painted(0xfacc15));
+  const blade = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 24), MATS.glossyPlastic(0xfacc15));
   blade.rotation.z = Math.PI;
   blade.position.y = -0.09;
   clapperPivot.add(blade);

@@ -127,7 +127,7 @@ export function buildSlotsModel() {
   upperBody.castShadow = true;
 
   // Recessed dark reel bay
-  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.52, 0.34), MATS.painted(0x090d1a));
+  const bayBack = new THREE.Mesh(createRoundedBoxGeometry(0.92, 0.52, 0.34, 0.025, 3), MATS.painted(0x090d1a));
   bayBack.position.set(0, 1.24, 0.14);
 
   // 2 Decorative Egyptian Side Pillars with Lotus Capitals
@@ -183,37 +183,37 @@ export function buildSlotsModel() {
     roughness: 0.3,
     metalness: 0.0,
   }), false);
-  const paylineBar = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.012, 0.012), paylineMat);
+  const paylineBar = new THREE.Mesh(createRoundedBoxGeometry(0.92, 0.014, 0.014, 0.005, 3), paylineMat);
   paylineBar.position.set(0, 1.24, 0.382);
   group.add(paylineBar);
 
   // 3. Long Side Lever with Red Ball Grip (right side, draggable down)
-  const leverMount = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.10, 20), MATS.gold());
+  const leverMount = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.10, 32), MATS.gold());
   leverMount.rotation.z = Math.PI / 2;
   leverMount.position.set(0.64, 1.05, 0.12);
   group.add(leverMount);
 
   const leverPivot = new THREE.Group();
   leverPivot.position.set(0.69, 1.05, 0.12);
-  const leverArm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.56, 16), MATS.chrome());
+  const leverArm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.56, 28), MATS.chrome());
   leverArm.position.set(0.04, 0.26, 0);
   const leverGrip = new THREE.Mesh(
-    new THREE.SphereGeometry(0.062, 22, 16),
-    MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.28, metalness: 0.05 }), false)
+    new THREE.SphereGeometry(0.062, 32, 24),
+    MATS.carPaint(0xdc2626)
   );
   leverGrip.position.set(0.04, 0.56, 0);
   leverPivot.add(leverArm, leverGrip);
   group.add(leverPivot);
 
   // 4. Bottom Coin Tray + Pool of Real 3D Golden Coins
-  const trayBase = new THREE.Mesh(createRoundedBoxGeometry(0.84, 0.06, 0.28, 0.015, 2), MATS.brushedSteel());
+  const trayBase = new THREE.Mesh(createRoundedBoxGeometry(0.84, 0.06, 0.28, 0.015, 3), MATS.brushedSteel());
   trayBase.position.set(0, 0.44, 0.48);
-  const trayFrontLip = new THREE.Mesh(createRoundedBoxGeometry(0.84, 0.09, 0.04, 0.01, 2), MATS.gold());
+  const trayFrontLip = new THREE.Mesh(createRoundedBoxGeometry(0.84, 0.09, 0.04, 0.012, 3), MATS.gold());
   trayFrontLip.position.set(0, 0.48, 0.60);
   group.add(trayBase, trayFrontLip);
 
   const coinPool = [];
-  const coinGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.006, 16);
+  const coinGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.006, 28);
   for (let i = 0; i < 24; i++) {
     const coin = new THREE.Mesh(coinGeo, MATS.gold());
     coin.visible = false;

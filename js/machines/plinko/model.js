@@ -63,7 +63,7 @@ export function buildPlinkoModel() {
   const topPegY = 2.02;
   const rowStepY = 0.125;
   const pegZ = 0.105;
-  const pegGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.07, 14);
+  const pegGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.07, 24);
   const pegRows = [];
 
   for (let r = 0; r < PLINKO_ROWS; r++) {
@@ -101,20 +101,20 @@ export function buildPlinkoModel() {
       emissiveIntensity: 0.35,
       roughness: 0.4,
     }), false);
-    const binMesh = new THREE.Mesh(new THREE.BoxGeometry(pegSpacingX - 0.014, 0.13, 0.07), mat);
+    const binMesh = new THREE.Mesh(createRoundedBoxGeometry(pegSpacingX - 0.014, 0.13, 0.07, 0.012, 3), mat);
     binMesh.position.set(bx, binY, 0.105);
     group.add(binMesh);
     bins.push({ mesh: binMesh, mat, lbl, x: bx, y: binY, flash: 0 });
   }
 
   // Top Sliding Dropper Carriage
-  const dropper = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.08, 0.09, 0.015, 2), MATS.gold());
+  const dropper = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.08, 0.09, 0.018, 4), MATS.gold());
   dropper.position.set(0, 2.15, 0.105);
   group.add(dropper);
 
   // Real 3D Glowing Golden Plinko Ball
   const ball = new THREE.Mesh(
-    new THREE.SphereGeometry(0.032, 20, 16),
+    new THREE.SphereGeometry(0.032, 28, 22),
     MATS.registerMaterial(new THREE.MeshStandardMaterial({
       color: 0xfde047,
       emissive: 0xf59e0b,

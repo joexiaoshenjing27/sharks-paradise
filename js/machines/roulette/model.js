@@ -186,13 +186,13 @@ export function buildRouletteModel() {
   // 37 Colored Pocket Wells + 37 Radial Metallic Frets
   const count = ROULETTE_WHEEL.length;
   const pocketStep = (Math.PI * 2) / count;
-  const fretGeo = new THREE.BoxGeometry(0.058, 0.018, 0.004);
+  const fretGeo = createRoundedBoxGeometry(0.058, 0.018, 0.005, 0.0015, 2);
   const pocketMats = {
-    green: MATS.painted(0x15803d),
-    red:   MATS.painted(0xb91c1c),
-    black: MATS.painted(0x0f172a),
+    green: MATS.glossyPlastic(0x15803d),
+    red:   MATS.glossyPlastic(0xb91c1c),
+    black: MATS.glossyPlastic(0x0f172a),
   };
-  const wellGeo = new THREE.BoxGeometry(0.048, 0.008, 0.020);
+  const wellGeo = createRoundedBoxGeometry(0.048, 0.008, 0.020, 0.002, 2);
   for (let i = 0; i < count; i++) {
     const a = i * pocketStep;
     const fretA = a + pocketStep / 2;
@@ -216,19 +216,19 @@ export function buildRouletteModel() {
   rotor.add(cone, finial);
 
   for (let i = 0; i < 4; i++) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 12), MATS.chrome());
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 20), MATS.chrome());
     arm.rotation.z = Math.PI / 2;
     arm.rotation.y = (i * Math.PI) / 2;
     arm.position.y = 0.095;
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 10), MATS.chrome());
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.011, 20, 16), MATS.chrome());
     knob.position.set(Math.cos((i * Math.PI) / 2) * 0.06, 0.095, Math.sin((i * Math.PI) / 2) * 0.06);
     rotor.add(arm, knob);
   }
 
   // Ivory Ball
   const ball = new THREE.Mesh(
-    new THREE.SphereGeometry(0.0155, 20, 16),
-    MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.25, metalness: 0.0 }), false)
+    new THREE.SphereGeometry(0.0155, 28, 22),
+    MATS.ceramic(0xfefce8)
   );
   ball.position.set(0.35, 0.14, 0);
   bowlGroup.add(ball);
@@ -244,7 +244,7 @@ export function buildRouletteModel() {
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }), false);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.006, d), mat);
+    const mesh = new THREE.Mesh(createRoundedBoxGeometry(w, 0.007, d, 0.0025, 2), mat);
     mesh.position.set(x, 0.902, z);
     group.add(mesh);
     feltSpots.push({ id, enLabel, zhLabel, mesh, mat, x, z, w, d });
@@ -299,10 +299,10 @@ export function buildRouletteModel() {
   chipRackGroup.position.set(0.72, 0.905, 0.44);
   const rackTray = new THREE.Mesh(createRoundedBoxGeometry(0.46, 0.025, 0.12, 0.008, 2), MATS.lacqueredWood('walnut'));
   chipRackGroup.add(rackTray);
-  const rackChipGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.007, 18);
+  const rackChipGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.007, 28);
   const rackColors = [0xdc2626, 0x2563eb, 0x16a34a, 0xfacc15, 0x9333ea];
   rackColors.forEach((hex, colIdx) => {
-    const cm = MATS.painted(hex);
+    const cm = MATS.glossyPlastic(hex);
     for (let h = 0; h < 6; h++) {
       const ch = new THREE.Mesh(rackChipGeo, cm);
       ch.position.set(-0.16 + colIdx * 0.08, 0.016 + h * 0.0075, 0);
@@ -315,52 +315,52 @@ export function buildRouletteModel() {
   const dollyProfile = [
     [0.024, 0.0], [0.022, 0.012], [0.011, 0.032], [0.014, 0.058], [0.018, 0.072], [0.004, 0.082],
   ];
-  const dolly = new THREE.Mesh(createHighResLathe(dollyProfile, 24), MATS.glass());
+  const dolly = new THREE.Mesh(createHighResLathe(dollyProfile, 36), MATS.glass());
   dolly.position.set(-0.24, 0.902, -0.30);
   group.add(dolly);
 
-  // 7. Cartoon Dealer NPC at wheel end (standing at x = -1.46, facing +X)
+  // 7. Smooth Dealer NPC at wheel end (standing at x = -1.46, facing +X)
   const dealer = new THREE.Group();
   dealer.position.set(-1.46, 0, 0);
   dealer.rotation.y = Math.PI / 2;
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 20), MATS.painted(0x111827));
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 32), MATS.fabric(0x111827));
   torso.position.y = 1.12;
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.06), MATS.painted(0xf8fafc));
+  const shirt = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.36, 0.06, 0.02, 4), MATS.fabric(0xf8fafc));
   shirt.position.set(0, 1.16, 0.16);
-  const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.045, 0.03), MATS.painted(0xdc2626));
+  const bowtie = new THREE.Mesh(createRoundedBoxGeometry(0.10, 0.045, 0.03, 0.012, 3), MATS.glossyPlastic(0xdc2626));
   bowtie.position.set(0, 1.34, 0.19);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 18), MATS.painted(0x0f172a));
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 32), MATS.fabric(0x0f172a));
   legs.position.y = 0.42;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 22, 18), MATS.painted(0xfde68a));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), MATS.fabric(0xfde68a));
   head.position.y = 1.54;
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.04, 20), MATS.painted(0x15803d));
+  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.04, 32), MATS.glossyPlastic(0x15803d));
   visor.position.set(0, 1.62, 0.04);
 
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(-0.22, 1.32, 0.05);
-  const rArm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.46, 14), MATS.painted(0x111827));
+  const rArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.38, 10, 22), MATS.fabric(0x111827));
   rArm.position.set(0, -0.20, 0.12);
   rArm.rotation.x = -0.6;
-  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), MATS.painted(0xfde68a));
+  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
   rHand.position.set(0, -0.38, 0.26);
   rightArmPivot.add(rArm, rHand);
 
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(0.22, 1.32, 0.05);
-  const lArm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.46, 14), MATS.painted(0x111827));
+  const lArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.38, 10, 22), MATS.fabric(0x111827));
   lArm.position.set(0, -0.20, 0.12);
   lArm.rotation.x = -0.6;
-  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 12), MATS.painted(0xfde68a));
+  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
   lHand.position.set(0, -0.38, 0.26);
 
   // Brass-tipped croupier rake attached to left hand
   const rakeGroup = new THREE.Group();
   rakeGroup.position.set(0, -0.38, 0.26);
-  const rakeStick = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.95, 10), MATS.lacqueredWood('walnut'));
+  const rakeStick = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.95, 20), MATS.lacqueredWood('walnut'));
   rakeStick.rotation.x = Math.PI / 2;
   rakeStick.position.z = 0.46;
-  const rakeHead = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.032, 0.018), MATS.gold());
+  const rakeHead = new THREE.Mesh(createRoundedBoxGeometry(0.20, 0.032, 0.018, 0.006, 3), MATS.gold());
   rakeHead.position.z = 0.94;
   rakeGroup.add(rakeStick, rakeHead);
   rakeGroup.visible = false;

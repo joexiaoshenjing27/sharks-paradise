@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
-import { MATS, createRoundedBoxGeometry, createHighResLathe, createCardFaceTexture, FONT_STACK } from '../../materials.js';
+import { MATS, createRoundedBoxGeometry, createRoundedCardMesh, createHighResLathe, createCardFaceTexture, FONT_STACK } from '../../materials.js';
 import { BAC_SPOTS } from './logic.js';
 
 function createBacCardBackMat() {
@@ -172,7 +172,7 @@ export function buildBaccaratModel() {
   const shoe = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.13, 0.28, 0.012, 2), MATS.glass());
   shoe.position.set(0.76, 0.965, -0.22);
   shoe.rotation.y = -0.35;
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.095, 0.22), MATS.painted(0xf8fafc));
+  const deck = new THREE.Mesh(createRoundedBoxGeometry(0.10, 0.095, 0.22, 0.012, 3), MATS.ceramic(0xf8fafc));
   deck.position.set(0.76, 0.955, -0.22);
   deck.rotation.y = -0.35;
   const discard = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.11, 0.18, 0.01, 2), MATS.glass());
@@ -204,30 +204,30 @@ export function buildBaccaratModel() {
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }), false);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.008, 0.18), mat);
+    const mesh = new THREE.Mesh(createRoundedBoxGeometry(0.50, 0.010, 0.18, 0.004, 3), mat);
     mesh.position.set(xs[idx], 0.903, 0.30);
     group.add(mesh);
     betSpots.push({ id: meta.id, en: meta.en, zh: meta.zh, mesh, mat, x: xs[idx], z: 0.30 });
   });
 
-  // Cartoon Tuxedo Dealer NPC behind table
+  // Smooth Tuxedo Dealer NPC behind table
   const dealer = new THREE.Group();
   dealer.position.set(0, 0, -0.92);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 20), MATS.painted(0x111827));
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 32), MATS.fabric(0x111827));
   torso.position.y = 1.12;
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.06), MATS.painted(0xf8fafc));
+  const shirt = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.34, 0.06, 0.02, 4), MATS.fabric(0xf8fafc));
   shirt.position.set(0, 1.16, 0.16);
-  const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.03), MATS.painted(0xfacc15));
+  const bowtie = new THREE.Mesh(createRoundedBoxGeometry(0.09, 0.04, 0.03, 0.012, 3), MATS.gold());
   bowtie.position.set(0, 1.34, 0.19);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 18), MATS.painted(0x0f172a));
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 32), MATS.fabric(0x0f172a));
   legs.position.y = 0.42;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), MATS.painted(0xfde68a));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), MATS.fabric(0xfde68a));
   head.position.y = 1.54;
   const dealArm = new THREE.Group();
   dealArm.position.set(0.24, 1.30, 0.06);
-  const armM = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.46, 14), MATS.painted(0x111827));
+  const armM = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.38, 10, 22), MATS.fabric(0x111827));
   armM.position.set(0, -0.18, 0.14); armM.rotation.x = -0.7;
-  const handM = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 12), MATS.painted(0xfde68a));
+  const handM = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
   handM.position.set(0, -0.34, 0.30);
   dealArm.add(armM, handM);
   dealer.add(legs, torso, shirt, bowtie, head, dealArm);
@@ -238,17 +238,12 @@ export function buildBaccaratModel() {
   group.add(cardLayer, chipLayer);
 
   const backMat = createBacCardBackMat();
-  const edgeMat = MATS.painted(0xf8fafc);
+  const edgeMat = MATS.ceramic(0xf8fafc);
   const createCardMesh = (rank, suit) => {
     const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: createCardFaceTexture(rank, suit), roughness: 0.42,
+      map: createCardFaceTexture(rank, suit), roughness: 0.38,
     }), false);
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.115, 0.003, 0.165),
-      [edgeMat, edgeMat, faceMat, backMat, edgeMat, edgeMat]
-    );
-    mesh.castShadow = true;
-    return mesh;
+    return createRoundedCardMesh(0.115, 0.165, 0.004, faceMat, backMat, edgeMat);
   };
 
   return {

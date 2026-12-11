@@ -85,47 +85,47 @@ export function buildDragonTowerModel() {
 
   // Floor mat
   const matMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(2.15, 0.015, 1.45),
-    MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x1c0b0e, roughness: 0.92 }), false)
+    createRoundedBoxGeometry(2.15, 0.016, 1.45, 0.006, 2),
+    MATS.fabric(0x1c0b0e)
   );
   matMesh.position.y = 0.008;
   group.add(matMesh);
 
-  const lacquerMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x5c1118, roughness: 0.34, metalness: 0.18 }), false);
-  const darkStoneMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x1e1b24, roughness: 0.72, metalness: 0.15 }), false);
-  const goldMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.85 }), false);
+  const lacquerMat = MATS.carPaint(0x5c1118);
+  const darkStoneMat = MATS.marble('#1e1b24', '#475569');
+  const goldMat = MATS.gold();
 
   // Lower cabinet base (0.90m high)
-  const base = new THREE.Mesh(createRoundedBoxGeometry(1.80, 0.90, 1.08, 0.04), lacquerMat);
+  const base = new THREE.Mesh(createRoundedBoxGeometry(1.80, 0.90, 1.08, 0.045, 4), lacquerMat);
   base.position.set(0, 0.46, 0);
   group.add(base);
 
   // Control ledge extending slightly forward at hand height (~0.94m)
-  const ledge = new THREE.Mesh(createRoundedBoxGeometry(1.86, 0.12, 0.42, 0.025), darkStoneMat);
+  const ledge = new THREE.Mesh(createRoundedBoxGeometry(1.86, 0.12, 0.42, 0.03, 4), darkStoneMat);
   ledge.position.set(0, 0.92, 0.44);
   group.add(ledge);
 
   // Tower back wall & carved pagoda columns
-  const backWall = new THREE.Mesh(createRoundedBoxGeometry(1.72, 1.44, 0.24, 0.03), darkStoneMat);
+  const backWall = new THREE.Mesh(createRoundedBoxGeometry(1.72, 1.44, 0.24, 0.035, 4), darkStoneMat);
   backWall.position.set(0, 1.60, -0.32);
   group.add(backWall);
 
   // Twin gold/crimson side pillars
   for (const px of [-0.82, 0.82]) {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.50, 16), lacquerMat);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.50, 32), lacquerMat);
     pillar.position.set(px, 1.62, -0.22);
     group.add(pillar);
-    const ringTop = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.015, 10, 18), goldMat);
+    const ringTop = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.015, 14, 32), goldMat);
     ringTop.rotation.x = Math.PI * 0.5;
     ringTop.position.set(px, 2.28, -0.22);
     group.add(ringTop);
   }
 
   // Pagoda cornice roof beam
-  const roof = new THREE.Mesh(createRoundedBoxGeometry(1.94, 0.12, 0.48, 0.03), lacquerMat);
+  const roof = new THREE.Mesh(createRoundedBoxGeometry(1.94, 0.12, 0.48, 0.035, 4), lacquerMat);
   roof.position.set(0, 2.36, -0.24);
   group.add(roof);
-  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.03, 0.50), goldMat);
+  const roofTrim = new THREE.Mesh(createRoundedBoxGeometry(1.98, 0.035, 0.50, 0.012, 3), goldMat);
   roofTrim.position.set(0, 2.31, -0.24);
   group.add(roofTrim);
 
@@ -147,9 +147,9 @@ export function buildDragonTowerModel() {
   group.add(tileWall);
 
   const tiles = []; // [row][col]
-  const eggGeo = new THREE.SphereGeometry(0.052, 16, 14);
+  const eggGeo = new THREE.SphereGeometry(0.052, 28, 22);
   eggGeo.scale(0.85, 1.25, 0.85);
-  const bombGeo = new THREE.DodecahedronGeometry(0.054, 0);
+  const bombGeo = new THREE.IcosahedronGeometry(0.054, 2);
 
   const eggMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
     color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.75, roughness: 0.22, metalness: 0.72,
@@ -172,8 +172,8 @@ export function buildDragonTowerModel() {
 
       // Recessed alcove behind tile
       const alcove = new THREE.Mesh(
-        new THREE.BoxGeometry(0.21, 0.145, 0.06),
-        MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x09070c, roughness: 0.85 }), false)
+        createRoundedBoxGeometry(0.21, 0.145, 0.06, 0.012, 3),
+        MATS.painted(0x09070c)
       );
       alcove.position.z = -0.02;
       cellGroup.add(alcove);
@@ -224,30 +224,30 @@ export function buildDragonTowerModel() {
   ];
 
   for (const d of diffDefs) {
-    const bez = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.026, 0.11), bezelMat);
+    const bez = new THREE.Mesh(createRoundedBoxGeometry(0.24, 0.026, 0.11, 0.008, 4), bezelMat);
     bez.position.set(d.x, 0.985, 0.44);
     group.add(bez);
     const offTex = createDtButtonTex(d.en, d.zh, '#1e293b', '#64748b', '#cbd5e1');
     const onTex = createDtButtonTex(d.en, d.zh, '#b45309', '#fde047', '#ffffff');
     const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: offTex, emissive: 0xf59e0b, emissiveIntensity: 0.08, roughness: 0.35,
+      map: offTex, emissive: 0xf59e0b, emissiveIntensity: 0.08, roughness: 0.30,
     }), false);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.024, 0.092), mat);
+    const cap = new THREE.Mesh(createRoundedBoxGeometry(0.215, 0.024, 0.092, 0.007, 4), mat);
     cap.position.set(d.x, 1.002, 0.44);
     group.add(cap);
     diffButtons.push({ ...d, mesh: cap, mat, baseY: 1.002, offTex, onTex });
   }
 
   // CASH OUT physical button on right side of ledge
-  const coBez = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.13), bezelMat);
+  const coBez = new THREE.Mesh(createRoundedBoxGeometry(0.46, 0.03, 0.13, 0.009, 4), bezelMat);
   coBez.position.set(0.46, 0.985, 0.44);
   group.add(coBez);
   const coOffTex = createDtButtonTex('CASH OUT', '立即兑现', '#1e293b', '#475569', '#94a3b8');
   const coOnTex = createDtButtonTex('CASH OUT', '立即兑现', '#15803d', '#86efac', '#ffffff');
   const coMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-    map: coOffTex, emissive: 0x22c55e, emissiveIntensity: 0.08, roughness: 0.32,
+    map: coOffTex, emissive: 0x22c55e, emissiveIntensity: 0.08, roughness: 0.28,
   }), false);
-  const coCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.028, 0.11), coMat);
+  const coCap = new THREE.Mesh(createRoundedBoxGeometry(0.42, 0.028, 0.11, 0.009, 4), coMat);
   coCap.position.set(0.46, 1.004, 0.44);
   group.add(coCap);
   const cashoutButton = { mesh: coCap, mat: coMat, baseY: 1.004, offTex: coOffTex, onTex: coOnTex };

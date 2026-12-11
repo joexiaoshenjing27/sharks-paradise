@@ -71,14 +71,20 @@ function heightCanvasToNormalTexture(heightCanvas, strength = 2.0, repeatX = 1, 
   return wrapTexture(outCanvas, repeatX, repeatY, false);
 }
 
+const _roundedBoxCache = new Map();
+
 /**
- * High-detail rounded bevelled box geometry using ExtrudeGeometry.
- * Eliminates sharp-cornered boxes across cabinets, frames, keypads, and props.
+ * High-detail rounded bevelled box geometry using ExtrudeGeometry (cached by quantized dims).
+ * Eliminates sharp-cornered BoxGeometry primitives across cabinets, frames, keypads, architecture, and props.
  */
-export function createRoundedBoxGeometry(w, h, d, radius = 0.04, bevelSegments = 4) {
-  const r = Math.min(radius, w * 0.24, h * 0.24, d * 0.24);
-  const innerW = Math.max(0.002, w - r * 2);
-  const innerH = Math.max(0.002, h - r * 2);
+export function createRoundedBoxGeometry(w, h, d, radius = 0.04, bevelSegments = 5) {
+  const minDim = Math.max(0.004, Math.min(w, h, d));
+  const r = Math.max(0.001, Math.min(radius, minDim * 0.34));
+  const key = `${w.toFixed(4)}_${h.toFixed(4)}_${d.toFixed(4)}_${r.toFixed(4)}_${bevelSegments}`;
+  if (_roundedBoxCache.has(key)) return _roundedBoxCache.get(key);
+
+  const innerW = Math.max(0.001, w - r * 2);
+  const innerH = Math.max(0.001, h - r * 2);
   const hw = innerW / 2;
   const hh = innerH / 2;
 
@@ -89,7 +95,7 @@ export function createRoundedBoxGeometry(w, h, d, radius = 0.04, bevelSegments =
   shape.lineTo(-hw, hh);
   shape.closePath();
 
-  const extrudeDepth = Math.max(0.002, d - r * 2);
+  const extrudeDepth = Math.max(0.001, d - r * 2);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: extrudeDepth,
     bevelEnabled: true,
@@ -97,11 +103,106 @@ export function createRoundedBoxGeometry(w, h, d, radius = 0.04, bevelSegments =
     steps: 1,
     bevelSize: r,
     bevelThickness: r,
-    curveSegments: 12,
+    curveSegments: 14,
   });
   geo.center();
   geo.computeVertexNormals();
+
+  // Normalize box-projected 0..1 UVs (matching BoxGeometry orientation on all 6 faces)
+  // so canvas textures (buttons, felt zones, checkerboards, signs) map cleanly without distortion.
+  const posAttr = geo.attributes.position;
+  const normAttr = geo.attributes.normal;
+  const uvAttr = geo.attributes.uv;
+  if (posAttr && normAttr && uvAttr) {
+    const invW = 1 / Math.max(0.0001, w);
+    const invH = 1 / Math.max(0.0001, h);
+    const invD = 1 / Math.max(0.0001, d);
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+      const nx = normAttr.getX(i);
+      const ny = normAttr.getY(i);
+      const nz = normAttr.getZ(i);
+      const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+      let u, v;
+      if (ay >= ax && ay >= az) {
+        u = x * invW + 0.5;
+        v = ny > 0 ? (0.5 - z * invD) : (0.5 + z * invD);
+      } else if (az >= ax) {
+        u = nz > 0 ? (x * invW + 0.5) : (0.5 - x * invW);
+        v = y * invH + 0.5;
+      } else {
+        u = nx > 0 ? (0.5 - z * invD) : (z * invD + 0.5);
+        v = y * invH + 0.5;
+      }
+      uvAttr.setXY(i, u, v);
+    }
+    uvAttr.needsUpdate = true;
+  }
+
+  _roundedBoxCache.set(key, geo);
   return geo;
+}
+
+/**
+ * Bevelled rounded-corner playing card mesh (replaces sharp BoxGeometry cards).
+ * Top (+Y) displays faceMat; bottom (-Y) displays backMat.
+ */
+export function createRoundedCardMesh(w, d, thickness, faceMat, backMat, edgeMat = null) {
+  const card = new THREE.Group();
+  const r = Math.min(w, d) * 0.085;
+  const core = new THREE.Mesh(
+    createRoundedBoxGeometry(w, thickness, d, Math.min(thickness * 0.4, 0.0018), 2),
+    edgeMat || MATS.ceramic(0xf8fafc)
+  );
+  core.castShadow = true;
+  card.add(core);
+
+  const faceGeo = new THREE.PlaneGeometry(w - r * 0.35, d - r * 0.35);
+  const topFace = new THREE.Mesh(faceGeo, faceMat);
+  topFace.rotation.x = -Math.PI / 2;
+  topFace.position.y = thickness * 0.5 + 0.0007;
+  const botFace = new THREE.Mesh(faceGeo, backMat);
+  botFace.rotation.x = Math.PI / 2;
+  botFace.position.y = -thickness * 0.5 - 0.0007;
+  card.add(topFace, botFace);
+  return card;
+}
+
+/**
+ * Bevelled glossy rounded casino die (replaces sharp BoxGeometry dice).
+ * faceMats order matches BoxGeometry: [+X, -X, +Y, -Y, +Z, -Z].
+ */
+export function createRoundedDieMesh(size, faceMats, bodyMat = null) {
+  const die = new THREE.Group();
+  const body = new THREE.Mesh(
+    createRoundedBoxGeometry(size, size, size, size * 0.18, 4),
+    bodyMat || MATS.glossyPlastic(0xb91c1c)
+  );
+  body.castShadow = true;
+  die.add(body);
+
+  const faceSize = size * 0.74;
+  const half = size * 0.5 + 0.0008;
+  const planeGeo = new THREE.PlaneGeometry(faceSize, faceSize);
+  const placements = [
+    { pos: [half, 0, 0],  rot: [0, Math.PI / 2, 0] },  // +X
+    { pos: [-half, 0, 0], rot: [0, -Math.PI / 2, 0] }, // -X
+    { pos: [0, half, 0],  rot: [-Math.PI / 2, 0, 0] }, // +Y
+    { pos: [0, -half, 0], rot: [Math.PI / 2, 0, 0] },  // -Y
+    { pos: [0, 0, half],  rot: [0, 0, 0] },            // +Z
+    { pos: [0, 0, -half], rot: [0, Math.PI, 0] },      // -Z
+  ];
+  placements.forEach((p, i) => {
+    const fm = faceMats[i];
+    if (!fm) return;
+    const f = new THREE.Mesh(planeGeo, fm);
+    f.position.set(...p.pos);
+    f.rotation.set(...p.rot);
+    die.add(f);
+  });
+  return die;
 }
 
 /**
@@ -112,6 +213,154 @@ export function createHighResLathe(points2D, segments = 56) {
   const geo = new THREE.LatheGeometry(pts, segments);
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Procedural fine grain normal map for matte/satin painted surfaces, stucco, concrete, and turf.
+ */
+export function createMicroGrainNormalMap(strength = 1.1, repeatX = 4, repeatY = 4) {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 4200; i++) {
+    const x = (i * 59) % 128;
+    const y = (i * 101) % 128;
+    const v = 92 + ((i * 37) % 72);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  return heightCanvasToNormalTexture(c, strength, repeatX, repeatY);
+}
+
+/**
+ * Procedural lush outdoor grass lawn albedo + turf normal map.
+ */
+export function createGrassMaps(repeat = 26) {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#2d8a4e';
+  ctx.fillRect(0, 0, 256, 256);
+  const shades = ['#349e58', '#257540', '#38a85c', '#206c39', '#42b665'];
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.floor(rand() * 256);
+    const y = Math.floor(rand() * 256);
+    ctx.fillStyle = shades[i % shades.length];
+    ctx.fillRect(x, y, 2, 3 + (i % 3));
+  }
+  const map = wrapTexture(c, repeat, repeat, true);
+  const normalMap = createMicroGrainNormalMap(1.3, repeat, repeat);
+  return { map, normalMap };
+}
+
+/**
+ * Procedural asphalt road surface albedo + aggregate normal map.
+ */
+export function createAsphaltMaps(repeatX = 18, repeatY = 3) {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#2a3342';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 7200; i++) {
+    const x = (i * 61) % 256;
+    const y = (i * 127) % 256;
+    const v = 32 + ((i * 23) % 34);
+    ctx.fillStyle = `rgb(${v},${v + 4},${v + 10})`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+  const map = wrapTexture(c, repeatX, repeatY, true);
+  const normalMap = createMicroGrainNormalMap(2.1, repeatX, repeatY);
+  return { map, normalMap };
+}
+
+/**
+ * Procedural corrugated cardboard albedo + fluted ridge normal map.
+ */
+export function createCardboardMaps(repeat = 2) {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#b9834e';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y++) {
+    const ridge = Math.sin(y * 0.65) * 0.5 + 0.5;
+    ctx.fillStyle = ridge > 0.5 ? 'rgba(255,225,180,0.08)' : 'rgba(65,35,10,0.12)';
+    ctx.fillRect(0, y, 256, 1);
+  }
+  for (let i = 0; i < 2200; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,240,210,0.05)' : 'rgba(55,30,10,0.06)';
+    ctx.fillRect((i * 43) % 256, (i * 97) % 256, 3, 1);
+  }
+  // Packing tape strip along middle
+  ctx.fillStyle = 'rgba(217, 179, 120, 0.42)';
+  ctx.fillRect(0, 114, 256, 28);
+  const map = wrapTexture(c, repeat, repeat, true);
+
+  const hc = makeCanvas(128, 128);
+  const hctx = hc.getContext('2d');
+  for (let y = 0; y < 128; y++) {
+    const v = Math.round(128 + Math.sin(y * 0.9) * 32);
+    hctx.fillStyle = `rgb(${v},${v},${v})`;
+    hctx.fillRect(0, y, 128, 1);
+  }
+  const normalMap = heightCanvasToNormalTexture(hc, 1.4, repeat, repeat);
+  return { map, normalMap };
+}
+
+/**
+ * Procedural water ripple normal map.
+ */
+export function createWaterNormalMap(repeat = 3) {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const w1 = Math.sin(x * 0.196 + Math.sin(y * 0.098) * 1.4);
+      const w2 = Math.cos(y * 0.245 + Math.cos(x * 0.147) * 1.2);
+      const v = Math.round(128 + (w1 + w2) * 38);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return heightCanvasToNormalTexture(c, 1.8, repeat, repeat);
+}
+
+/**
+ * Procedural brushed hazard-stripe industrial metal albedo + brushed normal map.
+ */
+export function createHazardMetalMaps(repeat = 2) {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#18181b';
+  for (let i = -256; i < 512; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 24, 0);
+    ctx.lineTo(i - 232, 256);
+    ctx.lineTo(i - 256, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Subtle metallic wear scratches
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 47) % 256;
+    const y = (i * 83) % 256;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo((x + 28) % 256, y + (i % 5) - 2);
+    ctx.stroke();
+  }
+  const map = wrapTexture(c, repeat, repeat, true);
+  const { normalMap, roughnessMap } = createBrushedMetalMaps(repeat);
+  return { map, normalMap, roughnessMap };
 }
 
 /**
@@ -571,10 +820,14 @@ class MaterialLibrary {
   }
 
   marble(base = '#e2e8f0', vein = '#94a3b8') {
-    return this.get(`marble_${base}_${vein}`, () => new THREE.MeshStandardMaterial({
+    return this.get(`marble_${base}_${vein}`, () => new THREE.MeshPhysicalMaterial({
       map: createMarbleTexture(base, vein, 2),
-      roughness: CONFIG.RENDER.ROUGHNESS.marble,
+      normalMap: createMicroGrainNormalMap(0.45, 2, 2),
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      roughness: Math.min(0.26, CONFIG.RENDER.ROUGHNESS.marble),
       metalness: 0.0,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
     }), false);
   }
 
@@ -582,7 +835,7 @@ class MaterialLibrary {
     return this.get(`carpet_${floorNum}`, () => new THREE.MeshStandardMaterial({
       map: createCarpetTexture(floorNum, 10),
       normalMap: createFeltNormalMap(10),
-      normalScale: new THREE.Vector2(0.42, 0.42),
+      normalScale: new THREE.Vector2(0.48, 0.48),
       roughness: CONFIG.RENDER.ROUGHNESS.carpet,
       metalness: 0.0,
     }), false);
@@ -592,7 +845,7 @@ class MaterialLibrary {
     return this.get(`fabric_${hex}`, () => new THREE.MeshStandardMaterial({
       color: hex,
       normalMap: createFeltNormalMap(4),
-      normalScale: new THREE.Vector2(0.28, 0.28),
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughness: CONFIG.RENDER.ROUGHNESS.fabric,
       metalness: 0.0,
     }), false);
@@ -601,9 +854,152 @@ class MaterialLibrary {
   painted(hex = 0x1e293b) {
     return this.get(`painted_${hex}`, () => new THREE.MeshStandardMaterial({
       color: hex,
+      normalMap: createMicroGrainNormalMap(0.65, 3, 3),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       roughness: CONFIG.RENDER.ROUGHNESS.painted,
+      metalness: 0.06,
+    }), false);
+  }
+
+  stucco(hex = 0xf8fafc) {
+    return this.get(`stucco_${hex}`, () => new THREE.MeshStandardMaterial({
+      color: hex,
+      normalMap: createMicroGrainNormalMap(1.35, 5, 5),
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.80,
       metalness: 0.0,
     }), false);
+  }
+
+  carPaint(hex = 0x0f172a) {
+    return this.get(`carPaint_${hex}`, () => new THREE.MeshPhysicalMaterial({
+      color: hex,
+      roughness: 0.20,
+      metalness: 0.28,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+    }), true);
+  }
+
+  glossyPlastic(hex = 0xef4444) {
+    return this.get(`glossyPlastic_${hex}`, () => new THREE.MeshPhysicalMaterial({
+      color: hex,
+      roughness: 0.26,
+      metalness: 0.02,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.14,
+    }), false);
+  }
+
+  satinMetal(hex = 0x475569) {
+    return this.get(`satinMetal_${hex}`, () => {
+      const maps = createBrushedMetalMaps(2);
+      return new THREE.MeshStandardMaterial({
+        color: hex,
+        metalness: 0.82,
+        roughness: 0.30,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+      });
+    }, true);
+  }
+
+  ceramic(hex = 0xf8fafc) {
+    return this.get(`ceramic_${hex}`, () => new THREE.MeshPhysicalMaterial({
+      color: hex,
+      roughness: 0.20,
+      metalness: 0.0,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
+    }), false);
+  }
+
+  grass() {
+    return this.get('grass_lawn', () => {
+      const maps = createGrassMaps(28);
+      return new THREE.MeshStandardMaterial({
+        map: maps.map,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.88,
+        metalness: 0.0,
+      });
+    }, false);
+  }
+
+  asphalt() {
+    return this.get('asphalt_road', () => {
+      const maps = createAsphaltMaps(20, 3);
+      return new THREE.MeshStandardMaterial({
+        map: maps.map,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.60, 0.60),
+        roughness: 0.86,
+        metalness: 0.0,
+      });
+    }, false);
+  }
+
+  concrete(hex = 0xd6d3d1) {
+    return this.get(`concrete_${hex}`, () => new THREE.MeshStandardMaterial({
+      color: hex,
+      normalMap: createMicroGrainNormalMap(1.5, 8, 8),
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      roughness: 0.84,
+      metalness: 0.0,
+    }), false);
+  }
+
+  cardboard() {
+    return this.get('cardboard_kraft', () => {
+      const maps = createCardboardMaps(2);
+      return new THREE.MeshStandardMaterial({
+        map: maps.map,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.88,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+      });
+    }, false);
+  }
+
+  foliage(hex = 0x16a34a) {
+    return this.get(`foliage_${hex}`, () => new THREE.MeshStandardMaterial({
+      color: hex,
+      normalMap: createMicroGrainNormalMap(1.6, 4, 4),
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.74,
+      metalness: 0.0,
+    }), false);
+  }
+
+  water(hex = 0x22d3ee) {
+    return this.get(`water_${hex}`, () => new THREE.MeshPhysicalMaterial({
+      color: hex,
+      normalMap: createWaterNormalMap(3),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.12,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      transparent: true,
+      opacity: 0.84,
+    }), false);
+  }
+
+  hazardMetal() {
+    return this.get('hazard_metal', () => {
+      const maps = createHazardMetalMaps(2);
+      return new THREE.MeshStandardMaterial({
+        map: maps.map,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
+        roughnessMap: maps.roughnessMap,
+        roughness: 0.40,
+        metalness: 0.52,
+      });
+    }, true);
   }
 
   glass() {
@@ -612,10 +1008,11 @@ class MaterialLibrary {
       transmission: 0.82,
       opacity: 1,
       transparent: true,
-      roughness: 0.12,
+      roughness: 0.10,
       metalness: 0.0,
       ior: 1.48,
       thickness: 0.08,
+      clearcoat: 0.8,
     }), false);
   }
 

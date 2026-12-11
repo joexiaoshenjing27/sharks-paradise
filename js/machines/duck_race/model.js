@@ -104,8 +104,8 @@ function buildCartoonDuck(laneMeta) {
 
   // Racing number saddle on back
   const saddleTex = createDuckNumberTexture(laneMeta.id + 1, '#0f172a', laneMeta.css);
-  const saddleMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: saddleTex, roughness: 0.6 }), false);
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.015, 0.082), saddleMat);
+  const saddleMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: saddleTex, roughness: 0.55 }), false);
+  const saddle = new THREE.Mesh(createRoundedBoxGeometry(0.075, 0.015, 0.082, 0.005, 3), saddleMat);
   saddle.position.set(-0.015, 0.132, 0);
 
   // Expanding water wake ring around duck
@@ -150,26 +150,18 @@ export function buildDuckRaceModel() {
   goldRail.position.set(0, 0.88, 0);
 
   // Trough basin floor & side walls
-  const basinFloor = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.04, 0.98), MATS.painted(0x0c4a6e));
+  const basinFloor = new THREE.Mesh(createRoundedBoxGeometry(2.68, 0.04, 0.98, 0.015, 3), MATS.painted(0x0c4a6e));
   basinFloor.position.set(0, 0.87, -0.02);
 
-  const waterMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
-    emissive: 0x0369a1,
-    emissiveIntensity: 0.22,
-    roughness: 0.28,
-    metalness: 0.05,
-    transparent: true,
-    opacity: 0.84,
-  }), false);
-  const waterSurface = new THREE.Mesh(new THREE.PlaneGeometry(2.66, 0.96, 20, 8), waterMat);
+  const waterMat = MATS.water(0x0284c7);
+  const waterSurface = new THREE.Mesh(new THREE.PlaneGeometry(2.66, 0.96, 24, 10), waterMat);
   waterSurface.rotation.x = -Math.PI / 2;
   waterSurface.position.set(0, 0.945, -0.02);
 
   // Clear acrylic splash guards front & back
-  const guardF = new THREE.Mesh(new THREE.BoxGeometry(2.70, 0.22, 0.02), MATS.glass());
+  const guardF = new THREE.Mesh(createRoundedBoxGeometry(2.70, 0.22, 0.022, 0.006, 3), MATS.glass());
   guardF.position.set(0, 1.02, 0.47);
-  const guardB = new THREE.Mesh(new THREE.BoxGeometry(2.70, 0.22, 0.02), MATS.glass());
+  const guardB = new THREE.Mesh(createRoundedBoxGeometry(2.70, 0.22, 0.022, 0.006, 3), MATS.glass());
   guardB.position.set(0, 1.02, -0.51);
 
   group.add(plinth, baseBody, goldRail, basinFloor, waterSurface, guardF, guardB);
@@ -179,42 +171,42 @@ export function buildDuckRaceModel() {
   const startX = -1.10;
   const finishX = 1.04;
   const dividerZ = [-0.245, -0.015, 0.215];
-  const buoyGeo = new THREE.SphereGeometry(0.022, 12, 10);
+  const buoyGeo = new THREE.SphereGeometry(0.022, 20, 16);
   for (const dz of dividerZ) {
-    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.52, 8), MATS.painted(0xf8fafc));
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 2.52, 16), MATS.ceramic(0xf8fafc));
     rope.rotation.z = Math.PI / 2;
     rope.position.set(-0.02, 0.955, dz);
     group.add(rope);
     for (let i = 0; i < 11; i++) {
-      const b = new THREE.Mesh(buoyGeo, MATS.painted(i % 2 === 0 ? 0xef4444 : 0xf8fafc));
+      const b = new THREE.Mesh(buoyGeo, MATS.glossyPlastic(i % 2 === 0 ? 0xef4444 : 0xf8fafc));
       b.position.set(-1.15 + i * 0.23, 0.958, dz);
       group.add(b);
     }
   }
 
   // 3. Hinged Starting Gate (flips up on race start)
-  const gatePostGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.42, 14);
+  const gatePostGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.42, 24);
   const gp1 = new THREE.Mesh(gatePostGeo, MATS.chrome()); gp1.position.set(startX + 0.18, 1.09, -0.49);
   const gp2 = new THREE.Mesh(gatePostGeo, MATS.chrome()); gp2.position.set(startX + 0.18, 1.09, 0.45);
   const gatePivot = new THREE.Group();
   gatePivot.position.set(startX + 0.18, 1.24, -0.02);
-  const gateBar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.24, 0.94), MATS.painted(0xef4444));
+  const gateBar = new THREE.Mesh(createRoundedBoxGeometry(0.025, 0.24, 0.94, 0.008, 3), MATS.glossyPlastic(0xef4444));
   gateBar.position.y = -0.14;
   gatePivot.add(gateBar);
   group.add(gp1, gp2, gatePivot);
 
   // 4. Checkered Finish Gantry + Photo-Finish Strobe Light
-  const finPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.72, 16), MATS.gold());
+  const finPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.72, 28), MATS.gold());
   finPostL.position.set(finishX, 1.24, -0.49);
-  const finPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.72, 16), MATS.gold());
+  const finPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.72, 28), MATS.gold());
   finPostR.position.set(finishX, 1.24, 0.45);
   const bannerMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
     map: createCheckeredBannerTexture(),
     emissive: 0xffffff,
     emissiveIntensity: 0.18,
-    roughness: 0.5,
+    roughness: 0.42,
   }), false);
-  const banner = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 1.02), bannerMat);
+  const banner = new THREE.Mesh(createRoundedBoxGeometry(0.06, 0.24, 1.02, 0.015, 3), bannerMat);
   banner.position.set(finishX, 1.54, -0.02);
 
   const strobeMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
@@ -223,7 +215,7 @@ export function buildDuckRaceModel() {
     emissiveIntensity: 0.1,
     roughness: 0.2,
   }), false);
-  const strobeBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.96), strobeMat);
+  const strobeBar = new THREE.Mesh(createRoundedBoxGeometry(0.08, 0.05, 0.96, 0.016, 3), strobeMat);
   strobeBar.position.set(finishX, 1.40, -0.02);
   group.add(finPostL, finPostR, banner, strobeBar);
 

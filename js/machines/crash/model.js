@@ -118,27 +118,27 @@ export function buildCrashModel() {
   const railRod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 1.20, 12), MATS.chrome());
   railRod.position.set(tubeX, 1.48, 0.18);
   const glassTube = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.18, 1.22, 24, 1, true),
+    new THREE.CylinderGeometry(0.18, 0.18, 1.22, 36, 1, true),
     MATS.glass()
   );
   glassTube.position.set(tubeX, 1.48, 0.18);
-  const padDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.20, 0.04, 24), MATS.brushedSteel());
+  const padDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.20, 0.04, 36), MATS.brushedSteel());
   padDisk.position.set(tubeX, 0.89, 0.18);
   group.add(railRod, glassTube, padDisk);
 
-  // Multi-part 3D Rocket
+  // Multi-part High-Poly 3D Rocket
   const rocket = new THREE.Group();
   const rocketBaseY = 1.02;
   rocket.position.set(tubeX, rocketBaseY, 0.18);
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.22, 20), MATS.painted(0xf8fafc));
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.11, 20), MATS.painted(0xef4444));
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.22, 32), MATS.carPaint(0xf8fafc));
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.11, 32), MATS.carPaint(0xef4444));
   nose.position.y = 0.165;
-  const windowRing = new THREE.Mesh(new THREE.SphereGeometry(0.025, 14, 10), MATS.painted(0x38bdf8));
+  const windowRing = new THREE.Mesh(new THREE.SphereGeometry(0.025, 22, 18), MATS.glass());
   windowRing.position.set(0, 0.04, 0.045);
   rocket.add(fuselage, nose, windowRing);
 
   for (let i = 0; i < 4; i++) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.085, 0.065), MATS.painted(0xf97316));
+    const fin = new THREE.Mesh(createRoundedBoxGeometry(0.014, 0.085, 0.065, 0.004, 3), MATS.carPaint(0xf97316));
     const a = (i * Math.PI) / 2;
     fin.position.set(Math.cos(a) * 0.068, -0.075, Math.sin(a) * 0.068);
     fin.rotation.y = -a;
@@ -153,7 +153,7 @@ export function buildCrashModel() {
     opacity: 0.9,
     roughness: 0.2,
   }), false);
-  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.18, 14), plumeMat);
+  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.18, 24), plumeMat);
   plume.rotation.x = Math.PI;
   plume.position.y = -0.19;
   plume.visible = false;

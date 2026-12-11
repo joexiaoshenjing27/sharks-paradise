@@ -32,39 +32,39 @@ function createFloeMultiplierTexture(mult) {
 function buildCartoonPenguin() {
   const p = new THREE.Group();
   const blackMat = MATS.painted(0x0f172a);
-  const whiteMat = MATS.painted(0xf8fafc);
-  const orangeMat = MATS.painted(0xf97316);
-  const scarfMat = MATS.painted(0xef4444);
+  const whiteMat = MATS.fabric(0xf8fafc);
+  const orangeMat = MATS.glossyPlastic(0xf97316);
+  const scarfMat = MATS.fabric(0xef4444);
 
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 16), blackMat);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 28, 22), blackMat);
   body.scale.set(0.95, 1.32, 0.95);
   body.position.y = 0.12;
   body.castShadow = true;
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.068, 18, 14), whiteMat);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.068, 24, 18), whiteMat);
   belly.scale.set(0.85, 1.15, 0.65);
   belly.position.set(0.042, 0.115, 0);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.064, 18, 14), blackMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.064, 24, 18), blackMat);
   head.position.y = 0.245;
 
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 10), orangeMat);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 20), orangeMat);
   beak.rotation.z = -Math.PI / 2;
   beak.position.set(0.075, 0.24, 0);
 
-  const eyeGeo = new THREE.SphereGeometry(0.011, 10, 8);
-  const eyeL = new THREE.Mesh(eyeGeo, whiteMat); eyeL.position.set(0.048, 0.262, 0.032);
-  const eyeR = new THREE.Mesh(eyeGeo, whiteMat); eyeR.position.set(0.048, 0.262, -0.032);
+  const eyeGeo = new THREE.SphereGeometry(0.011, 18, 14);
+  const eyeL = new THREE.Mesh(eyeGeo, MATS.ceramic(0xffffff)); eyeL.position.set(0.048, 0.262, 0.032);
+  const eyeR = new THREE.Mesh(eyeGeo, MATS.ceramic(0xffffff)); eyeR.position.set(0.048, 0.262, -0.032);
 
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 10, 20), scarfMat);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 14, 28), scarfMat);
   scarf.rotation.x = Math.PI / 2;
   scarf.position.y = 0.195;
 
-  const footGeo = new THREE.BoxGeometry(0.055, 0.016, 0.036);
+  const footGeo = createRoundedBoxGeometry(0.055, 0.016, 0.036, 0.005, 3);
   const footL = new THREE.Mesh(footGeo, orangeMat); footL.position.set(0.015, 0.01, 0.036);
   const footR = new THREE.Mesh(footGeo, orangeMat); footR.position.set(0.015, 0.01, -0.036);
 
-  const flipGeo = new THREE.BoxGeometry(0.025, 0.11, 0.045);
+  const flipGeo = new THREE.CapsuleGeometry(0.016, 0.082, 8, 16);
   const flipL = new THREE.Group();
   flipL.position.set(0, 0.165, 0.082);
   const fmL = new THREE.Mesh(flipGeo, blackMat); fmL.position.y = -0.045;
@@ -102,21 +102,14 @@ export function buildPenguinCrossModel() {
   iceRim.position.set(0, 0.88, 0);
 
   // Translucent Arctic Water Channel
-  const waterMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
-    emissive: 0x0369a1,
-    emissiveIntensity: 0.24,
-    roughness: 0.25,
-    transparent: true,
-    opacity: 0.86,
-  }), false);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 0.94), waterMat);
+  const waterMat = MATS.water(0x0284c7);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 0.94, 20, 8), waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, 0.935, -0.02);
 
-  const guardF = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.20, 0.02), MATS.glass());
+  const guardF = new THREE.Mesh(createRoundedBoxGeometry(2.42, 0.20, 0.022, 0.006, 3), MATS.glass());
   guardF.position.set(0, 1.01, 0.46);
-  const guardB = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.20, 0.02), MATS.glass());
+  const guardB = new THREE.Mesh(createRoundedBoxGeometry(2.42, 0.20, 0.022, 0.006, 3), MATS.glass());
   guardB.position.set(0, 1.01, -0.50);
 
   group.add(plinth, baseBody, iceRim, water, guardF, guardB);
@@ -142,7 +135,7 @@ export function buildPenguinCrossModel() {
       emissiveIntensity: 0,
       roughness: 0.35,
     }), false);
-    const slab = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.138, 0.055, 7), iceMat);
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.138, 0.055, 24), iceMat);
     const plaqueMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
       map: createFloeMultiplierTexture(stepMeta.mult),
       roughness: 0.45,
@@ -166,7 +159,7 @@ export function buildPenguinCrossModel() {
   group.add(goalBank, trophy);
 
   // Circling 3D Shark Fin in water
-  const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 4), MATS.painted(0x475569));
+  const sharkFin = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 20), MATS.carPaint(0x475569));
   sharkFin.scale.set(0.35, 1.0, 1.2);
   sharkFin.position.set(0, 0.96, 0.32);
   group.add(sharkFin);

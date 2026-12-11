@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRoundedBoxGeometry } from './materials.js';
 
 /**
  * Instanced GPU-Friendly 3D Particle System (Phase U1)
@@ -13,12 +14,13 @@ export class ParticleSystem {
     this.dummy = new THREE.Object3D();
     this.color = new THREE.Color();
 
-    // Burst pool (coins, confetti, sparkles, smoke, fire, splashes)
-    this.burstGeo = new THREE.BoxGeometry(0.11, 0.11, 0.04);
-    this.burstMat = new THREE.MeshStandardMaterial({
+    // Burst pool (bevelled coins, confetti, sparkles, smoke, fire, splashes)
+    this.burstGeo = createRoundedBoxGeometry(0.11, 0.11, 0.036, 0.015, 3);
+    this.burstMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.35,
-      metalness: 0.5,
+      roughness: 0.25,
+      metalness: 0.55,
+      clearcoat: 0.6,
     });
     this.burstMesh = new THREE.InstancedMesh(this.burstGeo, this.burstMat, MAX_BURST_PARTICLES);
     this.burstMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -47,8 +49,8 @@ export class ParticleSystem {
     }
     this.cursor = 0;
 
-    // Ambient floating dust motes
-    this.dustGeo = new THREE.OctahedronGeometry(0.032, 0);
+    // Ambient floating dust motes (smooth micro-spheres)
+    this.dustGeo = new THREE.SphereGeometry(0.028, 12, 10);
     this.dustMat = new THREE.MeshBasicMaterial({
       color: 0xfef3c7,
       transparent: true,

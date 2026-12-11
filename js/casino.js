@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { i18n } from './i18n.js';
-import { MATS, FONT_STACK } from './materials.js';
+import { MATS, FONT_STACK, createRoundedBoxGeometry, createHighResLathe } from './materials.js';
 import { StylizedCharacter } from './characters.js';
 import { MachineBase } from './machines/machine_base.js';
 import { RouletteController } from './machines/roulette/controller.js';
@@ -215,23 +215,48 @@ export class ElevatorScene {
   }
 
   build() {
-    const wallMat = new THREE.MeshToonMaterial({ color: 0x3b0764 });
-    const floorMat = new THREE.MeshToonMaterial({ color: 0x1e1b4b });
-    const goldMat = new THREE.MeshToonMaterial({ color: 0xfacc15 });
+    const wallMat = MATS.lacqueredWood('mahogany');
+    const floorMat = MATS.marble('#1e1b4b', '#6366f1');
+    const ceilMat = MATS.painted(0x2e1065);
+    const goldMat = MATS.gold();
+    const brassMat = MATS.satinMetal(0xb45309);
 
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(7, 0.2, 7), floorMat); floor.position.set(0, -0.1, 0);
-    const ceil  = new THREE.Mesh(new THREE.BoxGeometry(7, 0.2, 7), wallMat);  ceil.position.set(0, 4.1, 0);
-    const back  = new THREE.Mesh(new THREE.BoxGeometry(7, 4.2, 0.2), wallMat); back.position.set(0, 2, 3.5);
-    const left  = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.2, 7), wallMat); left.position.set(-3.5, 2, 0);
-    const right = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.2, 7), wallMat); right.position.set(3.5, 2, 0);
-    const door  = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.6, 0.2), goldMat); door.position.set(0, 1.8, -3.45);
+    const floor = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), floorMat); floor.position.set(0, -0.11, 0);
+    floor.receiveShadow = true;
+    const ceil  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), ceilMat);  ceil.position.set(0, 4.11, 0);
+    const back  = new THREE.Mesh(createRoundedBoxGeometry(7.0, 4.2, 0.22, 0.05, 4), wallMat); back.position.set(0, 2, 3.5);
+    const left  = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.2, 7.0, 0.05, 4), wallMat); left.position.set(-3.5, 2, 0);
+    const right = new THREE.Mesh(createRoundedBoxGeometry(0.22, 4.2, 7.0, 0.05, 4), wallMat); right.position.set(3.5, 2, 0);
+    // Double brushed-gold elevator sliding doors with center seam & frame
+    const doorFrame = new THREE.Mesh(createRoundedBoxGeometry(4.85, 3.85, 0.26, 0.06, 4), brassMat);
+    doorFrame.position.set(0, 1.92, -3.48);
+    const doorL = new THREE.Mesh(createRoundedBoxGeometry(2.14, 3.56, 0.18, 0.05, 4), goldMat);
+    doorL.position.set(-1.10, 1.78, -3.40);
+    const doorR = new THREE.Mesh(createRoundedBoxGeometry(2.14, 3.56, 0.18, 0.05, 4), goldMat);
+    doorR.position.set(1.10, 1.78, -3.40);
+    // Brass handrails along side & back walls + warm ceiling cove ring
+    const railSideGeo = new THREE.CylinderGeometry(0.042, 0.042, 6.2, 24);
+    for (const sx of [-3.28, 3.28]) {
+      const r = new THREE.Mesh(railSideGeo, goldMat);
+      r.rotation.x = Math.PI / 2;
+      r.position.set(sx, 1.05, 0);
+      this.root.add(r);
+    }
+    const railBack = new THREE.Mesh(railSideGeo, goldMat);
+    railBack.rotation.z = Math.PI / 2;
+    railBack.position.set(0, 1.05, 3.28);
+    const coveLight = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.06, 16, 48), MATS.neon(0xfef08a, 1.4));
+    coveLight.rotation.x = Math.PI / 2;
+    coveLight.position.set(0, 3.95, 0);
 
+    const bannerFrame = new THREE.Mesh(createRoundedBoxGeometry(4.76, 1.34, 0.12, 0.04, 4), goldMat);
+    bannerFrame.position.set(0, 3.28, -3.35);
     this.banner = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 1.2),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#1e1b4b', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
-    this.banner.position.set(0, 3.2, -3.32);
-    this.root.add(floor, ceil, back, left, right, door, this.banner);
+    this.banner.position.set(0, 3.28, -3.28);
+    this.root.add(floor, ceil, back, left, right, doorFrame, doorL, doorR, railBack, coveLight, bannerFrame, this.banner);
 
     this.sketchyChar = new StylizedCharacter({ npcRole: 'sketchy_guy', outfitColor: 0x1e293b, skinColor: 0xfde68a });
     const sketchy = this.sketchyChar.root;
@@ -269,8 +294,14 @@ export class ElevatorScene {
       },
     });
 
-    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.16), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
-    btn.position.set(2.45, 1.45, -3.32);
+    const btnGroup = new THREE.Group();
+    btnGroup.position.set(2.45, 1.45, -3.32);
+    const btnPlate = new THREE.Mesh(createRoundedBoxGeometry(0.56, 0.78, 0.08, 0.03, 4), MATS.gold());
+    const btnCap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.10, 32), MATS.neon(0x22c55e, 1.6));
+    btnCap.rotation.x = Math.PI / 2;
+    btnCap.position.z = 0.07;
+    btnGroup.add(btnPlate, btnCap);
+    const btn = btnGroup;
     this.root.add(btn);
 
     this.interact.register(btn, {
@@ -358,9 +389,13 @@ export class CasinoFloorScene {
   }
 
   buildRoom() {
-    this.floorMat = new THREE.MeshToonMaterial({ color: 0x311042 });
-    this.wallMat = new THREE.MeshToonMaterial({ color: 0x1e1b4b });
-    this.stripMat = new THREE.MeshBasicMaterial({ color: 0xec4899 });
+    this.floorMat = MATS.carpet(1);
+    this.wallMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
+      color: 0x1e1b4b,
+      roughness: 0.68,
+      metalness: 0.08,
+    }), false);
+    this.stripMat = MATS.neon(0xec4899, 1.45);
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(46, 48), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -369,9 +404,8 @@ export class CasinoFloorScene {
     this.root.add(floor);
 
     const addFloorStrip = (w, l, x, z) => {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, l), this.stripMat);
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set(x, 0.02, z);
+      const strip = new THREE.Mesh(createRoundedBoxGeometry(w, 0.025, l, 0.01, 2), this.stripMat);
+      strip.position.set(x, 0.014, z);
       this.root.add(strip);
     };
     // Perimeter neon border + entrance foyer runner (matches organic island pods)
@@ -382,8 +416,9 @@ export class CasinoFloorScene {
     addFloorStrip(0.45, 5.4, 0, 19.6);
 
     const makeWall = (w, h, d, x, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.wallMat);
+      const m = new THREE.Mesh(createRoundedBoxGeometry(w, h, d, 0.08, 3), this.wallMat);
       m.position.set(x, y, z);
+      m.receiveShadow = true;
       this.root.add(m);
     };
     makeWall(46, 8, 0.6, 0, 4, -23.5);
@@ -391,20 +426,44 @@ export class CasinoFloorScene {
     makeWall(0.6, 8, 48, -22.5, 4, 0);
     makeWall(0.6, 8, 48, 22.5, 4, 0);
 
+    // Architectural brass dado rail & glowing cornice molding around all 4 hall walls
+    const goldMat = MATS.gold();
+    for (const [w, d, x, z] of [[45.2, 0.14, 0, -23.16], [45.2, 0.14, 0, 23.16], [0.14, 47.2, -22.16, 0], [0.14, 47.2, 22.16, 0]]) {
+      const dado = new THREE.Mesh(createRoundedBoxGeometry(w, 0.16, d, 0.04, 3), goldMat);
+      dado.position.set(x, 1.35, z);
+      const neonCornice = new THREE.Mesh(createRoundedBoxGeometry(w, 0.14, d, 0.04, 3), this.stripMat);
+      neonCornice.position.set(x, 7.25, z);
+      this.root.add(dado, neonCornice);
+    }
+
+    const marqueeFrame = new THREE.Mesh(createRoundedBoxGeometry(13.8, 2.65, 0.22, 0.08, 4), goldMat);
+    marqueeFrame.position.set(0, 5.8, -23.18);
     this.marquee = new THREE.Mesh(
       new THREE.PlaneGeometry(13.5, 2.4),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.t('signs.elevatorTitle'), '#0f172a', '#facc15', () => i18n.t('signs.elevatorFloor', { floor: this.state.data.floor, theme: i18n.floorName(this.state.data.floor) })) })
     );
-    this.marquee.position.set(0, 5.8, -23.1);
-    this.root.add(this.marquee);
+    this.marquee.position.set(0, 5.8, -23.04);
+    this.root.add(marqueeFrame, this.marquee);
 
-    const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.6, 0.3), new THREE.MeshToonMaterial({ color: 0xfacc15 }));
-    exitDoor.position.set(0, 1.8, 23.1);
+    // Grand bevelled double brass casino exit doors with push-bars
+    const exitDoor = new THREE.Group();
+    exitDoor.position.set(0, 0, 23.05);
+    const exFrame = new THREE.Mesh(createRoundedBoxGeometry(3.85, 3.92, 0.34, 0.08, 4), MATS.satinMetal(0x78350f));
+    exFrame.position.y = 1.96;
+    for (const sx of [-1, 1]) {
+      const leaf = new THREE.Mesh(createRoundedBoxGeometry(1.66, 3.60, 0.22, 0.06, 4), goldMat);
+      leaf.position.set(sx * 0.86, 1.80, -0.06);
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.25, 20), MATS.chrome());
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(sx * 0.86, 1.32, -0.22);
+      exitDoor.add(leaf, bar);
+    }
+    exitDoor.add(exFrame);
     const exitSign = new THREE.Mesh(
       new THREE.PlaneGeometry(3.6, 0.9),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('END DAY / SETTLE', '结束本日 / 结算'), '#0f172a', '#4ade80', () => i18n.pick('CASH OUT EARLY', '提前提现离场')), side: THREE.DoubleSide })
     );
-    exitSign.position.set(0, 4.2, 23.0);
+    exitSign.position.set(0, 4.3, 22.92);
     this.root.add(exitDoor, exitSign);
 
     this.interact.register(exitDoor, {
@@ -446,6 +505,7 @@ export class CasinoFloorScene {
     if (this.floorMesh) this.floorMesh.material = MATS.carpet(fc.floor);
     this.wallMat.color.setHex(fc.wallHex);
     this.stripMat.color.setHex(fc.accentHex);
+    if (this.stripMat.emissive) this.stripMat.emissive.setHex(fc.accentHex);
     i18n.redrawAllSigns();
 
     if (this.physics) {
@@ -466,7 +526,7 @@ export class CasinoFloorScene {
     for (const pod of pods) {
       const accent = (TABLE_VISUALS[pod.gameId]?.accent) || fc.accentHex;
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(Math.max(0.5, pod.ringRadius - 0.11), pod.ringRadius, 36),
+        new THREE.RingGeometry(Math.max(0.5, pod.ringRadius - 0.11), pod.ringRadius, 56),
         new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.36 })
       );
       ring.rotation.x = -Math.PI / 2;
@@ -478,14 +538,16 @@ export class CasinoFloorScene {
         const spineGroup = new THREE.Group();
         spineGroup.position.set(pod.cx, 0, pod.cz);
         spineGroup.rotation.y = pod.rot;
-        const body = new THREE.Mesh(new THREE.BoxGeometry(spineW, 1.55, 0.20), MATS.painted(0x111827));
+        const body = new THREE.Mesh(createRoundedBoxGeometry(spineW, 1.55, 0.20, 0.05, 4), MATS.carPaint(0x111827));
         body.position.y = 0.775;
         const topCap = new THREE.Mesh(
-          new THREE.BoxGeometry(spineW + 0.04, 0.06, 0.24),
-          new THREE.MeshBasicMaterial({ color: accent })
+          createRoundedBoxGeometry(spineW + 0.06, 0.07, 0.25, 0.025, 4),
+          MATS.neon(accent, 1.35)
         );
         topCap.position.y = 1.58;
-        spineGroup.add(body, topCap);
+        const baseTrim = new THREE.Mesh(createRoundedBoxGeometry(spineW + 0.08, 0.10, 0.26, 0.03, 4), MATS.gold());
+        baseTrim.position.y = 0.05;
+        spineGroup.add(body, topCap, baseTrim);
         this.podDecorGroup.add(spineGroup);
         if (this.physics) {
           this.physics.addStaticBox(pod.cx, 0.78, pod.cz, spineW, 1.55, 0.22, pod.rot, 'casino');
@@ -493,14 +555,20 @@ export class CasinoFloorScene {
       } else if (pod.count === 3) {
         const pillarGroup = new THREE.Group();
         pillarGroup.position.set(pod.cx, 0, pod.cz);
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.36, 2.25, 18), MATS.painted(0x111827));
-        col.position.y = 1.125;
-        const collar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.34, 0.34, 0.10, 18),
-          new THREE.MeshBasicMaterial({ color: accent })
+        const col = new THREE.Mesh(
+          createHighResLathe([[0.42, 0], [0.40, 0.14], [0.34, 0.24], [0.30, 2.08], [0.38, 2.22], [0.01, 2.25]], 36),
+          MATS.marble('#1e293b', '#64748b')
         );
+        const collar = new THREE.Mesh(
+          new THREE.TorusGeometry(0.35, 0.045, 16, 40),
+          MATS.neon(accent, 1.45)
+        );
+        collar.rotation.x = Math.PI / 2;
         collar.position.y = 2.18;
-        pillarGroup.add(col, collar);
+        const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.04, 16, 40), MATS.gold());
+        baseRing.rotation.x = Math.PI / 2;
+        baseRing.position.y = 0.14;
+        pillarGroup.add(col, collar, baseRing);
         this.podDecorGroup.add(pillarGroup);
         if (this.physics) {
           this.physics.addStaticBox(pod.cx, 1.12, pod.cz, 0.78, 2.25, 0.78, 0, 'casino');
@@ -630,22 +698,22 @@ export class CasinoFloorScene {
       machine = new MachineBase(commonOpts);
       const mount = machine.mechanismMount;
       if (gameId === 'plinko') {
-        const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.5, 0.18), MATS.lacqueredWood('walnut'));
+        const board = new THREE.Mesh(createRoundedBoxGeometry(1.9, 1.5, 0.18, 0.04, 4), MATS.lacqueredWood('walnut'));
         board.position.set(0, 0.85, -0.2);
         const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.35), MATS.glass());
         glass.position.set(0, 0.85, -0.09);
         mount.add(board, glass);
       } else if (gameId === 'crash') {
-        const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 24), MATS.neon(0xf97316, 1.2));
+        const rocket = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 32), MATS.neon(0xf97316, 1.2));
         rocket.position.set(0, 0.65, 0);
         mount.add(rocket);
         this.animatedProps.rocket = rocket;
       } else if (gameId === 'dragon_tower') {
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.6, 0.95), MATS.marble('#3f1d1d', '#facc15'));
+        const tower = new THREE.Mesh(createRoundedBoxGeometry(0.95, 1.6, 0.95, 0.06, 4), MATS.marble('#3f1d1d', '#facc15'));
         tower.position.set(0, 0.82, -0.1);
         mount.add(tower);
       } else {
-        const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.32, 32), MATS.chrome());
+        const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.32, 36), MATS.chrome());
         prop.position.set(0, 0.18, 0);
         mount.add(prop);
       }
@@ -994,35 +1062,51 @@ export class Day13Scene {
   }
 
   build() {
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(28, 28), new THREE.MeshToonMaterial({ color: 0x09090b }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), MATS.marble('#18181b', '#ca8a04'));
     floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
     this.root.add(floor);
 
-    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 22), new THREE.MeshBasicMaterial({ color: 0x991b1b }));
-    carpet.rotation.x = -Math.PI / 2;
-    carpet.position.set(0, 0.02, 0);
-    this.root.add(carpet);
+    // Velvet red carpet runner with gold border trim
+    const carpet = new THREE.Mesh(createRoundedBoxGeometry(4.5, 0.03, 22, 0.015, 3), MATS.felt('#7f1d1d'));
+    carpet.position.set(0, 0.015, 0);
+    const goldEdgeL = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.035, 22.1, 0.015, 3), MATS.gold());
+    goldEdgeL.position.set(-2.28, 0.018, 0);
+    const goldEdgeR = goldEdgeL.clone();
+    goldEdgeR.position.x = 2.28;
+    this.root.add(carpet, goldEdgeL, goldEdgeR);
 
+    const bannerFrame = new THREE.Mesh(createRoundedBoxGeometry(11.3, 2.45, 0.18, 0.06, 4), MATS.gold());
+    bannerFrame.position.set(0, 5.5, -11.62);
     const banner = new THREE.Mesh(
       new THREE.PlaneGeometry(11, 2.2),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('DAY 13 — THE FINAL CHOICE', '第13天 — 终极抉择'), '#09090b', '#facc15', () => i18n.pick('PAY THE DEBT OR DOUBLE OR NOTHING', '还清债务 或 孤注一掷')) })
     );
     banner.position.set(0, 5.5, -11.5);
-    this.root.add(banner);
+    this.root.add(bannerFrame, banner);
 
-    // Center ATM
+    // Center Luxury Sculpted Emerald & Gold Debt ATM
     const atm = new THREE.Group();
     atm.position.set(0, 0, -6.5);
-    const atmBody = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.4, 1.4), new THREE.MeshToonMaterial({ color: 0x10b981 }));
-    atmBody.position.y = 1.7;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.0), new THREE.MeshBasicMaterial({ color: 0xd1fae5 }));
-    screen.position.set(0, 2.2, 0.72);
+    const atmPlinth = new THREE.Mesh(createRoundedBoxGeometry(2.72, 0.24, 1.72, 0.06, 4), MATS.gold());
+    atmPlinth.position.y = 0.12;
+    const atmBody = new THREE.Mesh(createRoundedBoxGeometry(2.44, 3.24, 1.44, 0.14, 5), MATS.carPaint(0x059669));
+    atmBody.position.y = 1.82;
+    atmBody.castShadow = true;
+    const atmHood = new THREE.Mesh(createRoundedBoxGeometry(2.58, 0.26, 1.62, 0.08, 4), MATS.gold());
+    atmHood.position.set(0, 3.46, 0.06);
+    const screenBezel = new THREE.Mesh(createRoundedBoxGeometry(1.88, 1.18, 0.12, 0.04, 4), MATS.satinMetal(0x0f172a));
+    screenBezel.position.set(0, 2.28, 0.70);
+    const screen = new THREE.Mesh(createRoundedBoxGeometry(1.70, 1.00, 0.04, 0.02, 3), MATS.neon(0x6ee7b7, 1.25));
+    screen.position.set(0, 2.28, 0.76);
+    const slotTray = new THREE.Mesh(createRoundedBoxGeometry(1.45, 0.16, 0.28, 0.04, 4), MATS.chrome());
+    slotTray.position.set(0, 1.38, 0.78);
     const atmSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.2, 1.1),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('PAY OFF DEBT ATM', '还债提款机'), '#064e3b', '#6ee7b7', () => i18n.pick(`DEBT: $${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M`, `债务：$${(CONFIG.CAMPAIGN.FINAL_DEBT / 1e6).toFixed(0)}M`)), side: THREE.DoubleSide })
     );
-    atmSign.position.set(0, 4.3, 0);
-    atm.add(atmBody, screen, atmSign);
+    atmSign.position.set(0, 4.35, 0);
+    atm.add(atmPlinth, atmBody, atmHood, screenBezel, screen, slotTray, atmSign);
     this.root.add(atm);
     this.physics?.addStaticBox(0, 1.7, -6.5, 2.5, 3.4, 1.5, 0, 'day13');
 
@@ -1040,21 +1124,40 @@ export class Day13Scene {
       },
     });
 
-    // Left Double-or-Nothing Coin Flip Pedestal
+    // Left Double-or-Nothing Coin Flip Pedestal (44-seg marble column + 56-seg milled gold coin)
     const coinPed = new THREE.Group();
     coinPed.position.set(-7.5, 0, -2.5);
     coinPed.rotation.y = 0.45;
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 1.3, 12), new THREE.MeshToonMaterial({ color: 0x7f1d1d }));
-    pillar.position.y = 0.65;
-    this.giantCoin = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.16, 20), new THREE.MeshToonMaterial({ color: 0xfacc15 }));
-    this.giantCoin.rotation.x = Math.PI / 2;
-    this.giantCoin.position.y = 2.45;
+    const pillar = new THREE.Mesh(
+      createHighResLathe([[1.42, 0], [1.38, 0.18], [1.22, 0.30], [1.12, 1.12], [1.26, 1.24], [1.22, 1.36], [0.01, 1.36]], 44),
+      MATS.marble('#7f1d1d', '#facc15')
+    );
+    pillar.castShadow = true;
+    const pedRing = new THREE.Mesh(new THREE.TorusGeometry(1.24, 0.045, 16, 48), MATS.gold());
+    pedRing.rotation.x = Math.PI / 2;
+    pedRing.position.y = 1.28;
+
+    const coinGroup = new THREE.Group();
+    const coinDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.16, 56), MATS.gold());
+    coinDisc.castShadow = true;
+    const coinRim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 16, 56), MATS.gold());
+    coinRim.rotation.x = Math.PI / 2;
+    const coinInlay = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.032, 14, 48), MATS.chrome());
+    coinInlay.rotation.x = Math.PI / 2;
+    coinInlay.position.y = 0.08;
+    const coinInlayB = coinInlay.clone();
+    coinInlayB.position.y = -0.08;
+    coinGroup.add(coinDisc, coinRim, coinInlay, coinInlayB);
+    coinGroup.rotation.x = Math.PI / 2;
+    coinGroup.position.y = 2.48;
+    this.giantCoin = coinGroup;
+
     const coinSign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.4, 1.1),
       new THREE.MeshBasicMaterial({ map: makeNeonSign(() => i18n.pick('DOUBLE OR NOTHING', '孤注一掷'), '#7f1d1d', '#facc15', () => i18n.pick('50/50 COIN FLIP', '50/50 抛硬币')), side: THREE.DoubleSide })
     );
-    coinSign.position.set(0, 4.1, 0);
-    coinPed.add(pillar, this.giantCoin, coinSign);
+    coinSign.position.set(0, 4.15, 0);
+    coinPed.add(pillar, pedRing, this.giantCoin, coinSign);
     this.root.add(coinPed);
     this.physics?.addStaticBox(-7.5, 1.3, -2.5, 2.3, 2.6, 2.3, 0.45, 'day13');
 

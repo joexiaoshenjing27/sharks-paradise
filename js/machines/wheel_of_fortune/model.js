@@ -163,7 +163,7 @@ export function buildWheelOfFortuneModel() {
 
   const ringBulbCount = 24;
   const ringBulbs = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.024, 12, 10),
+    new THREE.SphereGeometry(0.024, 20, 16),
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0xffffff,
@@ -204,7 +204,7 @@ export function buildWheelOfFortuneModel() {
   wheelPivot.add(wheelFace);
 
   // 24 Metal Rim Pegs at segment boundaries
-  const pegGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.065, 14);
+  const pegGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.065, 24);
   for (let i = 0; i < WOF_SEGMENTS.length; i++) {
     const a = (i / WOF_SEGMENTS.length) * Math.PI * 2;
     const peg = new THREE.Mesh(pegGeo, MATS.chrome());
@@ -225,24 +225,24 @@ export function buildWheelOfFortuneModel() {
   // Physical Pull Handle on Right Rim (0.80 m out, easy to grab & drag down)
   const pullHandleGroup = new THREE.Group();
   pullHandleGroup.position.set(0.84, 0.0, 0.06);
-  const handleBracket = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.06), MATS.chrome());
-  const handleGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 18), MATS.painted(0xdc2626));
+  const handleBracket = new THREE.Mesh(createRoundedBoxGeometry(0.12, 0.06, 0.06, 0.016, 4), MATS.chrome());
+  const handleGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 28), MATS.glossyPlastic(0xdc2626));
   handleGrip.rotation.x = Math.PI / 2;
   handleGrip.position.set(0.06, 0, 0.08);
-  const handleBall = new THREE.Mesh(new THREE.SphereGeometry(0.042, 18, 14), MATS.gold());
+  const handleBall = new THREE.Mesh(new THREE.SphereGeometry(0.042, 26, 20), MATS.gold());
   handleBall.position.set(0.06, 0, 0.19);
   pullHandleGroup.add(handleBracket, handleGrip, handleBall);
   group.add(pullHandleGroup);
   pullHandleGroup.position.set(0.84, wheelCenterY - 0.08, wheelZ + 0.02);
 
   // 4. Flexible Hinged Top Clapper at 12 o'clock (y = 2.18 m)
-  const clapperMount = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.10, 0.12, 0.02, 2), MATS.gold());
+  const clapperMount = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.10, 0.12, 0.025, 4), MATS.gold());
   clapperMount.position.set(0, 2.20, wheelZ + 0.04);
   group.add(clapperMount);
 
   const clapperPivot = new THREE.Group();
   clapperPivot.position.set(0, 2.16, wheelZ + 0.07);
-  const clapperBlade = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 4), MATS.painted(0xef4444));
+  const clapperBlade = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 24), MATS.glossyPlastic(0xef4444));
   clapperBlade.rotation.z = Math.PI;
   clapperBlade.position.y = -0.09;
   clapperPivot.add(clapperBlade);

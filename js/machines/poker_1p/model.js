@@ -4,6 +4,7 @@ import {
   MATS,
   FONT_STACK,
   createRoundedBoxGeometry,
+  createRoundedCardMesh,
   createHighResLathe,
   createCardFaceTexture,
 } from '../../materials.js';
@@ -180,48 +181,48 @@ export function buildPoker1PModel() {
 
   // Floor mat (2.5m x 1.55m)
   const matMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(2.50, 0.015, 1.55),
-    MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.92 }), false)
+    createRoundedBoxGeometry(2.50, 0.016, 1.55, 0.006, 2),
+    MATS.fabric(0x0f172a)
   );
   matMesh.position.y = 0.008;
   group.add(matMesh);
 
   // 4 turned mahogany legs with brass caps
   const legProfile = [
-    new THREE.Vector2(0.055, 0.0),
-    new THREE.Vector2(0.045, 0.14),
-    new THREE.Vector2(0.062, 0.42),
-    new THREE.Vector2(0.044, 0.68),
-    new THREE.Vector2(0.058, 0.84),
+    [0.055, 0.0],
+    [0.045, 0.14],
+    [0.062, 0.42],
+    [0.044, 0.68],
+    [0.058, 0.84],
   ];
-  const legGeo = createHighResLathe(legProfile, 18);
-  const woodMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x3b1d12, roughness: 0.45, metalness: 0.12 }), false);
-  const brassMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.86 }), false);
+  const legGeo = createHighResLathe(legProfile, 36);
+  const woodMat = MATS.lacqueredWood('mahogany');
+  const brassMat = MATS.gold();
   const legCoords = [[-0.86, -0.44], [0.86, -0.44], [-0.86, 0.44], [0.86, 0.44]];
   for (const [lx, lz] of legCoords) {
     const leg = new THREE.Mesh(legGeo, woodMat);
     leg.position.set(lx, 0.015, lz);
     group.add(leg);
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.05, 16), brassMat);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.05, 28), brassMat);
     foot.position.set(lx, 0.04, lz);
     group.add(foot);
   }
 
   // Table apron & main body (2.2m x 1.25m, height 0.90m)
-  const apron = new THREE.Mesh(createRoundedBoxGeometry(2.14, 0.16, 1.18, 0.03), woodMat);
+  const apron = new THREE.Mesh(createRoundedBoxGeometry(2.14, 0.16, 1.18, 0.035, 4), woodMat);
   apron.position.y = 0.80;
   group.add(apron);
 
   // Padded leather rail
-  const leatherMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.52 }), false);
-  const railOuter = new THREE.Mesh(createRoundedBoxGeometry(2.24, 0.09, 1.28, 0.04), leatherMat);
+  const leatherMat = MATS.leather('#1e1b2e');
+  const railOuter = new THREE.Mesh(createRoundedBoxGeometry(2.24, 0.09, 1.28, 0.04, 5), leatherMat);
   railOuter.position.y = 0.90;
   group.add(railOuter);
 
   // Sapphire felt surface
   const feltObj = createPokerFeltTexture();
   const feltMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: feltObj.tex, roughness: 0.86 }), false);
-  const felt = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.025, 1.02), feltMat);
+  const felt = new THREE.Mesh(createRoundedBoxGeometry(1.96, 0.025, 1.02, 0.01, 3), feltMat);
   felt.position.y = 0.935;
   group.add(felt);
 
@@ -253,22 +254,22 @@ export function buildPoker1PModel() {
     const lampMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
       color: 0x334155, emissive: 0xf59e0b, emissiveIntensity: 0.0, roughness: 0.25,
     }), false);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.022, 16), lampMat);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.022, 28), lampMat);
     lamp.position.set(sx, 0.96, -0.17);
     group.add(lamp);
     holdLamps.push({ mesh: lamp, mat: lampMat });
 
     // Physical HOLD button below card
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.026, 0.086), bezelMat);
+    const bezel = new THREE.Mesh(createRoundedBoxGeometry(0.17, 0.026, 0.086, 0.008, 4), bezelMat);
     bezel.position.set(sx, 0.955, 0.30);
     group.add(bezel);
 
     const offTex = createHoldCapTexture(false);
     const onTex = createHoldCapTexture(true);
     const btnMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: offTex, emissive: 0x1e3a8a, emissiveIntensity: 0.2, roughness: 0.35,
+      map: offTex, emissive: 0x1e3a8a, emissiveIntensity: 0.2, roughness: 0.32,
     }), false);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.024, 0.072), btnMat);
+    const cap = new THREE.Mesh(createRoundedBoxGeometry(0.15, 0.024, 0.072, 0.007, 4), btnMat);
     cap.position.set(sx, 0.972, 0.30);
     group.add(cap);
     holdButtons.push({
@@ -282,29 +283,29 @@ export function buildPoker1PModel() {
   }
 
   // Front physical DRAW button (centered in front of the 5 HOLD buttons)
-  const drawBezel = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.11), bezelMat);
+  const drawBezel = new THREE.Mesh(createRoundedBoxGeometry(0.32, 0.03, 0.11, 0.009, 4), bezelMat);
   drawBezel.position.set(0, 0.955, 0.45);
   group.add(drawBezel);
 
   const drawOffTex = createDrawCapTexture(false);
   const drawOnTex = createDrawCapTexture(true);
   const drawMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-    map: drawOffTex, emissive: 0x16a34a, emissiveIntensity: 0.1, roughness: 0.32,
+    map: drawOffTex, emissive: 0x16a34a, emissiveIntensity: 0.1, roughness: 0.28,
   }), false);
-  const drawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.028, 0.092), drawMat);
+  const drawMesh = new THREE.Mesh(createRoundedBoxGeometry(0.29, 0.028, 0.092, 0.009, 4), drawMat);
   drawMesh.position.set(0, 0.975, 0.45);
   group.add(drawMesh);
 
   // Backboard + large 3D Jacks-or-Better Paytable Screen
-  const standL = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.74, 14), brassMat);
+  const standL = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.74, 28), brassMat);
   standL.position.set(-0.62, 1.24, -0.56);
   group.add(standL);
-  const standR = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.74, 14), brassMat);
+  const standR = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.74, 28), brassMat);
   standR.position.set(0.62, 1.24, -0.56);
   group.add(standR);
 
   const payBoard = createPaytableBoard();
-  const boardFrame = new THREE.Mesh(createRoundedBoxGeometry(1.52, 0.92, 0.07, 0.02), woodMat);
+  const boardFrame = new THREE.Mesh(createRoundedBoxGeometry(1.52, 0.92, 0.07, 0.02, 4), woodMat);
   boardFrame.position.set(0, 1.54, -0.56);
   boardFrame.rotation.x = 0.08;
   group.add(boardFrame);
@@ -324,15 +325,13 @@ export function buildPoker1PModel() {
   group.add(cardLayer);
 
   const cardBackTex = createPokerCardBackTexture();
-  const cardBackMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: cardBackTex, roughness: 0.45 }), false);
-  const cardEdgeMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 }), false);
-  const cardGeo = new THREE.BoxGeometry(0.18, 0.0045, 0.25);
+  const cardBackMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: cardBackTex, roughness: 0.40 }), false);
+  const cardEdgeMat = MATS.ceramic(0xf8fafc);
 
   const createCardMesh = (rank, suit) => {
     const faceTex = createCardFaceTexture(rank, suit);
-    const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.42 }), false);
-    const mesh = new THREE.Mesh(cardGeo, [cardEdgeMat, cardEdgeMat, faceMat, cardBackMat, cardEdgeMat, cardEdgeMat]);
-    return mesh;
+    const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.38 }), false);
+    return createRoundedCardMesh(0.18, 0.25, 0.0045, faceMat, cardBackMat, cardEdgeMat);
   };
 
   const refreshBilingualTextures = (heldFlags, drawEnabled) => {

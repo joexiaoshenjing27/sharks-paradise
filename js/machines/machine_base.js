@@ -230,11 +230,11 @@ export class MachineBase {
   }
 
   buildCabinet() {
-    const loBody = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.84, 2.05), MATS.lacqueredWood('mahogany'));
+    const loBody = new THREE.Mesh(createRoundedBoxGeometry(3.3, 0.84, 2.05, 0.06, 3), MATS.lacqueredWood('mahogany'));
     loBody.position.y = 0.44;
-    const loTop = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.06, 1.85), MATS.felt('#0f6a3b'));
+    const loTop = new THREE.Mesh(createRoundedBoxGeometry(3.05, 0.06, 1.85, 0.02, 2), MATS.felt('#0f6a3b'));
     loTop.position.y = 0.88;
-    const loMarquee = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.78, 0.2), MATS.lacqueredWood('walnut'));
+    const loMarquee = new THREE.Mesh(createRoundedBoxGeometry(3.15, 0.78, 0.2, 0.04, 3), MATS.lacqueredWood('walnut'));
     loMarquee.position.set(0, this.marqueeY, this.marqueeZ);
     this.loShell.add(loBody, loTop, loMarquee);
 

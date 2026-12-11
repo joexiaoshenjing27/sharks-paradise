@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
-import { MATS, createRoundedBoxGeometry, createCardFaceTexture, FONT_STACK } from '../../materials.js';
+import { MATS, createRoundedBoxGeometry, createRoundedCardMesh, createCardFaceTexture, FONT_STACK } from '../../materials.js';
 
 function createHiLoBackMat() {
   const c = document.createElement('canvas');
@@ -100,7 +100,7 @@ export function buildHiLoModel() {
   // Acrylic Card Dispenser Shoe (far left)
   const shoe = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.12, 0.22, 0.01, 2), MATS.glass());
   shoe.position.set(-0.56, 1.00, 0.02);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.085, 0.17), MATS.painted(0xf8fafc));
+  const deck = new THREE.Mesh(createRoundedBoxGeometry(0.10, 0.085, 0.17, 0.012, 3), MATS.ceramic(0xf8fafc));
   deck.position.set(-0.56, 0.99, 0.02);
   group.add(shoe, deck);
 
@@ -124,17 +124,12 @@ export function buildHiLoModel() {
   group.add(cardLayer);
 
   const backMat = createHiLoBackMat();
-  const edgeMat = MATS.painted(0xf8fafc);
+  const edgeMat = MATS.ceramic(0xf8fafc);
   const createCardMesh = (rank, suit) => {
     const faceMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      map: createCardFaceTexture(rank, suit), roughness: 0.42,
+      map: createCardFaceTexture(rank, suit), roughness: 0.38,
     }), false);
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.004, 0.25),
-      [edgeMat, edgeMat, faceMat, backMat, edgeMat, edgeMat]
-    );
-    mesh.castShadow = true;
-    return mesh;
+    return createRoundedCardMesh(0.18, 0.25, 0.0045, faceMat, backMat, edgeMat);
   };
 
   return {

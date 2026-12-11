@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { MATS, createRoundedBoxGeometry } from './materials.js';
+import { MATS, createRoundedBoxGeometry, createFeltNormalMap } from './materials.js';
 
 /**
  * Shared Low-Poly Faceted 4-Digit Muppet / Plush Hand Builder
@@ -11,13 +11,15 @@ export function createMuppetHand(colorHex = 0xd96cb8, side = 1, scale = 1.0) {
   const hand = new THREE.Group();
   const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
     color: colorHex,
+    normalMap: createFeltNormalMap(3),
+    normalScale: new THREE.Vector2(0.24, 0.24),
     roughness: 0.78,
-    metalness: 0.02,
+    metalness: 0.0,
     flatShading: false,
   }), false);
 
   // Smooth high-segment plush palm cushion
-  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.096 * scale, 28, 22), mat);
+  const palm = new THREE.Mesh(new THREE.SphereGeometry(0.096 * scale, 36, 28), mat);
   palm.scale.set(1.12, 0.94, 0.56);
   palm.castShadow = true;
   hand.add(palm);
@@ -135,10 +137,12 @@ export class StylizedCharacter {
   }
 
   buildRig() {
-    // Primary matte faceted plush material (shared across pawn body, head, and hands)
+    // Primary smooth tactile plush material (shared across pawn body, head, and hands)
     this.outfitMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
       color: this.state.outfitColor,
-      roughness: 0.88,
+      normalMap: createFeltNormalMap(3),
+      normalScale: new THREE.Vector2(0.26, 0.26),
+      roughness: 0.84,
       metalness: 0.0,
       flatShading: false,
     }), false);
@@ -153,17 +157,17 @@ export class StylizedCharacter {
     this.lod.addLevel(this.loGroup, 22);
 
     // ---------- LOD1 (Simplified Distant Silhouette) ----------
-    this.loTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.05, 8), this.outfitMat);
+    this.loTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1.05, 16), this.outfitMat);
     this.loTorso.position.y = 0.58;
-    this.loHead = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 1), this.outfitMat);
+    this.loHead = new THREE.Mesh(new THREE.SphereGeometry(0.35, 18, 14), this.outfitMat);
     this.loHead.position.y = 1.38;
     this.loGroup.add(this.loTorso, this.loHead);
 
-    // ---------- LOD0 (Full Muppet / Pawn Rig) ----------
+    // ---------- LOD0 (Full High-Res Muppet / Pawn Rig) ----------
     this.torsoGroup = new THREE.Group();
     this.hiGroup.add(this.torsoGroup);
 
-    // Tapered low-poly pill-cone pawn body (wider rounded base, smooth taper to neck)
+    // Tapered high-segment pill-cone pawn body (wider rounded base, smooth taper to neck)
     const pawnPts = [
       new THREE.Vector2(0.01, 0.06),
       new THREE.Vector2(0.24, 0.08),
@@ -175,15 +179,20 @@ export class StylizedCharacter {
       new THREE.Vector2(0.16, 1.18),
       new THREE.Vector2(0.01, 1.20),
     ];
-    this.torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(pawnPts, 28), this.outfitMat);
+    this.torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(pawnPts, 44), this.outfitMat);
     this.torsoMesh.castShadow = true;
     this.torsoMesh.receiveShadow = true;
     this.torsoGroup.add(this.torsoMesh);
 
-    // Optional Tuxedo Vest + 4 Yellow Buttons + Tie (matches tuxedo character in reference)
+    // Optional Tuxedo Vest + 4 Gold Buttons + Tie
     this.tuxGroup = new THREE.Group();
     const tuxMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x1e1b18, roughness: 0.84, metalness: 0.05, flatShading: true,
+      color: 0x1e1b18,
+      normalMap: createFeltNormalMap(4),
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.80,
+      metalness: 0.04,
+      flatShading: false,
     }), false);
     const tuxPts = [
       new THREE.Vector2(0.355, 0.22),
@@ -192,20 +201,18 @@ export class StylizedCharacter {
       new THREE.Vector2(0.295, 0.90),
       new THREE.Vector2(0.235, 1.08),
     ];
-    const tuxVest = new THREE.Mesh(new THREE.LatheGeometry(tuxPts, 28), tuxMat);
+    const tuxVest = new THREE.Mesh(new THREE.LatheGeometry(tuxPts, 44), tuxMat);
     tuxVest.castShadow = true;
     this.tuxGroup.add(tuxVest);
 
-    const btnMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.25, roughness: 0.35,
-    }), false);
-    const btnGeo = new THREE.SphereGeometry(0.024, 8, 6);
+    const btnMat = MATS.gold();
+    const btnGeo = new THREE.SphereGeometry(0.024, 18, 14);
     for (const [bx, by, bz] of [[-0.085, 0.72, 0.31], [0.085, 0.72, 0.31], [-0.095, 0.54, 0.345], [0.095, 0.54, 0.345]]) {
       const btn = new THREE.Mesh(btnGeo, btnMat);
       btn.position.set(bx, by, bz);
       this.tuxGroup.add(btn);
     }
-    const tie = new THREE.Mesh(createRoundedBoxGeometry(0.075, 0.28, 0.04, 0.01, 2), tuxMat);
+    const tie = new THREE.Mesh(createRoundedBoxGeometry(0.075, 0.28, 0.04, 0.014, 4), tuxMat);
     tie.position.set(0, 0.94, 0.27);
     this.tuxGroup.add(tie);
     this.tuxGroup.visible = false;
@@ -226,34 +233,30 @@ export class StylizedCharacter {
 
     this.torsoGroup.add(this.leftArm, this.rightArm);
 
-    // Big Faceted Round/Oval Muppet Head
+    // Big Smooth Round/Oval Muppet Head
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 1.40, 0);
     this.hiGroup.add(this.headGroup);
 
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.355, 28, 22), this.outfitMat);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.355, 36, 28), this.outfitMat);
     skull.scale.set(1.02, 0.98, 0.96);
     skull.castShadow = true;
     skull.receiveShadow = true;
     this.headGroup.add(skull);
 
-    // Oversized White Oval Googly Eyes + Large Dark Pupils
-    const scleraMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0xffffff, roughness: 0.35, metalness: 0.0, flatShading: true,
-    }), false);
-    const pupilMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x111115, roughness: 0.25, metalness: 0.0,
-    }), false);
+    // Oversized Glossy White Oval Googly Eyes + Dark Pupils
+    const scleraMat = MATS.ceramic(0xffffff);
+    const pupilMat = MATS.glossyPlastic(0x111115);
 
     const buildEye = (sx) => {
       const eye = new THREE.Group();
       eye.position.set(sx * 0.125, 0.04, 0.315);
       eye.rotation.y = sx * 0.16;
 
-      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.132, 24, 18), scleraMat);
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.132, 32, 24), scleraMat);
       sclera.scale.set(0.92, 1.12, 0.36);
 
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.068, 20, 16), pupilMat);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.068, 28, 22), pupilMat);
       pupil.scale.set(0.92, 1.06, 0.36);
       pupil.position.set(-sx * 0.012, -0.005, 0.036);
 
@@ -265,11 +268,9 @@ export class StylizedCharacter {
     this.rightEye = buildEye(1);
     this.headGroup.add(this.leftEye, this.rightEye);
 
-    // Bold Thick Dark Eyebrows
-    const browMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x1c1917, roughness: 0.82, metalness: 0.0, flatShading: true,
-    }), false);
-    const browGeo = createRoundedBoxGeometry(0.20, 0.068, 0.058, 0.018, 2);
+    // Bold Thick Smooth Dark Eyebrows
+    const browMat = MATS.fabric(0x1c1917);
+    const browGeo = createRoundedBoxGeometry(0.20, 0.068, 0.058, 0.022, 4);
     this.leftBrow = new THREE.Mesh(browGeo, browMat);
     this.leftBrow.position.set(-0.135, 0.215, 0.31);
     this.leftBrow.rotation.set(-0.08, -0.14, -0.14);
@@ -278,19 +279,17 @@ export class StylizedCharacter {
     this.rightBrow.rotation.set(-0.08, 0.14, 0.14);
     this.headGroup.add(this.leftBrow, this.rightBrow);
 
-    // Cute Coral-Pink Rounded Oval Nose
-    const noseMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0xf87171, roughness: 0.78, metalness: 0.0, flatShading: true,
-    }), false);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.062, 20, 16), noseMat);
+    // Cute Coral-Pink Smooth Rounded Oval Nose
+    const noseMat = MATS.glossyPlastic(0xf87171);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.062, 28, 22), noseMat);
     nose.scale.set(1.22, 0.82, 1.12);
     nose.position.set(0, -0.065, 0.355);
     this.headGroup.add(nose);
 
     // Subtle Reactive Mouth (expands when talking / emoting)
     this.mouthMesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.024, 0.075, 4, 10),
-      MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.65 }), false)
+      new THREE.CapsuleGeometry(0.024, 0.075, 10, 20),
+      MATS.registerMaterial(new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.55 }), false)
     );
     this.mouthMesh.rotation.z = Math.PI / 2;
     this.mouthMesh.position.set(0, -0.165, 0.315);
@@ -299,10 +298,10 @@ export class StylizedCharacter {
 
     // Missing Eye Patch
     this.eyePatch = new THREE.Group();
-    const patchDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.028, 16), MATS.leather('#09090b'));
+    const patchDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.028, 32), MATS.leather('#09090b'));
     patchDisc.rotation.x = Math.PI / 2;
     patchDisc.position.set(-0.125, 0.04, 0.345);
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.362, 0.016, 8, 28), MATS.leather('#18181b'));
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.362, 0.016, 14, 40), MATS.leather('#18181b'));
     strap.rotation.x = Math.PI / 2 - 0.16;
     strap.position.y = 0.04;
     this.eyePatch.add(patchDisc, strap);
@@ -312,9 +311,9 @@ export class StylizedCharacter {
     // Missing Mouth Stitched Tape
     this.mouthMissing = new THREE.Group();
     const tapeMat = MATS.painted(0xe2e8f0);
-    const bar1 = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.036, 0.022, 0.006, 2), tapeMat);
+    const bar1 = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.036, 0.022, 0.008, 4), tapeMat);
     bar1.rotation.z = 0.45;
-    const bar2 = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.036, 0.022, 0.006, 2), tapeMat);
+    const bar2 = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.036, 0.022, 0.008, 4), tapeMat);
     bar2.rotation.z = -0.45;
     this.mouthMissing.add(bar1, bar2);
     this.mouthMissing.position.set(0, -0.165, 0.335);
@@ -362,30 +361,30 @@ export class StylizedCharacter {
     while (this.hatMount.children.length) this.hatMount.remove(this.hatMount.children[0]);
     const hatId = this.state.hatId;
     if (hatId === 'cap_red') {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), MATS.fabric(0xdc2626));
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.036, 18), MATS.fabric(0x991b1b));
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 22, 0, Math.PI * 2, 0, Math.PI / 2), MATS.fabric(0xdc2626));
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.036, 32), MATS.fabric(0x991b1b));
       brim.position.set(0, 0.01, 0.16);
       this.hatMount.add(dome, brim);
     } else if (hatId === 'top_hat') {
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 20), MATS.fabric(0x0f172a));
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.44, 18), MATS.fabric(0x1e293b));
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.04, 36), MATS.fabric(0x0f172a));
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.44, 36), MATS.fabric(0x1e293b));
       cyl.position.y = 0.22;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.07, 18), MATS.gold());
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.07, 36), MATS.gold());
       band.position.y = 0.08;
       this.hatMount.add(brim, cyl, band);
     } else if (hatId === 'shark_fin') {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), MATS.fabric(0x0284c7));
-      const fin = new THREE.Mesh(createRoundedBoxGeometry(0.06, 0.36, 0.26, 0.02, 2), MATS.fabric(0x38bdf8));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 22, 0, Math.PI * 2, 0, Math.PI / 2), MATS.fabric(0x0284c7));
+      const fin = new THREE.Mesh(createRoundedBoxGeometry(0.06, 0.36, 0.26, 0.024, 4), MATS.fabric(0x38bdf8));
       fin.position.set(0, 0.33, -0.02);
       fin.rotation.x = -0.32;
       this.hatMount.add(cap, fin);
     } else if (hatId === 'crown') {
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.28, 0.22, 16, 1, true), MATS.gold());
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.28, 0.22, 32, 1, true), MATS.gold());
       band.position.y = 0.1;
       this.hatMount.add(band);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.17, 10), MATS.gold());
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.17, 20), MATS.gold());
         spike.position.set(Math.cos(a) * 0.26, 0.25, Math.sin(a) * 0.26);
         this.hatMount.add(spike);
       }
@@ -396,11 +395,11 @@ export class StylizedCharacter {
     const acc = this.state.accessoryId;
     if (acc === 'shades' || acc === 'party_glasses') {
       const glassMat = acc === 'party_glasses' ? MATS.neon(0xec4899, 1.45) : MATS.chrome();
-      const visor = new THREE.Mesh(createRoundedBoxGeometry(0.50, 0.14, 0.09, 0.024, 2), glassMat);
+      const visor = new THREE.Mesh(createRoundedBoxGeometry(0.50, 0.14, 0.09, 0.03, 4), glassMat);
       visor.position.set(0, 0.05, 0.34);
       this.accessoryMount.add(visor);
     } else if (acc === 'gold_chain') {
-      const chain = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.028, 10, 24), MATS.gold());
+      const chain = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.028, 16, 40), MATS.gold());
       chain.rotation.x = Math.PI / 2 + 0.35;
       chain.position.set(0, -0.30, 0.08);
       this.accessoryMount.add(chain);
@@ -409,26 +408,26 @@ export class StylizedCharacter {
     // NPC Role Props
     while (this.npcPropMount.children.length) this.npcPropMount.remove(this.npcPropMount.children[0]);
     if (this.state.npcRole === 'goatee_vendor') {
-      const goatee = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 12), MATS.fabric(0x451a03));
+      const goatee = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.18, 24), MATS.fabric(0x451a03));
       goatee.rotation.x = Math.PI;
       goatee.position.set(0, -0.26, 0.28);
-      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.036, 20, 1, false, -0.9, 1.8), MATS.painted(0x16a34a));
+      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.036, 36, 1, false, -0.9, 1.8), MATS.glossyPlastic(0x16a34a));
       visor.position.set(0, 0.26, 0.08);
       this.npcPropMount.add(goatee, visor);
     } else if (this.state.npcRole === 'sketchy_guy') {
-      const fedoraBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.036, 20), MATS.fabric(0x0f172a));
+      const fedoraBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.036, 36), MATS.fabric(0x0f172a));
       fedoraBrim.position.y = 0.30;
-      const fedoraTop = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.24, 18), MATS.fabric(0x1e293b));
+      const fedoraTop = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.24, 36), MATS.fabric(0x1e293b));
       fedoraTop.position.y = 0.42;
-      const shades = new THREE.Mesh(createRoundedBoxGeometry(0.48, 0.13, 0.08, 0.022, 2), MATS.neon(0x22c55e, 1.35));
+      const shades = new THREE.Mesh(createRoundedBoxGeometry(0.48, 0.13, 0.08, 0.028, 4), MATS.neon(0x22c55e, 1.35));
       shades.position.set(0, 0.05, 0.34);
       this.npcPropMount.add(fedoraBrim, fedoraTop, shades);
     } else if (this.state.npcRole === 'dealer') {
-      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.035, 20, 1, false, -1.1, 2.2), MATS.neon(0x22c55e, 1.1));
+      const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.035, 36, 1, false, -1.1, 2.2), MATS.neon(0x22c55e, 1.1));
       visor.position.set(0, 0.25, 0.08);
       this.npcPropMount.add(visor);
     } else if (this.state.npcRole === 'guard') {
-      const shades = new THREE.Mesh(createRoundedBoxGeometry(0.50, 0.13, 0.08, 0.022, 2), MATS.chrome());
+      const shades = new THREE.Mesh(createRoundedBoxGeometry(0.50, 0.13, 0.08, 0.028, 4), MATS.chrome());
       shades.position.set(0, 0.05, 0.34);
       this.npcPropMount.add(shades);
     }

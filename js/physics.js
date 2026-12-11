@@ -1,5 +1,6 @@
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config.js';
+import { MATS } from './materials.js';
 
 /**
  * cannon-es Physics World Wrapper.
@@ -149,13 +150,23 @@ export class PhysicsWorld {
   createRagdoll(THREE, scene, origin, color = 0xf43f5e) {
     const parts = {};
     const spawn = { x: origin.x, y: origin.y, z: origin.z };
-    const matSkin = new THREE.MeshToonMaterial({ color: 0xffd6a5 });
-    const matBody = new THREE.MeshToonMaterial({ color });
-    const matPants = new THREE.MeshToonMaterial({ color: 0x3b82f6 });
+    const matSkin = MATS.fabric(0xffd6a5);
+    const matBody = MATS.fabric(color);
+    const matPants = MATS.fabric(0x2563eb);
 
-    const makePart = (name, w, h, d, mass, offsetY, offsetX, mat) => {
-      const geo = new THREE.BoxGeometry(w, h, d);
+    const makePart = (name, w, h, d, mass, offsetY, offsetX, mat, shapeType = 'capsule') => {
+      let geo;
+      if (shapeType === 'head') {
+        geo = new THREE.SphereGeometry(w * 0.54, 32, 24);
+      } else if (shapeType === 'torso') {
+        const r = Math.min(w, d) * 0.52;
+        geo = new THREE.CapsuleGeometry(r, Math.max(0.08, h - r * 2), 14, 28);
+      } else {
+        const r = Math.min(w, d) * 0.5;
+        geo = new THREE.CapsuleGeometry(r, Math.max(0.06, h - r * 2), 12, 24);
+      }
       const mesh = new THREE.Mesh(geo, mat);
+      if (shapeType === 'torso') mesh.scale.set(1.38, 1.0, 0.88);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       scene.add(mesh);
@@ -173,21 +184,34 @@ export class PhysicsWorld {
       return body;
     };
 
-    const torso = makePart('torso', 0.56, 0.7, 0.32, 12, 1.15, 0, matBody);
-    const head = makePart('head', 0.44, 0.44, 0.44, 4, 1.78, 0, matSkin);
-    const leftArm = makePart('leftArm', 0.2, 0.62, 0.2, 2.5, 1.12, -0.44, matBody);
-    const rightArm = makePart('rightArm', 0.2, 0.62, 0.2, 2.5, 1.12, 0.44, matBody);
-    const leftLeg = makePart('leftLeg', 0.22, 0.68, 0.24, 3.5, 0.42, -0.16, matPants);
-    const rightLeg = makePart('rightLeg', 0.22, 0.68, 0.24, 3.5, 0.42, 0.16, matPants);
+    const torso = makePart('torso', 0.56, 0.7, 0.32, 12, 1.15, 0, matBody, 'torso');
+    const head = makePart('head', 0.44, 0.44, 0.44, 4, 1.78, 0, matSkin, 'head');
+    const leftArm = makePart('leftArm', 0.2, 0.62, 0.2, 2.5, 1.12, -0.44, matBody, 'capsule');
+    const rightArm = makePart('rightArm', 0.2, 0.62, 0.2, 2.5, 1.12, 0.44, matBody, 'capsule');
+    const leftLeg = makePart('leftLeg', 0.22, 0.68, 0.24, 3.5, 0.42, -0.16, matPants, 'capsule');
+    const rightLeg = makePart('rightLeg', 0.22, 0.68, 0.24, 3.5, 0.42, 0.16, matPants, 'capsule');
 
-    // Goofy eyes on head
-    const eyeGeo = new THREE.SphereGeometry(0.055, 8, 8);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
-    const eL = new THREE.Mesh(eyeGeo, eyeMat);
-    const eR = new THREE.Mesh(eyeGeo, eyeMat);
-    eL.position.set(-0.1, 0.06, 0.22);
-    eR.position.set(0.1, 0.06, 0.22);
-    parts.head.mesh.add(eL, eR);
+    // Expressive glossy eyes + coral nose + crash-test target emblem on chest
+    const scleraGeo = new THREE.SphereGeometry(0.068, 22, 18);
+    const pupilGeo = new THREE.SphereGeometry(0.036, 18, 14);
+    const scleraMat = MATS.ceramic(0xffffff);
+    const pupilMat = MATS.glossyPlastic(0x111827);
+    for (const sx of [-1, 1]) {
+      const s = new THREE.Mesh(scleraGeo, scleraMat);
+      s.scale.set(0.9, 1.1, 0.5);
+      s.position.set(sx * 0.095, 0.05, 0.215);
+      const p = new THREE.Mesh(pupilGeo, pupilMat);
+      p.position.set(sx * 0.095, 0.05, 0.245);
+      parts.head.mesh.add(s, p);
+    }
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 20, 16), MATS.glossyPlastic(0xf87171));
+    nose.position.set(0, -0.02, 0.245);
+    parts.head.mesh.add(nose);
+    const targetRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 14, 32), MATS.glossyPlastic(0xfacc15));
+    targetRing.position.set(0, 0.03, 0.17);
+    const targetDot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 16), MATS.glossyPlastic(0xffffff));
+    targetDot.position.set(0, 0.03, 0.17);
+    parts.torso.mesh.add(targetRing, targetDot);
 
     const join = (bA, bB, pivotA, pivotB, angle = Math.PI / 3) => {
       const c = new CANNON.ConeTwistConstraint(bA, bB, {

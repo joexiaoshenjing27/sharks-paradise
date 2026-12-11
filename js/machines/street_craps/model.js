@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
-import { MATS, createRoundedBoxGeometry, createHighResLathe, FONT_STACK } from '../../materials.js';
+import { MATS, createRoundedBoxGeometry, createRoundedDieMesh, createHighResLathe, FONT_STACK } from '../../materials.js';
 import { CRAPS_BETS, CRAPS_POINT_NUMBERS } from './logic.js';
 
 function createDieFaceTexture(pip) {
@@ -87,17 +87,16 @@ function createPuckFaceTexture(isOn) {
 }
 
 function createDieMesh() {
-  // BoxGeometry order: +X=3, -X=4, +Y=1, -Y=6, +Z=2, -Z=5
+  // Face order: +X=3, -X=4, +Y=1, -Y=6, +Z=2, -Z=5
   const mats = [3, 4, 1, 6, 2, 5].map((pip) =>
     MATS.registerMaterial(new THREE.MeshStandardMaterial({
       map: createDieFaceTexture(pip),
-      roughness: 0.25,
+      roughness: 0.22,
       metalness: 0.05,
     }), false)
   );
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.056, 0.056), mats);
+  const mesh = createRoundedDieMesh(0.056, mats, MATS.glossyPlastic(0xb91c1c));
   mesh.rotation.order = 'YXZ';
-  mesh.castShadow = true;
   return mesh;
 }
 
@@ -126,7 +125,7 @@ export function buildStreetCrapsModel() {
   tubFloor.castShadow = true;
   group.add(tubFloor);
 
-  const felt = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.02, 1.08), MATS.felt('#14532d'));
+  const felt = new THREE.Mesh(createRoundedBoxGeometry(2.08, 0.02, 1.08, 0.008, 3), MATS.felt('#14532d'));
   felt.position.set(0, 0.895, 0);
   felt.receiveShadow = true;
   group.add(felt);
@@ -148,7 +147,7 @@ export function buildStreetCrapsModel() {
   group.add(backWall, frontWall, leftWall, rightWall, frontPad);
 
   // Pyramid-Studded Rubber Bumper Pads on the far back wall (z = -0.52)
-  const bumperBase = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.18, 0.025), MATS.painted(0x14532d));
+  const bumperBase = new THREE.Mesh(createRoundedBoxGeometry(2.02, 0.18, 0.028, 0.008, 3), MATS.painted(0x14532d));
   bumperBase.position.set(0, 0.99, -0.52);
   group.add(bumperBase);
   const pyrGeo = new THREE.ConeGeometry(0.028, 0.032, 4);
@@ -170,7 +169,7 @@ export function buildStreetCrapsModel() {
     const pz = -0.32;
     const tex = createZoneTexture(String(num), String(num), '#0f172a');
     const mat = MATS.registerMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }), false);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.006, 0.16), mat);
+    const box = new THREE.Mesh(createRoundedBoxGeometry(0.24, 0.008, 0.16, 0.003, 3), mat);
     box.position.set(px, 0.908, pz);
     group.add(box);
     pointBoxes.set(num, { x: px, z: pz, mat });
@@ -201,7 +200,7 @@ export function buildStreetCrapsModel() {
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
     }), false);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(item.w, 0.008, item.d), mat);
+    const mesh = new THREE.Mesh(createRoundedBoxGeometry(item.w, 0.010, item.d, 0.004, 3), mat);
     mesh.position.set(item.x, 0.908, item.z);
     group.add(mesh);
     betZones.push({ id: item.meta.id, en: item.meta.en, zh: item.meta.zh, mesh, mat, x: item.x, z: item.z });
