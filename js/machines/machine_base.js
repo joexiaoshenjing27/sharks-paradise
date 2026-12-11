@@ -10,7 +10,7 @@ const MACHINE_BUTTON_FOOTPRINTS = {
   wheel_of_fortune: { minX: -0.89, maxX: 0.94, minZ: -0.52, maxZ: 0.54, en: 'SPIN',  zh: '旋转' },
   slots:            { minX: -0.69, maxX: 0.79, minZ: -0.48, maxZ: 0.62, en: 'SPIN',  zh: '旋转' },
   duck_race:        { minX: -1.51, maxX: 1.51, minZ: -0.66, maxZ: 0.76, en: 'START', zh: '开始' },
-  blackjack:        { minX: -1.12, maxX: 1.12, minZ: -1.13, maxZ: 0.96, en: 'DEAL',  zh: '发牌' },
+  blackjack:        { minX: -1.12, maxX: 1.12, minZ: -1.13, maxZ: 1.18, en: 'DEAL',  zh: '发牌' },
   street_craps:     { minX: -1.15, maxX: 1.15, minZ: -0.65, maxZ: 0.65, en: 'START', zh: '开始' },
   money_wheel:      { minX: -0.89, maxX: 0.94, minZ: -0.52, maxZ: 0.54, en: 'SPIN',  zh: '旋转' },
   penguin_cross:    { minX: -1.34, maxX: 1.34, minZ: -0.66, maxZ: 0.76, en: 'START', zh: '开始' },

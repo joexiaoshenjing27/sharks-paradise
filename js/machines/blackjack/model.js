@@ -132,15 +132,27 @@ export function buildBlackjackModel() {
   felt.receiveShadow = true;
   group.add(felt);
 
-  // Curved Padded Leather Rim
+  // Curved Padded Leather Rim (semicircle front + straight side segments + straight back)
   const rimCurve = new THREE.TorusGeometry(1.06, 0.055, 16, 48, Math.PI);
   const leatherRim = new THREE.Mesh(rimCurve, MATS.leather('#2b1610'));
   leatherRim.rotation.x = Math.PI / 2;
   leatherRim.position.set(0, 0.905, -0.15);
+  const sideRimGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.43, 18);
+  const leftSideRim = new THREE.Mesh(sideRimGeo, MATS.leather('#2b1610'));
+  leftSideRim.rotation.x = Math.PI / 2;
+  leftSideRim.position.set(-1.06, 0.905, -0.365);
+  const rightSideRim = new THREE.Mesh(sideRimGeo, MATS.leather('#2b1610'));
+  rightSideRim.rotation.x = Math.PI / 2;
+  rightSideRim.position.set(1.06, 0.905, -0.365);
+  const cornerGeo = new THREE.SphereGeometry(0.055, 14, 12);
+  const backLeftCorner = new THREE.Mesh(cornerGeo, MATS.leather('#2b1610'));
+  backLeftCorner.position.set(-1.06, 0.905, -0.58);
+  const backRightCorner = new THREE.Mesh(cornerGeo, MATS.leather('#2b1610'));
+  backRightCorner.position.set(1.06, 0.905, -0.58);
   const backRim = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 2.12, 24), MATS.leather('#2b1610'));
   backRim.rotation.z = Math.PI / 2;
   backRim.position.set(0, 0.905, -0.58);
-  group.add(leatherRim, backRim);
+  group.add(leatherRim, leftSideRim, rightSideRim, backLeftCorner, backRightCorner, backRim);
 
   // Printed 3:2 Arc Banner on Felt
   const arcBanner = new THREE.Mesh(
@@ -190,13 +202,20 @@ export function buildBlackjackModel() {
   playerPlaque.mesh.position.set(-0.52, 0.903, 0.30);
   group.add(dealerPlaque.mesh, playerPlaque.mesh);
 
-  // 6. Front Action Button Rail (HIT / STAND / DOUBLE)
+  // 6. Front Action Button Rail (HIT / STAND / DOUBLE) — mounted cleanly in front of leatherRim (zero clipping)
   const actionRail = new THREE.Group();
-  actionRail.position.set(0, 0.87, 0.86);
-  actionRail.rotation.x = -0.58;
-  const railSlab = new THREE.Mesh(createRoundedBoxGeometry(0.86, 0.18, 0.055, 0.015, 3), MATS.painted(0x0f172a));
+  actionRail.position.set(0, 0.90, 1.07);
+  actionRail.rotation.x = -0.52;
+  const railSlab = new THREE.Mesh(createRoundedBoxGeometry(0.86, 0.18, 0.085, 0.015, 3), MATS.painted(0x0f172a));
+  railSlab.position.z = 0.012;
   actionRail.add(railSlab);
   group.add(actionRail);
+  for (const bx of [-0.28, 0.28]) {
+    const bracket = new THREE.Mesh(createRoundedBoxGeometry(0.055, 0.045, 0.24, 0.008, 2), MATS.brushedSteel());
+    bracket.position.set(bx, 0.82, 0.94);
+    bracket.rotation.x = -0.22;
+    group.add(bracket);
+  }
 
   // 7. Cartoon Dealer NPC behind the table (z = -0.92, facing +Z)
   const dealer = new THREE.Group();

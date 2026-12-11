@@ -8624,15 +8624,27 @@ function buildBlackjackModel() {
   felt.receiveShadow = true;
   group.add(felt);
 
-  // Curved Padded Leather Rim
+  // Curved Padded Leather Rim (semicircle front + straight side segments + straight back)
   const rimCurve = new THREE.TorusGeometry(1.06, 0.055, 16, 48, Math.PI);
   const leatherRim = new THREE.Mesh(rimCurve, MATS.leather('#2b1610'));
   leatherRim.rotation.x = Math.PI / 2;
   leatherRim.position.set(0, 0.905, -0.15);
+  const sideRimGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.43, 18);
+  const leftSideRim = new THREE.Mesh(sideRimGeo, MATS.leather('#2b1610'));
+  leftSideRim.rotation.x = Math.PI / 2;
+  leftSideRim.position.set(-1.06, 0.905, -0.365);
+  const rightSideRim = new THREE.Mesh(sideRimGeo, MATS.leather('#2b1610'));
+  rightSideRim.rotation.x = Math.PI / 2;
+  rightSideRim.position.set(1.06, 0.905, -0.365);
+  const cornerGeo = new THREE.SphereGeometry(0.055, 14, 12);
+  const backLeftCorner = new THREE.Mesh(cornerGeo, MATS.leather('#2b1610'));
+  backLeftCorner.position.set(-1.06, 0.905, -0.58);
+  const backRightCorner = new THREE.Mesh(cornerGeo, MATS.leather('#2b1610'));
+  backRightCorner.position.set(1.06, 0.905, -0.58);
   const backRim = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 2.12, 24), MATS.leather('#2b1610'));
   backRim.rotation.z = Math.PI / 2;
   backRim.position.set(0, 0.905, -0.58);
-  group.add(leatherRim, backRim);
+  group.add(leatherRim, leftSideRim, rightSideRim, backLeftCorner, backRightCorner, backRim);
 
   // Printed 3:2 Arc Banner on Felt
   const arcBanner = new THREE.Mesh(
@@ -8682,13 +8694,20 @@ function buildBlackjackModel() {
   playerPlaque.mesh.position.set(-0.52, 0.903, 0.30);
   group.add(dealerPlaque.mesh, playerPlaque.mesh);
 
-  // 6. Front Action Button Rail (HIT / STAND / DOUBLE)
+  // 6. Front Action Button Rail (HIT / STAND / DOUBLE) — mounted cleanly in front of leatherRim (zero clipping)
   const actionRail = new THREE.Group();
-  actionRail.position.set(0, 0.87, 0.86);
-  actionRail.rotation.x = -0.58;
-  const railSlab = new THREE.Mesh(createRoundedBoxGeometry(0.86, 0.18, 0.055, 0.015, 3), MATS.painted(0x0f172a));
+  actionRail.position.set(0, 0.90, 1.07);
+  actionRail.rotation.x = -0.52;
+  const railSlab = new THREE.Mesh(createRoundedBoxGeometry(0.86, 0.18, 0.085, 0.015, 3), MATS.painted(0x0f172a));
+  railSlab.position.z = 0.012;
   actionRail.add(railSlab);
   group.add(actionRail);
+  for (const bx of [-0.28, 0.28]) {
+    const bracket = new THREE.Mesh(createRoundedBoxGeometry(0.055, 0.045, 0.24, 0.008, 2), MATS.brushedSteel());
+    bracket.position.set(bx, 0.82, 0.94);
+    bracket.rotation.x = -0.22;
+    group.add(bracket);
+  }
 
   // 7. Cartoon Dealer NPC behind the table (z = -0.92, facing +Z)
   const dealer = new THREE.Group();
@@ -12613,7 +12632,7 @@ const MACHINE_BUTTON_FOOTPRINTS = {
   wheel_of_fortune: { minX: -0.89, maxX: 0.94, minZ: -0.52, maxZ: 0.54, en: 'SPIN',  zh: '旋转' },
   slots:            { minX: -0.69, maxX: 0.79, minZ: -0.48, maxZ: 0.62, en: 'SPIN',  zh: '旋转' },
   duck_race:        { minX: -1.51, maxX: 1.51, minZ: -0.66, maxZ: 0.76, en: 'START', zh: '开始' },
-  blackjack:        { minX: -1.12, maxX: 1.12, minZ: -1.13, maxZ: 0.96, en: 'DEAL',  zh: '发牌' },
+  blackjack:        { minX: -1.12, maxX: 1.12, minZ: -1.13, maxZ: 1.18, en: 'DEAL',  zh: '发牌' },
   street_craps:     { minX: -1.15, maxX: 1.15, minZ: -0.65, maxZ: 0.65, en: 'START', zh: '开始' },
   money_wheel:      { minX: -0.89, maxX: 0.94, minZ: -0.52, maxZ: 0.54, en: 'SPIN',  zh: '旋转' },
   penguin_cross:    { minX: -1.34, maxX: 1.34, minZ: -0.66, maxZ: 0.76, en: 'START', zh: '开始' },
@@ -18231,7 +18250,7 @@ const MACHINE_DIMS = {
   wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.48, pz: 0.50, pr: -0.24, backZ: 0.88 },
   slots:            { w: 1.54, h: 2.05, d: 1.15, px: 1.34, pz: 0.52, pr: -0.24, backZ: 0.88 },
   duck_race:        { w: 3.10, h: 1.80, d: 1.48, px: 2.06, pz: 0.56, pr: -0.24, backZ: 0.88 },
-  blackjack:        { w: 2.35, h: 1.85, d: 1.55, px: 1.66, pz: 0.56, pr: -0.24, backZ: 1.24, hasRearDealer: true },
+  blackjack:        { w: 2.35, h: 1.85, d: 1.75, px: 1.66, pz: 0.56, pr: -0.24, backZ: 1.24, hasRearDealer: true },
   street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.70, pz: 0.56, pr: -0.24, backZ: 0.86 },
   money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.48, pz: 0.50, pr: -0.24, backZ: 0.88 },
   penguin_cross:    { w: 2.75, h: 1.80, d: 1.48, px: 1.88, pz: 0.56, pr: -0.24, backZ: 0.88 },

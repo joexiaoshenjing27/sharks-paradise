@@ -81,7 +81,7 @@ const MACHINE_DIMS = {
   wheel_of_fortune: { w: 1.90, h: 2.35, d: 1.20, px: 1.48, pz: 0.50, pr: -0.24, backZ: 0.88 },
   slots:            { w: 1.54, h: 2.05, d: 1.15, px: 1.34, pz: 0.52, pr: -0.24, backZ: 0.88 },
   duck_race:        { w: 3.10, h: 1.80, d: 1.48, px: 2.06, pz: 0.56, pr: -0.24, backZ: 0.88 },
-  blackjack:        { w: 2.35, h: 1.85, d: 1.55, px: 1.66, pz: 0.56, pr: -0.24, backZ: 1.24, hasRearDealer: true },
+  blackjack:        { w: 2.35, h: 1.85, d: 1.75, px: 1.66, pz: 0.56, pr: -0.24, backZ: 1.24, hasRearDealer: true },
   street_craps:     { w: 2.40, h: 1.85, d: 1.40, px: 1.70, pz: 0.56, pr: -0.24, backZ: 0.86 },
   money_wheel:      { w: 1.90, h: 2.35, d: 1.20, px: 1.48, pz: 0.50, pr: -0.24, backZ: 0.88 },
   penguin_cross:    { w: 2.75, h: 1.80, d: 1.48, px: 1.88, pz: 0.56, pr: -0.24, backZ: 0.88 },
