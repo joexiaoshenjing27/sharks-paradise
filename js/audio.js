@@ -11,10 +11,41 @@ export class SoundEngine {
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.bgmTrack = 'lobby';
+    this.unlocked = false;
     this.state.on('settingsChanged', () => this.syncVolume());
+
+    if (typeof window !== 'undefined') {
+      const onGesture = (e) => {
+        if (e && e.isTrusted === false) return;
+        this.unlocked = true;
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        window.removeEventListener('pointerdown', onGesture, true);
+        window.removeEventListener('keydown', onGesture, true);
+        window.removeEventListener('click', onGesture, true);
+      };
+      window.addEventListener('pointerdown', onGesture, true);
+      window.addEventListener('keydown', onGesture, true);
+      window.addEventListener('click', onGesture, true);
+    }
+  }
+
+  hasUserActivation() {
+    if (typeof navigator !== 'undefined' && navigator.userActivation) {
+      return !!navigator.userActivation.hasBeenActive;
+    }
+    return this.unlocked;
+  }
+
+  unlock() {
+    if (!this.hasUserActivation()) return null;
+    this.unlocked = true;
+    return this.ensure();
   }
 
   ensure() {
+    if (!this.unlocked || !this.hasUserActivation()) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;

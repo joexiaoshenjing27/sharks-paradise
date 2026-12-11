@@ -37,16 +37,15 @@ export class BlackjackController extends MachineBase {
       roughness: 0.45,
     }), false);
 
-    // Clickable betting circle on felt (reserves keypad; enter bet on 4x3 keypad)
+    // Clickable betting circle on felt (also triggers DEAL for convenience)
     this.registerControlMesh(this.model.betCircle, {
-      label: () => i18n.pick('Bet Circle (Enter amount on Keypad)', '下注区（请在右侧键盘输入金额）'),
+      label: () => i18n.pick(
+        `Deal Hand — Bet ${i18n.formatMoney(this.savedBet)}`,
+        `发牌开局 — 下注 ${i18n.formatMoney(this.savedBet)}`
+      ),
       onInteract: () => {
-        if (!this.canLocalUseKeypad()) return;
-        this.enterBettingState();
-        this.syncFeltChipStack();
-        this.playMachineTone(880, 0.035, 'triangle', 0.09);
-        this.broadcastKeypadState();
-        this.redrawBetScreen();
+        if (this.roundActive) return;
+        this.pressBetButton();
       },
     });
 
@@ -75,10 +74,15 @@ export class BlackjackController extends MachineBase {
     return this.shoe.pop();
   }
 
-  syncFeltChipStack() {
+  onSavedBetChanged(newBet) {
+    if (!this.roundActive) this.syncFeltChipStack(newBet);
+  }
+
+  syncFeltChipStack(amountOverride = null) {
     for (const ch of this.feltChips) this.model.chipLayer.remove(ch);
     this.feltChips = [];
-    const count = Math.min(8, Math.max(1, Math.round(this.betAmount / Math.max(15, this.betStep))));
+    const amt = amountOverride !== null ? amountOverride : (this.hand ? this.hand.wager : this.savedBet);
+    const count = Math.min(8, Math.max(1, Math.round(amt / Math.max(15, this.betStep))));
     for (let i = 0; i < count; i++) {
       const ch = new THREE.Mesh(this.chipGeo, this.chipMat);
       ch.position.set(
@@ -212,10 +216,12 @@ export class BlackjackController extends MachineBase {
       return;
     }
     // Balance was already validated and deducted by Host authority in handleHostRoundAction
+    const extraWager = this.hand.wager;
     this.hand.wager *= 2;
     this.hand.doubled = true;
     this.betAmount = this.hand.wager;
-    this.syncFeltChipStack();
+    this.activeRoundWager += extraWager;
+    this.syncFeltChipStack(this.hand.wager);
 
     const c = this.drawCard();
     const idx = this.hand.playerCards.length;

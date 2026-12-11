@@ -163,8 +163,10 @@ async function boot() {
   day13 = new Day13Scene({ scene, physics, interact, state, sound, ui: hud, particles });
   items = new ItemSystem({ scene, state, sound, player, ui: hud, getCasino: () => casino, getNet: () => net });
   net = new MultiplayerManager({ scene, state, sound, player, ui: hud, getCasino: () => casino });
+  state.ensurePlayerStats('host', net.localName);
   net.onChange((st) => {
     hud.updateCoopBadge(st);
+    hud.renderScoreboard?.();
     i18n.redrawAllSigns();
   });
 
@@ -188,11 +190,12 @@ async function boot() {
   };
 
   net.registerHandlers({
-    onHostBetRequest: (req) => casino.handleHostBetRequest(req),
+    onHostSetBet: (req) => casino.handleHostSetBet(req),
+    onHostSetChoice: (req) => casino.handleHostSetChoice(req),
+    onHostPressBet: (req) => casino.handleHostPressBet(req),
     onHostRoundAction: (req) => casino.handleHostRoundAction(req),
-    onHostKeypadFocus: (msg) => casino.handleHostKeypadFocus(msg),
     onHostItemUse: (req) => items.executeHostItemUse(req),
-    onPeerLeft: (peerId) => casino.releasePlayerReservations(peerId),
+    onPeerLeft: () => {},
     onGroupTransition: (zone) => {
       if (!state.isAuthority()) return;
       if (zone === 'lobby_limo') {
@@ -317,6 +320,10 @@ async function boot() {
         net.broadcastPhase(state.data.phase);
       } else if (action === 'restart_run') {
         state.resetRun();
+        state.ensurePlayerStats('host', net.localName);
+        for (const [pid, meta] of net.connections) {
+          state.ensurePlayerStats(pid, meta?.name || 'Guest');
+        }
         net.broadcastPhase(state.data.phase);
       }
     },
@@ -324,7 +331,7 @@ async function boot() {
     onClientRoundStep: (msg) => casino.handleClientRoundStep(msg),
     onClientRoundEnd: (msg) => casino.handleClientRoundEnd(msg),
     onClientBetRejected: (msg) => casino.handleClientBetRejected(msg),
-    onClientKeypadState: (msg) => casino.handleClientKeypadState(msg),
+    onClientMachineState: (msg) => casino.handleClientMachineState(msg),
     onClientItemEffect: (msg) => items.applyClientItemEffect(msg),
     onClientLobbyRes: (msg) => hud.handleLobbyResult(msg),
     onClientSketchyGrant: (msg) => grantSketchyItemsLocal(msg.items),
@@ -338,7 +345,18 @@ async function boot() {
     net.tryWhackRemotePlayer(origin, dir);
   };
   player.onUseHeldItem = () => items.useHeldItem();
-  player.onPrimaryWorldInteract = () => (interact.isHoveringMachineControl() ? interact.trigger() : false);
+  player.onPrimaryWorldInteract = () => {
+    if (interact.isHoveringMachineControl()) return interact.trigger();
+    const target = interact.currentTarget;
+    if (!target || !target.isEnabled()) return false;
+    const held = state.data.heldItem;
+    // Allow left-click on ALL lobby/elevator/casino world interactables when hands are empty
+    // (or when holding a shop item and aiming at the Checkout Box!)
+    if (!held || (held.kind === 'shop_item' && target.mesh === lobby.checkoutBoxMesh)) {
+      return interact.trigger();
+    }
+    return false;
+  };
   player.onSecondaryWorldInteract = () => interact.triggerSecondary();
   player.onPrimaryDragStart = () => interact.tryStartDrag();
   player.onPrimaryDragMove = (dx, dy) => interact.updateDrag(dx, dy);
@@ -355,8 +373,23 @@ async function boot() {
     if (e.code === 'F3') {
       e.preventDefault();
       hud.toggleNetDebugOverlay?.();
+    } else if (e.code === 'Tab') {
+      e.preventDefault();
+      hud.setScoreboardOpen?.(true);
     }
   });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      hud.setScoreboardOpen?.(false);
+    }
+  });
+  window.addEventListener('blur', () => {
+    hud.setScoreboardOpen?.(false);
+  });
+
+  // Expose safe read-only / QA hook for browser smoke verification
+  window.__SP_APP__ = { state, net, casino, lobby, elevator, items, hud, player, interact };
 
   state.on('phaseChanged', (ph) => applyPhaseScene(ph));
   applyPhaseScene(state.data.phase);

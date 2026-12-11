@@ -55,12 +55,10 @@ export class WheelOfFortuneController extends MachineBase {
         bt.hex,
         this.model.boardGroup,
         () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.selectedTypeId = bt.id;
           this.updateBoardSelection();
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
         true
       );
@@ -76,12 +74,11 @@ export class WheelOfFortuneController extends MachineBase {
       onInteract: () => {
         if (!this.roundActive) {
           this.pendingPullPower = 0.55;
-          this.handleKeypadConfirm();
+          this.pressBetButton();
         }
       },
       onDragStart: () => {
         if (this.roundActive) return;
-        this.enterBettingState();
         this.pullDrag = 0;
       },
       onDrag: (_dx, dy) => {
@@ -95,7 +92,7 @@ export class WheelOfFortuneController extends MachineBase {
         this.pullDrag = 0;
         if (!this.roundActive && power > 0.18) {
           this.pendingPullPower = power;
-          this.handleKeypadConfirm();
+          this.pressBetButton();
         }
       },
     });
@@ -122,6 +119,12 @@ export class WheelOfFortuneController extends MachineBase {
       this.selectedTypeId = choice.typeId;
       this.updateBoardSelection();
     }
+  }
+
+  resetSavedChoice() {
+    this.selectedTypeId = 'ALL';
+    this.updateBoardSelection();
+    this.lastResultText = '';
   }
 
   startPhysicalRound(wager, isAllIn) {
@@ -156,7 +159,7 @@ export class WheelOfFortuneController extends MachineBase {
 
   getExtraScreenLine() {
     if (this.lastResultText) return this.lastResultText;
-    const bt = this.model.boardTypes.find((b) => b.id === this.selectedTypeId);
+    const bt = this.model?.boardTypes?.find((b) => b.id === this.selectedTypeId);
     const modeLabel = bt ? i18n.pick(bt.en, bt.zh) : 'WHEEL';
     return i18n.pick(`MODE: ${modeLabel} · PULL HANDLE`, `模式：${modeLabel} · 拉动把手`);
   }

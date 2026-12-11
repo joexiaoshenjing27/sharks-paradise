@@ -3,11 +3,13 @@ import { i18n } from '../i18n.js';
 import { MATS, FONT_STACK, createRoundedBoxGeometry } from '../materials.js';
 
 /**
- * Shared Physical 4x3 Betting Keypad Console (Part 5)
- * - Pedestal at ~1.05m height, tilted 30 degrees toward the player
+ * Shared Physical 4x3 Betting Keypad Console (Part 2 — Machine-Owned savedBet)
+ * - Pedestal at ~1.04m height, tilted 30 degrees toward the player
  * - Brushed metal casing, rounded edges, 4 corner screws, top LED strip
  * - Glowing scan-line display screen + 12 chunky physical keys (1-9, CLEAR, 0, CONFIRM)
- * - Synced reservation, typed amount, Taser MAX boost, Golden Chip free bet, and error messages
+ * - Displays machine's savedBet ("BET $___"), MIN / MAX, blinking "NEW BET $___" while typing,
+ *   2s clamp notices ("Set to minimum" / "Set to maximum"), and validation errors.
+ * - Zero player reservations: any player can type and confirm at any time.
  */
 export class BetKeypad {
   constructor({
@@ -36,16 +38,18 @@ export class BetKeypad {
     this.onConfirm = onConfirm;
     this.onKeypadItemUse = onKeypadItemUse;
 
-    this.typedAmount = 0;
-    this.reservedBy = null;
-    this.reservedName = '';
-    this.statusKind = 'available'; // 'available' | 'betting' | 'confirming' | 'playing' | 'win' | 'lose'
+    this.savedBet = minBet;
+    this.isTyping = false;
+    this.typingAmount = 0;
+    this.statusKind = 'available'; // 'available' | 'playing' | 'win' | 'lose'
     this.statusDetail = '';
+    this.choiceHint = '';
     this.errorText = '';
     this.errorTimer = 0;
+    this.noticeText = '';
+    this.noticeTimer = 0;
     this.taserBoosted = false;
     this.goldenChipFree = false;
-    this.locked = false;
     this.cursorOn = true;
     this.cursorTimer = 0;
     this.keys = [];
@@ -131,8 +135,8 @@ export class BetKeypad {
     if (this.onKeypadItemUse) {
       this.registerControl(this.screenMesh, {
         label: () => i18n.pick(
-          `${this.gameNameFn()} #${this.copyIndex} Keypad`,
-          `${this.gameNameFn()} #${this.copyIndex} 下注键盘`
+          `${this.gameNameFn()} #${this.copyIndex} Keypad (BET ${i18n.formatMoney(this.savedBet)})`,
+          `${this.gameNameFn()} #${this.copyIndex} 下注键盘（当前 ${i18n.formatMoney(this.savedBet)}）`
         ),
         onInteract: () => this.onKeypadItemUse(),
       });
@@ -228,8 +232,8 @@ export class BetKeypad {
 
         this.registerControl(capGroup, {
           label: () => {
-            if (spec.kind === 'clear') return i18n.pick('Clear Bet', '清除下注');
-            if (spec.kind === 'confirm') return i18n.pick('Confirm Bet', '确认下注');
+            if (spec.kind === 'clear') return i18n.pick('Clear Typed Digits', '清除输入数字');
+            if (spec.kind === 'confirm') return i18n.pick('Save New Bet Amount', '确认保存新下注额');
             return i18n.pick(`Key ${spec.en}`, `数字键 ${spec.en}`);
           },
           onInteract: () => {
@@ -281,9 +285,16 @@ export class BetKeypad {
     this.redrawDisplay();
   }
 
-  showError(msg) {
+  showError(msg, duration = 2.4) {
     this.errorText = msg || '';
-    this.errorTimer = 2.4;
+    this.errorTimer = duration;
+    this.redrawDisplay();
+  }
+
+  showNotice(msg, duration = 2.0) {
+    this.noticeText = msg || '';
+    this.noticeTimer = duration;
+    this.errorTimer = 0;
     this.redrawDisplay();
   }
 
@@ -297,65 +308,92 @@ export class BetKeypad {
     ctx.fillStyle = 'rgba(56, 189, 248, 0.045)';
     for (let y = 0; y < h; y += 6) ctx.fillRect(0, y, w, 2);
 
-    ctx.strokeStyle = this.errorTimer > 0 ? '#ef4444' : '#38bdf8';
+    ctx.strokeStyle = this.errorTimer > 0 ? '#ef4444' : (this.noticeTimer > 0 ? '#facc15' : '#38bdf8');
     ctx.lineWidth = 5;
     ctx.strokeRect(4, 4, w - 8, h - 8);
 
     // Line 1: Machine Name + Copy #
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = `900 26px ${FONT_STACK}`;
+    ctx.font = `900 24px ${FONT_STACK}`;
     ctx.textAlign = 'left';
-    ctx.fillText(`${this.gameNameFn()} #${this.copyIndex}`, 18, 34);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(`${this.gameNameFn()} #${this.copyIndex}`, 18, 30, w - 36);
 
-    // Line 2: MIN & MAX (MAX highlights cyan/gold when Taser active)
-    ctx.font = `800 20px ${FONT_STACK}`;
+    // Line 2: MIN & MAX (MAX highlights cyan when Taser active)
+    ctx.font = `800 19px ${FONT_STACK}`;
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${i18n.pick('MIN', '最小')} ${i18n.formatMoney(this.minBet)}`, 18, 66);
+    ctx.fillText(`${i18n.pick('MIN', '最小')} ${i18n.formatMoney(this.minBet)}`, 18, 56);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = this.taserBoosted ? '#22d3ee' : '#94a3b8';
     const maxLabel = this.taserBoosted
       ? `${i18n.pick('MAX⚡', '最大⚡')} ${i18n.formatMoney(this.effectiveMaxBet)}`
       : `${i18n.pick('MAX', '最大')} ${i18n.formatMoney(this.effectiveMaxBet)}`;
-    ctx.fillText(maxLabel, w - 18, 66);
+    ctx.fillText(maxLabel, w - 18, 56);
 
-    // Line 3: Large typed amount with blinking cursor
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.fillRect(16, 82, w - 32, 74);
+    // Line 3: Saved BET $___ in large digits
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(16, 66, w - 32, 66);
     ctx.strokeStyle = this.goldenChipFree ? '#facc15' : '#1e293b';
     ctx.lineWidth = 3;
-    ctx.strokeRect(16, 82, w - 32, 74);
+    ctx.strokeRect(16, 66, w - 32, 66);
 
-    const cursor = (this.cursorOn && !this.locked && this.statusKind === 'betting') ? '_' : '';
-    ctx.fillStyle = this.goldenChipFree ? '#fde047' : '#ffffff';
-    ctx.font = `900 44px ${FONT_STACK}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = this.goldenChipFree ? '#fde047' : '#94a3b8';
+    ctx.font = `900 22px ${FONT_STACK}`;
+    ctx.fillText(i18n.pick('BET', '下注额'), 28, 107);
+
     ctx.textAlign = 'right';
-    ctx.fillText(`$${this.typedAmount.toLocaleString('en-US')}${cursor}`, w - 30, 134);
+    ctx.fillStyle = this.goldenChipFree ? '#fde047' : '#ffffff';
+    ctx.font = `900 42px ${FONT_STACK}`;
+    ctx.fillText(`$${Math.round(this.savedBet || 0).toLocaleString('en-US')}`, w - 28, 113, w - 140);
 
-    if (this.goldenChipFree) {
-      ctx.fillStyle = '#fde047';
-      ctx.font = `800 18px ${FONT_STACK}`;
+    // Line 4: Blinking "NEW BET $___" while typing, otherwise Golden Chip / machine choice line
+    if (this.isTyping) {
+      ctx.fillStyle = 'rgba(8, 47, 73, 0.72)';
+      ctx.fillRect(16, 138, w - 32, 54);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(16, 138, w - 32, 54);
+
       ctx.textAlign = 'left';
-      ctx.fillText(i18n.pick('Golden Chip: free bet', '黄金筹码：免本金下注'), 26, 126);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = `900 20px ${FONT_STACK}`;
+      ctx.fillText(i18n.pick('NEW BET', '新下注额'), 28, 172);
+
+      // Typed digits blink while typing
+      ctx.textAlign = 'right';
+      ctx.fillStyle = this.cursorOn ? '#7dd3fc' : 'rgba(125, 211, 252, 0.25)';
+      ctx.font = `900 32px ${FONT_STACK}`;
+      const cursor = this.cursorOn ? '_' : ' ';
+      ctx.fillText(`$${Math.round(this.typingAmount || 0).toLocaleString('en-US')}${cursor}`, w - 24, 175, w - 165);
+    } else if (this.goldenChipFree) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.font = `800 20px ${FONT_STACK}`;
+      ctx.fillText(i18n.pick('Golden Chip: free bet armed', '黄金筹码：本局免本金'), w * 0.5, 172, w - 36);
+    } else if (this.choiceHint) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = `800 19px ${FONT_STACK}`;
+      ctx.fillText(this.choiceHint, w * 0.5, 172, w - 36);
     }
 
-    // Line 4: Status or Red Error
+    // Line 5: Error / 2s Clamp Notice / Round Status
     ctx.textAlign = 'center';
     if (this.errorTimer > 0 && this.errorText) {
       ctx.fillStyle = '#ef4444';
-      ctx.font = `900 24px ${FONT_STACK}`;
-      ctx.fillText(this.errorText, w * 0.5, 212);
+      ctx.font = `900 22px ${FONT_STACK}`;
+      ctx.fillText(this.errorText, w * 0.5, 228, w - 28);
+    } else if (this.noticeTimer > 0 && this.noticeText) {
+      ctx.fillStyle = '#facc15';
+      ctx.font = `900 23px ${FONT_STACK}`;
+      ctx.fillText(this.noticeText, w * 0.5, 228, w - 28);
     } else {
-      let statusStr = i18n.pick('Available', '空闲可用');
+      let statusStr = i18n.pick('Ready — Press button on machine', '就绪 — 请按机台开始按钮');
       let statusColor = '#4ade80';
-      if (this.statusKind === 'betting') {
-        statusStr = i18n.pick(`Now betting: ${this.reservedName}`, `下注中：${this.reservedName}`);
-        statusColor = '#facc15';
-      } else if (this.statusKind === 'confirming') {
-        statusStr = i18n.pick('Confirming…', '正在向房主确认…');
-        statusColor = '#38bdf8';
-      } else if (this.statusKind === 'playing') {
-        statusStr = i18n.pick(`In play: ${this.reservedName}`, `游戏中：${this.reservedName}`);
+      if (this.statusKind === 'playing') {
+        statusStr = i18n.pick('Round in progress…', '本局进行中…');
         statusColor = '#fb923c';
       } else if (this.statusKind === 'win') {
         statusStr = this.statusDetail || i18n.pick('Win!', '获胜！');
@@ -365,8 +403,8 @@ export class BetKeypad {
         statusColor = '#f87171';
       }
       ctx.fillStyle = statusColor;
-      ctx.font = `900 25px ${FONT_STACK}`;
-      ctx.fillText(statusStr, w * 0.5, 212);
+      ctx.font = `900 22px ${FONT_STACK}`;
+      ctx.fillText(statusStr, w * 0.5, 228, w - 28);
     }
 
     this.dispTex.needsUpdate = true;
@@ -374,14 +412,18 @@ export class BetKeypad {
 
   update(dt) {
     this.cursorTimer += dt;
-    if (this.cursorTimer >= 0.52) {
+    if (this.cursorTimer >= 0.42) {
       this.cursorTimer = 0;
       this.cursorOn = !this.cursorOn;
-      if (this.statusKind === 'betting' && !this.locked) this.redrawDisplay();
+      if (this.isTyping) this.redrawDisplay();
     }
     if (this.errorTimer > 0) {
       this.errorTimer = Math.max(0, this.errorTimer - dt);
       if (this.errorTimer === 0) this.redrawDisplay();
+    }
+    if (this.noticeTimer > 0) {
+      this.noticeTimer = Math.max(0, this.noticeTimer - dt);
+      if (this.noticeTimer === 0) this.redrawDisplay();
     }
 
     for (const k of this.keys) {
@@ -390,9 +432,8 @@ export class BetKeypad {
       k.capGroup.position.z = k.baseZ - Math.sin(k.pressAnim * Math.PI) * 0.006;
       const baseLabelEm = k.spec.kind === 'digit' ? 0.32 : 0.48;
       const baseBodyEm = k.spec.kind === 'digit' ? 0.08 : 0.18;
-      const dimMult = this.locked ? 0.28 : 1.0;
-      k.labelMat.emissiveIntensity = baseLabelEm * dimMult + k.flashAnim * 0.75;
-      k.capBodyMat.emissiveIntensity = baseBodyEm * dimMult + k.flashAnim * 0.45;
+      k.labelMat.emissiveIntensity = baseLabelEm + k.flashAnim * 0.75;
+      k.capBodyMat.emissiveIntensity = baseBodyEm + k.flashAnim * 0.45;
     }
   }
 }

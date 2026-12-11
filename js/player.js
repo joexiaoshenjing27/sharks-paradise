@@ -113,32 +113,12 @@ export class PlayerController {
   }
 
   createResumeHint() {
-    this.resumeHint = document.createElement('div');
-    this.resumeHint.id = 'pointer-resume-hint';
-    this.resumeHint.className = 'hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 px-5 py-2.5 rounded-2xl bg-slate-950/90 border-2 border-amber-400/90 text-amber-300 font-black text-sm shadow-2xl backdrop-blur cursor-pointer select-none';
-    this.updateResumeHintText();
-    document.body.appendChild(this.resumeHint);
-
-    this.resumeHint.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.sound.ensure();
-      this.suppressNextClickAction = false;
-      this.requestLockNow();
-    });
+    this.resumeHint = null;
   }
 
-  updateResumeHintText() {
-    if (!this.resumeHint) return;
-    this.resumeHint.textContent = `🖱️ ${i18n.t('hud.clickToContinue')}`;
-  }
+  updateResumeHintText() {}
 
-  syncResumeHint() {
-    if (!this.resumeHint) return;
-    const locked = this.isLocked || document.pointerLockElement === this.domElement;
-    const shouldShow = !this.pointerLockUnsupported && this.wantsPointerLock && !locked && !this.paused && this.suppressNextClickAction;
-    this.resumeHint.classList.toggle('hidden', !shouldShow);
-  }
+  syncResumeHint() {}
 
   /**
    * Requests pointer lock synchronously inside a user gesture.
@@ -305,39 +285,25 @@ export class PlayerController {
     document.addEventListener('pointerlockchange', () => {
       const nowLocked = document.pointerLockElement === this.domElement;
       this.isLocked = nowLocked;
-      if (nowLocked) {
-        this.suppressNextClickAction = false;
-      } else if (this.wantsPointerLock && !this.paused) {
-        // Browser released pointer lock (e.g. Esc) — show hint and eat next click for re-lock
-        this.suppressNextClickAction = true;
-      }
-      this.syncResumeHint();
+      this.suppressNextClickAction = false;
     });
 
     document.addEventListener('pointerlockerror', () => {
       if (document.pointerLockElement === this.domElement) return;
       this.isLocked = false;
-      if (this.wantsPointerLock && !this.paused && !this.pointerLockUnsupported) {
-        this.suppressNextClickAction = true;
-      }
-      this.syncResumeHint();
+      this.suppressNextClickAction = false;
     });
 
     this.domElement.addEventListener('mousedown', (e) => {
       if (this.paused) return;
       this.domElement.focus?.({ preventScroll: true });
-      this.sound.ensure();
+      this.sound.unlock?.();
       this.lastMouseX = e.clientX;
       this.lastMouseY = e.clientY;
       const locked = this.isLocked || document.pointerLockElement === this.domElement;
       if (!locked) {
         this.isDragging = true;
-        if (!this.pointerLockUnsupported) this.requestLockNow();
-        if (this.suppressNextClickAction) {
-          this.suppressNextClickAction = false;
-          this.syncResumeHint();
-          return; // Re-locking click must NOT trigger an in-game action, but drag-look works immediately
-        }
+        if (!this.pointerLockUnsupported && e.button === 0) this.requestLockNow();
       }
       if (e.button === 2) {
         e.preventDefault();
@@ -597,16 +563,12 @@ export class PlayerController {
     } else {
       this.wantsPointerLock = true;
       this.isDragging = false;
+      this.suppressNextClickAction = false;
       this.domElement?.focus?.({ preventScroll: true });
       const alreadyLocked = document.pointerLockElement === this.domElement;
       this.isLocked = alreadyLocked;
-      if (alreadyLocked) {
-        this.suppressNextClickAction = false;
-      } else if (relock && !viaEsc) {
-        this.suppressNextClickAction = false;
+      if (!alreadyLocked && relock && !viaEsc) {
         this.requestLockNow();
-      } else if (!this.pointerLockUnsupported) {
-        this.suppressNextClickAction = true;
       }
       this.syncResumeHint();
     }

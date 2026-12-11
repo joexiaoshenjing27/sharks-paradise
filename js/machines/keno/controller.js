@@ -25,7 +25,7 @@ export class KenoController extends MachineBase {
     this.model = buildKenoModel();
     this.mechanismMount.add(this.model.group);
 
-    this.picks = new Set([3, 7, 11, 15, 19]);
+    this.picks = new Set();
     this.tileButtons = new Map();
     this.drawAnim = null;
     this.lastResultText = '';
@@ -60,8 +60,7 @@ export class KenoController extends MachineBase {
   }
 
   togglePick(num) {
-    if (!this.canLocalUseKeypad()) return;
-    this.enterBettingState();
+    if (this.roundActive) return;
     if (this.picks.has(num)) {
       this.picks.delete(num);
       this.playMachineTone(480, 0.04, 'sine', 0.08);
@@ -75,8 +74,7 @@ export class KenoController extends MachineBase {
     }
     this.syncTileSelections();
     this.model.payoutScreen.redraw(this.picks.size, [], 0);
-    this.broadcastKeypadState();
-    this.redrawBetScreen();
+    this.sendChoiceUpdate();
   }
 
   hasChoiceSelected() {
@@ -88,11 +86,22 @@ export class KenoController extends MachineBase {
   }
 
   applyBetChoice(choice) {
-    if (Array.isArray(choice?.picks)) {
+    if (choice === null) {
+      this.picks.clear();
+      this.syncTileSelections();
+      this.model.payoutScreen.redraw(0, [], 0);
+    } else if (Array.isArray(choice?.picks)) {
       this.picks = new Set(choice.picks);
       this.syncTileSelections();
       this.model.payoutScreen.redraw(this.picks.size, [], 0);
     }
+  }
+
+  resetSavedChoice() {
+    this.picks.clear();
+    this.syncTileSelections();
+    this.model.payoutScreen.redraw(0, [], 0);
+    this.lastResultText = '';
   }
 
   syncTileSelections() {
@@ -132,6 +141,7 @@ export class KenoController extends MachineBase {
 
   getExtraScreenLine() {
     if (this.lastResultText) return this.lastResultText;
+    if (!this.picks || this.picks.size === 0) return i18n.pick('PICK 1–5 NUMBERS ON BOARD', '请先在面板选择 1–5 个号码');
     return i18n.pick(
       `PICKS (${this.picks.size}/5): ${Array.from(this.picks).sort((a, b) => a - b).join(',')}`,
       `已选 (${this.picks.size}/5)：${Array.from(this.picks).sort((a, b) => a - b).join(',')}`

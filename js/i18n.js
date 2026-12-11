@@ -76,9 +76,11 @@ class I18nManager {
     return () => this.listeners.delete(fn);
   }
 
-  registerCanvasSign(redrawFn) {
+  registerCanvasSign(redrawFn, runNow = true) {
     this.canvasSigns.add(redrawFn);
-    try { redrawFn(this.lang); } catch (e) { console.error(e); }
+    if (runNow) {
+      try { redrawFn(this.lang); } catch (e) { console.error(e); }
+    }
     return () => this.canvasSigns.delete(redrawFn);
   }
 

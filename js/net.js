@@ -31,8 +31,8 @@ function makeNameTagTexture(name, emote = '') {
 /**
  * MultiplayerManager — Host-Authoritative 1–6 Player WebRTC (PeerJS) Co-op
  * - Only the Host (or offline) mutates shared state.
- * - Guests send requests (BET_REQUEST, ROUND_ACTION, ITEM_USE, LOBBY_REQ, READY_TOGGLE)
- *   and render host commands (PHASE, STATE_SNAPSHOT, BANK, ROUND_START/STEP/END).
+ * - Guests send requests (SET_BET, SET_CHOICE, PRESS_BET, ROUND_ACTION, ITEM_USE, LOBBY_REQ, READY_TOGGLE)
+ *   and render host commands (PHASE, STATE_SNAPSHOT, BANK, MACHINE_STATE, ROUND_START/STEP/END).
  * - Includes 2s heartbeat, 5s resync, 2s checksum desync detector, 5s PING/PONG clock offset,
  *   15 Hz POSE with 100ms interpolation buffer, cross-phase avatar hiding, 2-min name rejoin,
  *   20s host-reconnect + solo resume fallback, and optional HRTF proximity voice chat.
@@ -93,9 +93,10 @@ export class MultiplayerManager {
 
     // Registered game-layer authority handlers
     this.handlers = {
-      onHostBetRequest: null,
+      onHostSetBet: null,
+      onHostSetChoice: null,
+      onHostPressBet: null,
       onHostRoundAction: null,
-      onHostKeypadFocus: null,
       onHostItemUse: null,
       onHostLobbyAction: null,
       onGroupTransition: null,
@@ -103,7 +104,7 @@ export class MultiplayerManager {
       onClientRoundStep: null,
       onClientRoundEnd: null,
       onClientBetRejected: null,
-      onClientKeypadState: null,
+      onClientMachineState: null,
       onClientItemEffect: null,
       onClientBankEvent: null,
       onHostLeftModal: null,
@@ -113,6 +114,14 @@ export class MultiplayerManager {
     };
 
     this.state.on('bodyPartsChanged', () => this.syncMicMuteFromBodyParts());
+    this.state.on('phaseChanged', () => {
+      this.readyZone = null;
+      this.readyPlayers.clear();
+      this.readyTimerActive = false;
+      this.readyCountdown = 0;
+      this.remoteReadyState = { zone: null, readyCount: 0, totalPlayers: this.getPlayerCount(), countdown: 0, readyIds: [] };
+      this.notifyUI();
+    });
     window.addEventListener('beforeunload', () => {
       if (this.role === 'host') this.broadcast({ type: 'HOST_CLOSING' });
     });
@@ -206,7 +215,15 @@ export class MultiplayerManager {
 
   setPlayerName(name) {
     const clean = (name || '').trim().slice(0, 14);
-    if (clean) this.localName = clean;
+    if (clean) {
+      this.localName = clean;
+      if (this.state.isAuthority()) {
+        this.state.ensurePlayerStats?.('host', clean);
+        if (this.role === 'host') this.broadcastStateSnapshot();
+      } else if (this.role === 'client' && this.hostConn?.open) {
+        this.hostConn.send({ type: 'RENAME', name: clean });
+      }
+    }
     this.notifyUI();
   }
 
@@ -251,6 +268,7 @@ export class MultiplayerManager {
     this.role = 'host';
     this.localId = 'host';
     this.state.setAuthorityRole('host');
+    this.state.ensurePlayerStats?.('host', this.localName);
     this.setConnStatus('connecting', i18n.pick('Connecting to server…', '正在连接服务器…'));
 
     if (this.peer) {
@@ -533,11 +551,24 @@ export class MultiplayerManager {
     if (this.role === 'client') {
       if (this.hostConn?.open) {
         this.hostConn.send({ type: 'READY_TOGGLE', zone, ready: isReady });
+        if (isReady) {
+          this.ui.toast(i18n.pick(
+            'Ready! Waiting for teammates to board…',
+            '已就绪！正在等待队友集合…'
+          ));
+        }
       }
       return;
     }
     // Host authority
     this._applyHostReadyToggle('host', zone, isReady);
+    if (isReady && this.readyZone === zone && this.readyPlayers.size < this.getPlayerCount()) {
+      const s = this.getReadySummary();
+      this.ui.toast(i18n.pick(
+        `Ready! Waiting for players (${s.readyCount}/${s.totalPlayers})…`,
+        `已就绪！等待其他玩家 (${s.readyCount}/${s.totalPlayers})…`
+      ));
+    }
   }
 
   _applyHostReadyToggle(peerId, zone, isReady) {
@@ -586,25 +617,47 @@ export class MultiplayerManager {
   }
 
   // ---- Request Senders (used by both Host and Guest transparently) ----
-  sendKeypadState(payload) {
-    if (this.role === 'offline') return;
-    if (this.role === 'host') {
-      this.broadcast({ type: 'KEYPAD_STATE', ...payload });
-    } else if (this.hostConn?.open) {
-      this.hostConn.send({ type: 'KEYPAD_STATE', ...payload });
-    }
-  }
-
-  sendBetRequest(req) {
+  sendSetBet({ machineId, amount }) {
     if (this.role === 'client') {
       if (this.hostConn?.open) {
-        this.hostConn.send({ type: 'BET_REQUEST', ...req, playerName: this.localName });
+        this.hostConn.send({ type: 'SET_BET', machineId, amount, playerName: this.localName });
       }
       return;
     }
-    // Host / offline executes through the exact same handler
-    this.handlers.onHostBetRequest?.({
-      ...req,
+    this.handlers.onHostSetBet?.({
+      machineId,
+      amount,
+      playerId: this.localId,
+      playerName: this.localName,
+      isLocal: true,
+    });
+  }
+
+  sendSetChoice({ machineId, choice }) {
+    if (this.role === 'client') {
+      if (this.hostConn?.open) {
+        this.hostConn.send({ type: 'SET_CHOICE', machineId, choice, playerName: this.localName });
+      }
+      return;
+    }
+    this.handlers.onHostSetChoice?.({
+      machineId,
+      choice,
+      playerId: this.localId,
+      playerName: this.localName,
+      isLocal: true,
+    });
+  }
+
+  sendPressBet({ machineId }) {
+    if (this.role === 'client') {
+      if (this.hostConn?.open) {
+        this.hostConn.send({ type: 'PRESS_BET', machineId, playerId: this.localId, playerName: this.localName });
+      }
+      return;
+    }
+    this.handlers.onHostPressBet?.({
+      machineId,
       playerId: this.localId,
       playerName: this.localName,
       isLocal: true,
@@ -668,6 +721,9 @@ export class MultiplayerManager {
       const rejoined = this.recentlyLeft.get(cleanName);
       const isRejoin = rejoined && (Date.now() - rejoined.leftAt <= CONFIG.NET.REJOIN_GRACE_MS);
       if (isRejoin) this.recentlyLeft.delete(cleanName);
+
+      this.state.ensurePlayerStats?.('host', this.localName);
+      this.state.ensurePlayerStats?.(conn.peer, cleanName, true);
 
       this.upsertRemoteAvatar(conn.peer, {
         name: cleanName,
@@ -754,23 +810,46 @@ export class MultiplayerManager {
       }
     } else if (msg.type === 'READY_TOGGLE') {
       this._applyHostReadyToggle(conn.peer, msg.zone, !!msg.ready);
-    } else if (msg.type === 'KEYPAD_STATE') {
-      const res = this.handlers.onHostKeypadFocus?.({
-        ...msg,
-        playerId: conn.peer,
-        playerName: meta?.name || 'Guest',
-      });
-      if (res?.rejected) {
-        if (conn.open) {
-          conn.send({ type: 'BET_REJECTED', machineId: msg.machineId, reason: res.reason, midRound: false });
-          if (res.currentState) conn.send({ type: 'KEYPAD_STATE', ...res.currentState });
-        }
-      } else {
-        this.broadcast({ type: 'KEYPAD_STATE', ...msg, playerId: conn.peer, playerName: meta?.name || 'Guest' }, conn.peer);
+      if (msg.ready && this.readyZone === msg.zone && this.readyPlayers.size < this.getPlayerCount()) {
+        const s = this.getReadySummary();
+        this.ui.toast(i18n.pick(
+          `${meta?.name || 'Teammate'} is ready (${s.readyCount}/${s.totalPlayers})!`,
+          `${meta?.name || '队友'} 已就绪 (${s.readyCount}/${s.totalPlayers})！`
+        ));
       }
-    } else if (msg.type === 'BET_REQUEST') {
-      this.handlers.onHostBetRequest?.({
-        ...msg,
+    } else if (msg.type === 'RENAME') {
+      const cleanName = (msg.name || 'Friend').trim().slice(0, 14) || 'Friend';
+      if (meta) meta.name = cleanName;
+      const av = this.remoteAvatars.get(conn.peer);
+      if (av) {
+        av.name = cleanName;
+        av.tag.material.map = makeNameTagTexture(cleanName, av.emote);
+        av.tag.material.needsUpdate = true;
+      }
+      this.state.ensurePlayerStats?.(conn.peer, cleanName);
+      this.broadcastStateSnapshot();
+      this.notifyUI();
+    } else if (msg.type === 'SET_BET') {
+      this.handlers.onHostSetBet?.({
+        machineId: msg.machineId,
+        amount: msg.amount,
+        playerId: conn.peer,
+        playerName: meta?.name || msg.playerName || 'Guest',
+        replyConn: conn,
+        isLocal: false,
+      });
+    } else if (msg.type === 'SET_CHOICE') {
+      this.handlers.onHostSetChoice?.({
+        machineId: msg.machineId,
+        choice: msg.choice,
+        playerId: conn.peer,
+        playerName: meta?.name || msg.playerName || 'Guest',
+        replyConn: conn,
+        isLocal: false,
+      });
+    } else if (msg.type === 'PRESS_BET') {
+      this.handlers.onHostPressBet?.({
+        machineId: msg.machineId,
         playerId: conn.peer,
         playerName: meta?.name || msg.playerName || 'Guest',
         replyConn: conn,
@@ -897,8 +976,8 @@ export class MultiplayerManager {
       } else {
         this.triggerAvatarRagdoll(msg.targetId);
       }
-    } else if (msg.type === 'KEYPAD_STATE') {
-      this.handlers.onClientKeypadState?.(msg);
+    } else if (msg.type === 'MACHINE_STATE') {
+      this.handlers.onClientMachineState?.(msg);
     } else if (msg.type === 'BET_REJECTED') {
       this.handlers.onClientBetRejected?.(msg);
     } else if (msg.type === 'ROUND_START') {

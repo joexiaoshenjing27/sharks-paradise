@@ -63,34 +63,31 @@ export class RouletteController extends MachineBase {
   }
 
   getTotalFeltBet() {
+    if (!this.feltBets) return 0;
     let sum = 0;
     for (const v of this.feltBets.values()) sum += v.amount;
     return sum;
   }
 
   addChipToSpot(spot) {
-    if (!this.canLocalUseKeypad()) return;
-    this.enterBettingState();
-
+    if (this.roundActive) return;
     if (this.selectedSpots.has(spot.id)) {
       this.removeChipFromSpot(spot);
       return;
     }
     this.selectedSpots.add(spot.id);
-    this.rebuildSpotChips(this.typedAmount || this.floorCfg?.minBet || 50);
+    this.rebuildSpotChips(this.savedBet || this.floorCfg?.minBet || 50);
     this.playMachineTone(920 + this.selectedSpots.size * 45, 0.035, 'triangle', 0.10);
-    this.broadcastKeypadState();
-    this.redrawBetScreen();
+    this.sendChoiceUpdate();
   }
 
   removeChipFromSpot(spot) {
-    if (!this.canLocalUseKeypad()) return;
+    if (this.roundActive) return;
     if (!this.selectedSpots.has(spot.id)) return;
     this.selectedSpots.delete(spot.id);
-    this.rebuildSpotChips(this.typedAmount || this.floorCfg?.minBet || 50);
+    this.rebuildSpotChips(this.savedBet || this.floorCfg?.minBet || 50);
     this.playMachineTone(520, 0.035, 'sine', 0.08);
-    this.broadcastKeypadState();
-    this.redrawBetScreen();
+    this.sendChoiceUpdate();
   }
 
   clearAllFeltChips() {
@@ -134,7 +131,19 @@ export class RouletteController extends MachineBase {
   applyBetChoice(choice) {
     if (Array.isArray(choice?.spots)) {
       this.selectedSpots = new Set(choice.spots);
-      this.rebuildSpotChips(this.betAmount || this.floorCfg?.minBet || 50);
+      this.rebuildSpotChips(this.savedBet || this.floorCfg?.minBet || 50);
+    }
+  }
+
+  resetSavedChoice() {
+    this.selectedSpots.clear();
+    this.clearAllFeltChips();
+    this.lastResultText = '';
+  }
+
+  onSavedBetChanged(newBet) {
+    if (!this.roundActive && this.selectedSpots.size > 0) {
+      this.rebuildSpotChips(newBet);
     }
   }
 
@@ -332,7 +341,7 @@ export class RouletteController extends MachineBase {
     if (s.t >= s.settleEnd) {
       // Clean up table chips & enter RESOLVING (1.0 s hold before PAYOUT)
       for (const ch of s.payoutChips) this.model.chipLayer.remove(ch);
-      this.clearAllFeltChips();
+      this.rebuildSpotChips(this.savedBet || s.wager);
       if (s.winSpot) {
         s.winSpot.mat.emissive.setHex(0x000000);
         s.winSpot.mat.emissiveIntensity = 0;

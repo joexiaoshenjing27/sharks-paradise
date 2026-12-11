@@ -44,13 +44,11 @@ export class BaccaratController extends MachineBase {
       this.registerControlMesh(spot.mesh, {
         label: () => i18n.pick(`Select ${spot.en}`, `选择押注 ${spot.zh}`),
         onInteract: () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.selectedSpotId = spot.id;
           this.syncSpotChips();
           this.playMachineTone(860, 0.035, 'triangle', 0.09);
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
       });
     }
@@ -65,7 +63,7 @@ export class BaccaratController extends MachineBase {
     this.redrawBetScreen();
   }
 
-  syncSpotChips() {
+  syncSpotChips(amtOverride = null) {
     for (const ch of this.feltChips) this.model.chipLayer.remove(ch);
     this.feltChips = [];
     const active = this.model.betSpots.find((s) => s.id === this.selectedSpotId);
@@ -75,7 +73,8 @@ export class BaccaratController extends MachineBase {
       s.mat.emissiveIntensity = sel ? 0.35 : 0;
     }
     if (active) {
-      const count = Math.min(8, Math.max(1, Math.round(this.betAmount / Math.max(15, this.betStep))));
+      const amt = amtOverride !== null ? amtOverride : (this.roundActive ? this.betAmount : this.savedBet);
+      const count = Math.min(8, Math.max(1, Math.round(amt / Math.max(15, this.betStep))));
       for (let i = 0; i < count; i++) {
         const ch = new THREE.Mesh(this.chipGeo, this.chipMat);
         ch.position.set(active.x, 0.911 + i * 0.0085, active.z);
@@ -111,6 +110,16 @@ export class BaccaratController extends MachineBase {
       this.selectedSpotId = choice.spotId;
       this.syncSpotChips();
     }
+  }
+
+  resetSavedChoice() {
+    this.selectedSpotId = 'player';
+    this.syncSpotChips();
+    this.lastResultText = '';
+  }
+
+  onSavedBetChanged(newBet) {
+    if (!this.roundActive) this.syncSpotChips(newBet);
   }
 
   startPhysicalRound(wager, isAllIn) {

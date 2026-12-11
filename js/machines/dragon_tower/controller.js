@@ -33,15 +33,13 @@ export class DragonTowerController extends MachineBase {
       this.registerControlMesh(db.mesh, {
         label: () => i18n.pick(`Difficulty: ${db.en}`, `难度：${db.zh}`),
         onInteract: () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.difficultyId = db.id;
           db.mesh.position.y = db.baseY - 0.007;
           this.playMachineTone(780, 0.04, 'triangle', 0.09);
           this.resetBoardVisuals();
           this.syncControlsVisual();
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
       });
     }
@@ -136,6 +134,12 @@ export class DragonTowerController extends MachineBase {
       this.resetBoardVisuals();
       this.syncControlsVisual();
     }
+  }
+  resetSavedChoice() {
+    this.difficultyId = 'medium';
+    this.resetBoardVisuals();
+    this.syncControlsVisual();
+    this.lastResultText = '';
   }
   applySyncedAction(action, data) {
     if (action === 'PICK' && data) this.handleTilePick(data.r, data.c);
@@ -297,6 +301,7 @@ export class DragonTowerController extends MachineBase {
         const isAllIn = s.isAllIn;
         const won = s.won;
         const mult = s.currentMult;
+        const clearedRows = s.clearedRows;
         this.runState = null;
         this.syncControlsVisual();
         this.enterResolvingPhase({
@@ -305,6 +310,7 @@ export class DragonTowerController extends MachineBase {
           won,
           isAllIn,
           mult,
+          extra: { clearedRows },
         });
       }
     }

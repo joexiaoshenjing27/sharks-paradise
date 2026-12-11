@@ -46,13 +46,11 @@ export class StreetCrapsController extends MachineBase {
       this.registerControlMesh(z.mesh, {
         label: () => i18n.pick(`Select ${z.en}`, `选择押注 ${z.zh}`),
         onInteract: () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.selectedBetId = z.id;
           this.syncZoneHighlightAndChips();
           this.playMachineTone(860, 0.035, 'triangle', 0.09);
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
       });
     }
@@ -95,13 +93,23 @@ export class StreetCrapsController extends MachineBase {
     }
   }
 
+  resetSavedChoice() {
+    this.selectedBetId = 'pass';
+    this.syncZoneHighlightAndChips();
+    this.lastResultText = '';
+  }
+
+  onSavedBetChanged(newBet) {
+    if (!this.roundActive) this.syncZoneHighlightAndChips(newBet);
+  }
+
   applySyncedAction(action) {
     if (action === 'ROLL' && this.awaitingPointRoll && !this.rollAnim) {
       this.launchDiceRoll();
     }
   }
 
-  syncZoneHighlightAndChips() {
+  syncZoneHighlightAndChips(amtOverride = null) {
     for (const ch of this.feltChips) this.model.chipLayer.remove(ch);
     this.feltChips = [];
     const activeZone = this.model.betZones.find((z) => z.id === this.selectedBetId);
@@ -111,7 +119,8 @@ export class StreetCrapsController extends MachineBase {
       z.mat.emissiveIntensity = sel ? 0.35 : 0;
     }
     if (activeZone) {
-      const count = Math.min(8, Math.max(1, Math.round(this.betAmount / Math.max(15, this.betStep))));
+      const amt = amtOverride !== null ? amtOverride : (this.roundActive ? this.activeWager : this.savedBet);
+      const count = Math.min(8, Math.max(1, Math.round(amt / Math.max(15, this.betStep))));
       for (let i = 0; i < count; i++) {
         const ch = new THREE.Mesh(this.chipGeo, this.chipMat);
         ch.position.set(activeZone.x + 0.28, 0.916 + i * 0.0085, activeZone.z);

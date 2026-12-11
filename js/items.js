@@ -376,9 +376,11 @@ export class ItemSystem {
   recordSnapshot() {
     this.snapshots.push({
       t: performance.now(),
+      day: this.state.data.day,
       balance: this.state.data.balance,
       timerRemaining: this.state.data.timerRemaining,
       pnlHistory: this.state.data.pnlHistory.slice(),
+      playerStats: JSON.parse(JSON.stringify(this.state.data.playerStats || {})),
       lastLoss: this.lastLoss,
       lastWin: this.lastWin,
     });
@@ -491,18 +493,20 @@ export class ItemSystem {
         if (m) {
           this.state.data.goldenChipMachine = m.machineId;
           m.goldenChipActive = true;
-          const maxB = m.getEffectiveMaxBet();
-          m.typedAmount = maxB;
-          m.betAmount = maxB;
-          m.reservedPlayerId = req.playerId || m.reservedPlayerId;
-          m.reservedPlayerName = by;
-          m.machineState = 'BETTING';
-          m.lastInputAt = performance.now();
           m.redrawBetScreen();
-          if (net?.role === 'host') net.broadcast({ type: 'KEYPAD_STATE', ...m.getKeypadSyncPayload() });
+          if (net?.role === 'host') {
+            net.broadcast({
+              type: 'MACHINE_STATE',
+              machineId: m.machineId,
+              savedBet: m.savedBet,
+              choice: m.getBetChoice(),
+              roundState: m.roundActive ? 'PLAYING' : 'IDLE',
+              goldenChipFree: true,
+            });
+          }
         }
         this.goldenChipArmed = true;
-        return sendRes(`🪙 ${by} armed Golden Chip: free max bet!`, { broadcastAll: true });
+        return sendRes(`🪙 ${by} armed Golden Chip: free bet!`, { broadcastAll: true });
       }
       case 'taser': {
         const casino = this.getCasino?.();
@@ -512,8 +516,18 @@ export class ItemSystem {
           if (!this.state.data.taserMachines.includes(m.machineId)) this.state.data.taserMachines.push(m.machineId);
           m.taserBoostActive = true;
           this.tasedTables.add(m.gameId);
+          m.redrawMarqueeSign?.();
           m.redrawBetScreen();
-          if (net?.role === 'host') net.broadcast({ type: 'KEYPAD_STATE', ...m.getKeypadSyncPayload() });
+          if (net?.role === 'host') {
+            net.broadcast({
+              type: 'MACHINE_STATE',
+              machineId: m.machineId,
+              savedBet: m.savedBet,
+              choice: m.getBetChoice(),
+              roundState: m.roundActive ? 'PLAYING' : 'IDLE',
+              taserBoosted: true,
+            });
+          }
         } else if (req.target) {
           if (!this.state.data.taserMachines.includes(req.target)) this.state.data.taserMachines.push(req.target);
           this.tasedTables.add(req.target);

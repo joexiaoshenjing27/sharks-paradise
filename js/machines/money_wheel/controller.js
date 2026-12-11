@@ -26,7 +26,7 @@ export class MoneyWheelController extends MachineBase {
     this.model = buildMoneyWheelModel();
     this.mechanismMount.add(this.model.group);
 
-    this.selectedColorId = 'green';
+    this.selectedColorId = null;
     this.colorButtons = [];
     this.spin = null;
     this.pullDrag = 0;
@@ -52,12 +52,10 @@ export class MoneyWheelController extends MachineBase {
         colMeta.hex,
         this.model.boardGroup,
         () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.selectedColorId = colMeta.id;
           this.updateColorSelection();
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
         true
       );
@@ -72,12 +70,11 @@ export class MoneyWheelController extends MachineBase {
       onInteract: () => {
         if (!this.roundActive) {
           this.pendingPullPower = 0.55;
-          this.handleKeypadConfirm();
+          this.pressBetButton();
         }
       },
       onDragStart: () => {
         if (this.roundActive) return;
-        this.enterBettingState();
         this.pullDrag = 0;
       },
       onDrag: (_dx, dy) => {
@@ -91,7 +88,7 @@ export class MoneyWheelController extends MachineBase {
         this.pullDrag = 0;
         if (!this.roundActive && power > 0.18) {
           this.pendingPullPower = power;
-          this.handleKeypadConfirm();
+          this.pressBetButton();
         }
       },
     });
@@ -114,14 +111,23 @@ export class MoneyWheelController extends MachineBase {
   }
 
   applyBetChoice(choice) {
-    if (choice?.colorId) {
+    if (choice === null || choice?.colorId === null) {
+      this.selectedColorId = null;
+      this.updateColorSelection();
+    } else if (choice?.colorId) {
       this.selectedColorId = choice.colorId;
       this.updateColorSelection();
     }
   }
 
+  resetSavedChoice() {
+    this.selectedColorId = null;
+    this.updateColorSelection();
+    this.lastResultText = '';
+  }
+
   startPhysicalRound(wager, isAllIn) {
-    const outcome = resolveMoneyWheelSpin(wager, this.selectedColorId, this.rng);
+    const outcome = resolveMoneyWheelSpin(wager, this.selectedColorId || 'green', this.rng);
     const startZ = this.model.wheelPivot.rotation.z;
     const baseTargetZ = targetMoneyWheelZForSegment(outcome.segmentIndex);
     const extraRevs = 4 + Math.round(this.pendingPullPower * 4);
@@ -149,6 +155,9 @@ export class MoneyWheelController extends MachineBase {
 
   getExtraScreenLine() {
     if (this.lastResultText) return this.lastResultText;
+    if (!this.selectedColorId) {
+      return i18n.pick('PICK A WHEEL COLOR FIRST', '请先在机台选择转盘颜色');
+    }
     const colMeta = MW_COLORS.find((c) => c.id === this.selectedColorId) || MW_COLORS[0];
     return i18n.pick(`PICK: ${colMeta.en} (${colMeta.mult}×)`, `已选：${colMeta.zh} (${colMeta.mult}倍)`);
   }

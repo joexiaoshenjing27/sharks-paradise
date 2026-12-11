@@ -23,7 +23,7 @@
     "closeBtn": "关闭",
     "handsEmpty": "空手",
     "holding": "手持: {name}",
-    "controlsHint": "方向键移动 · 加速键冲刺 · 空格二段跳 · 下蹲键蹲下 · 互动键交互 · 左键使用/投掷 · 表情键动作 · 退出键设置",
+    "controlsHint": "方向键移动 · 加速键冲刺 · 空格二段跳 · 下蹲键蹲下 · 互动键或左键交互 · 计分键查看战绩 · 表情键动作 · 退出键设置",
     "missingEye": "👁️ 失去一只眼",
     "missingMouth": "👄 失去嘴巴（静音）",
     "missingBody": "🧍 失去身体（仅滚动）",
@@ -274,7 +274,24 @@
     "bankruptReason": "共享账户余额已归零！",
     "timeOutReason": "时间耗尽，当前余额 {balance} — 未能达到 {quota} 指标！",
     "sharkQuote": "“没钱就没命，兄弟们，把他们丢进鲨鱼池！”",
-    "restartBtn": "本局结束 — 重新开始（第 1 天）"
+    "restartBtn": "本局结束 — 重新开始（第 1 天）",
+    "playerStatsTitle": "玩家当日及全局盈亏统计",
+    "colPlayer": "玩家",
+    "colBets": "下注次数",
+    "colWagered": "总下注额",
+    "colWon": "总派彩",
+    "colDayNet": "当日净盈亏",
+    "colRunNet": "本局累计净盈亏",
+    "totalRow": "全队合计",
+    "biggestWinner": "🏆 最大赢家",
+    "biggestLoser": "💀 最大输家"
+  },
+  "scoreboard": {
+    "title": "📊 小队实时战绩榜 — 第 {day} 天",
+    "hint": "按住计分键查看 · 共享账户：{bank}",
+    "colPlayer": "玩家",
+    "colBetsToday": "今日下注",
+    "colNetToday": "今日净盈亏"
   },
   "debug": {
     "title": "🛠️ 调试与验证菜单 (F2)",

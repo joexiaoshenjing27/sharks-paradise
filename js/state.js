@@ -28,6 +28,8 @@ const SHARED_KEYS = [
   'lastSummary',
   'taserMachines',
   'goldenChipMachine',
+  'machineStates',
+  'playerStats',
 ];
 
 /**
@@ -119,6 +121,8 @@ export class GameState {
       lastSummary: null,
       taserMachines: [],
       goldenChipMachine: null,
+      machineStates: {},
+      playerStats: {},
 
       // --- Local state (per-player, never overwritten by snapshots) ---
       inCardboardBox: false,
@@ -142,6 +146,7 @@ export class GameState {
     this.rollShopStock(rng.fork('shop'));
     this.rollChallenge(rng.fork('challenge'));
     this.rollFloorLayout(rng.fork('layout'), 1);
+    this.resetDailyMachineStates();
     this.saveSlot(this.activeSlot);
     this.emit('phaseChanged', 'lobby');
     this.emit('stateChanged', this.data);
@@ -169,6 +174,8 @@ export class GameState {
       this.data.lastSummary ? [this.data.lastSummary.day, this.data.lastSummary.reason, this.data.lastSummary.met] : null
     );
     const prevModsKey = JSON.stringify([this.data.taserMachines || [], this.data.goldenChipMachine || null]);
+    const prevMachStatesKey = JSON.stringify(this.data.machineStates || {});
+    const prevStatsKey = JSON.stringify(this.data.playerStats || {});
 
     this._applyingSnapshot = true;
     try {
@@ -189,6 +196,8 @@ export class GameState {
       this.data.lastSummary ? [this.data.lastSummary.day, this.data.lastSummary.reason, this.data.lastSummary.met] : null
     );
     const nextModsKey = JSON.stringify([this.data.taserMachines || [], this.data.goldenChipMachine || null]);
+    const nextMachStatesKey = JSON.stringify(this.data.machineStates || {});
+    const nextStatsKey = JSON.stringify(this.data.playerStats || {});
 
     if (prevBal !== this.data.balance) {
       this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal });
@@ -207,6 +216,12 @@ export class GameState {
     }
     if (layoutChanged) {
       this.emit('layoutChanged', { daySeed: this.data.daySeed, floorLayout: this.data.floorLayout });
+    }
+    if (prevMachStatesKey !== nextMachStatesKey) {
+      this.emit('machineStatesChanged', this.data.machineStates || {});
+    }
+    if (prevStatsKey !== nextStatsKey) {
+      this.emit('playerStatsChanged', this.data.playerStats || {});
     }
     if (prevPhase !== this.data.phase || (forceRewind && !timeRewind)) {
       this.emit('phaseChanged', this.data.phase);
@@ -234,9 +249,158 @@ export class GameState {
     this.emit('stateChanged', this.data);
   }
 
-  applyTimeMachineRewind({ balance, timerRemaining, pnlHistory }) {
+  applyAuthoritativePlayerStats(stats) {
+    if (!stats || typeof stats !== 'object') return;
+    this._applyingSnapshot = true;
+    try {
+      this.data.playerStats = JSON.parse(JSON.stringify(stats));
+    } finally {
+      this._applyingSnapshot = false;
+    }
+    this.emit('playerStatsChanged', this.data.playerStats);
+    this.emit('stateChanged', this.data);
+  }
+
+  normalizeStatsId(playerId) {
+    return (!playerId || playerId === 'local' || playerId === 'host') ? 'host' : String(playerId);
+  }
+
+  ensurePlayerStats(playerId, playerName = 'Player', mergeByName = false) {
+    if (!this.assertAuthority('ensurePlayerStats')) return null;
+    if (!this.data.playerStats || typeof this.data.playerStats !== 'object') {
+      this.data.playerStats = {};
+    }
+    const id = this.normalizeStatsId(playerId);
+    const cleanName = (playerName || 'Player').trim().slice(0, 14) || 'Player';
+
+    if (mergeByName && id !== 'host') {
+      for (const [oldId, oldRec] of Object.entries(this.data.playerStats)) {
+        if (oldId !== id && oldId !== 'host' && oldRec && oldRec.name === cleanName) {
+          this.data.playerStats[id] = {
+            ...oldRec,
+            id,
+            name: cleanName,
+          };
+          delete this.data.playerStats[oldId];
+          break;
+        }
+      }
+    }
+
+    if (!this.data.playerStats[id]) {
+      this.data.playerStats[id] = {
+        id,
+        name: cleanName,
+        dayBets: 0,
+        dayWagered: 0,
+        dayWon: 0,
+        dayNet: 0,
+        runBets: 0,
+        runWagered: 0,
+        runWon: 0,
+        runNet: 0,
+      };
+    } else if (playerName) {
+      this.data.playerStats[id].name = cleanName;
+    }
+    return this.data.playerStats[id];
+  }
+
+  resetDailyPlayerStats() {
+    if (!this.assertAuthority('resetDailyPlayerStats')) return;
+    if (!this.data.playerStats || typeof this.data.playerStats !== 'object') {
+      this.data.playerStats = {};
+      return;
+    }
+    for (const rec of Object.values(this.data.playerStats)) {
+      if (!rec) continue;
+      rec.dayBets = 0;
+      rec.dayWagered = 0;
+      rec.dayWon = 0;
+      rec.dayNet = 0;
+    }
+    this.emit('playerStatsChanged', this.data.playerStats);
+  }
+
+  recordPlayerWager(playerId, playerName, amount, { isNewBet = true } = {}) {
+    if (!this.assertAuthority('recordPlayerWager')) return;
+    const rec = this.ensurePlayerStats(playerId, playerName);
+    if (!rec) return;
+    const w = Math.max(0, Math.round(amount || 0));
+    if (isNewBet) {
+      rec.dayBets += 1;
+      rec.runBets += 1;
+    }
+    rec.dayWagered += w;
+    rec.runWagered += w;
+    rec.dayNet = rec.dayWon - rec.dayWagered;
+    rec.runNet = rec.runWon - rec.runWagered;
+    this.emit('playerStatsChanged', this.data.playerStats);
+    this.emit('stateChanged', this.data);
+  }
+
+  recordPlayerPayout(playerId, playerName, payout) {
+    if (!this.assertAuthority('recordPlayerPayout')) return;
+    const rec = this.ensurePlayerStats(playerId, playerName);
+    if (!rec) return;
+    const p = Math.max(0, Math.round(payout || 0));
+    rec.dayWon += p;
+    rec.runWon += p;
+    rec.dayNet = rec.dayWon - rec.dayWagered;
+    rec.runNet = rec.runWon - rec.runWagered;
+    this.emit('playerStatsChanged', this.data.playerStats);
+    this.emit('stateChanged', this.data);
+  }
+
+  resetDailyMachineStates() {
+    if (!this.assertAuthority('resetDailyMachineStates')) return;
+    const minBet = this.getFloorConfig()?.minBet || 50;
+    const next = {};
+    for (const item of this.data.floorLayout || []) {
+      next[item.machineId] = { savedBet: minBet, choice: null };
+    }
+    this.data.machineStates = next;
+    this.emit('machineStatesReset', next);
+    this.emit('machineStatesChanged', next);
+  }
+
+  setMachineSavedBet(machineId, savedBet) {
+    if (!this.assertAuthority('setMachineSavedBet')) return;
+    if (!this.data.machineStates || typeof this.data.machineStates !== 'object') {
+      this.data.machineStates = {};
+    }
+    const prev = this.data.machineStates[machineId] || { choice: null };
+    this.data.machineStates[machineId] = {
+      ...prev,
+      savedBet: Math.max(1, Math.round(savedBet || 0)),
+    };
+    this.emit('stateChanged', this.data);
+  }
+
+  setMachineChoice(machineId, choice) {
+    if (!this.assertAuthority('setMachineChoice')) return;
+    if (!this.data.machineStates || typeof this.data.machineStates !== 'object') {
+      this.data.machineStates = {};
+    }
+    const minBet = this.getFloorConfig()?.minBet || 50;
+    const prev = this.data.machineStates[machineId] || { savedBet: minBet };
+    this.data.machineStates[machineId] = {
+      ...prev,
+      choice: choice === undefined ? null : JSON.parse(JSON.stringify(choice)),
+    };
+    this.emit('stateChanged', this.data);
+  }
+
+  applyTimeMachineRewind({ day, balance, timerRemaining, pnlHistory, playerStats }) {
     if (!this.assertAuthority('applyTimeMachineRewind')) return;
     const prevBal = this.data.balance;
+    const crossedDay = typeof day === 'number' && day !== this.data.day;
+    if (crossedDay) {
+      this.data.day = day;
+      this.data.floor = Math.min(CONFIG.CAMPAIGN.TOTAL_FLOORS, Math.ceil(this.data.day / CONFIG.CAMPAIGN.DAYS_PER_FLOOR));
+      this.data.taserMachines = [];
+      this.data.goldenChipMachine = null;
+    }
     this.data.balance = Math.max(0, Math.round(balance));
     this.data.timerRemaining = Math.max(0, timerRemaining);
     if (this.data.timerRunning) {
@@ -244,6 +408,13 @@ export class GameState {
     }
     if (Array.isArray(pnlHistory)) {
       this.data.pnlHistory = pnlHistory.slice();
+    }
+    if (playerStats && typeof playerStats === 'object') {
+      this.data.playerStats = JSON.parse(JSON.stringify(playerStats));
+      this.emit('playerStatsChanged', this.data.playerStats);
+    }
+    if (crossedDay) {
+      this.resetDailyMachineStates();
     }
     this.emit('balanceChanged', { balance: this.data.balance, delta: this.data.balance - prevBal, reason: 'Time Machine' });
     this.emit('stateChanged', this.data);
@@ -413,7 +584,7 @@ export class GameState {
     this.emit('stateChanged', this.data);
   }
 
-  recordBetOutcome({ gameId, bet, payout, won, isAllIn }) {
+  recordBetOutcome({ gameId, bet, payout, won, isAllIn, mult = 0, extra = null }) {
     if (!this.assertAuthority('recordBetOutcome')) return;
     if (won) this.data.winStreak++;
     else if (payout < bet) this.data.winStreak = 0;
@@ -425,6 +596,9 @@ export class GameState {
       if (ch.id === 'win_streak' && this.data.winStreak >= 3) done = true;
       if (ch.id === 'duck_winner' && gameId === 'duck_race' && won) done = true;
       if (ch.id === 'all_in_win' && isAllIn && won) done = true;
+      if (ch.id === 'plinko_edge' && gameId === 'plinko' && mult >= 2) done = true;
+      if (ch.id === 'crash_2x' && gameId === 'crash' && won && mult >= 2) done = true;
+      if (ch.id === 'dragon_3' && gameId === 'dragon_tower' && won && (extra?.clearedRows || 0) >= 3) done = true;
       if (done) {
         ch.completed = true;
         this.addTickets(ch.rewardTickets, 'Challenge');
@@ -525,6 +699,8 @@ export class GameState {
     this.data.taserMachines = [];
     this.data.goldenChipMachine = null;
     this.data.pnlHistory = [{ label: 'Floor Open', balance: this.data.balance, time: 0 }];
+    this.resetDailyPlayerStats();
+    this.resetDailyMachineStates();
     this.emit('phaseChanged', 'casino');
     this.emit('stateChanged', this.data);
   }
@@ -563,7 +739,9 @@ export class GameState {
       bonusTickets,
       totalTicketsEarned: baseTickets + bonusTickets,
       challengeCompleted: !!this.data.challenge?.completed,
+      dayStartBalance: this.data.dayStartBalance ?? balance,
       pnlHistory: this.data.pnlHistory.slice(),
+      playerStats: JSON.parse(JSON.stringify(this.data.playerStats || {})),
     };
 
     this.data.lastSummary = summary;
@@ -609,6 +787,8 @@ export class GameState {
     this.rollShopStock(rng.fork('shop'));
     this.rollChallenge(rng.fork('challenge'));
     this.rollFloorLayout(rng.fork('layout'), playerCount);
+    this.resetDailyPlayerStats();
+    this.resetDailyMachineStates();
     this.saveSlot(this.activeSlot);
 
     this.emit('heldItemChanged', null);
@@ -635,6 +815,12 @@ export class GameState {
       if (!parsed?.data) return false;
       this.activeSlot = slotIndex;
       this.data = parsed.data;
+      if (!this.data.machineStates || typeof this.data.machineStates !== 'object') {
+        this.data.machineStates = {};
+      }
+      if (!this.data.playerStats || typeof this.data.playerStats !== 'object') {
+        this.data.playerStats = {};
+      }
       if (!Array.isArray(this.data.floorLayout) || this.data.floorLayout.length < 12) {
         this.rollFloorLayout(null, 1);
       }

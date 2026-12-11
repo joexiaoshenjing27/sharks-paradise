@@ -127,12 +127,18 @@ export class Poker1PController extends MachineBase {
   clearCards() {
     for (let i = 0; i < 5; i++) {
       if (this.cardMeshes[i]) {
-        this.model.cardLayer.remove(this.cardMeshes[i]);
+        const cm = this.cardMeshes[i];
+        this.interact?.unregister(cm);
+        this.registeredMeshes = this.registeredMeshes.filter((x) => x !== cm);
+        this.model.cardLayer.remove(cm);
         this.cardMeshes[i] = null;
       }
     }
     while (this.model.cardLayer.children.length > 0) {
-      this.model.cardLayer.remove(this.model.cardLayer.children[0]);
+      const ch = this.model.cardLayer.children[0];
+      this.interact?.unregister(ch);
+      this.registeredMeshes = this.registeredMeshes.filter((x) => x !== ch);
+      this.model.cardLayer.remove(ch);
     }
   }
 
@@ -264,13 +270,13 @@ export class Poker1PController extends MachineBase {
         this.model.cardLayer.add(mesh);
         this.cardMeshes[idx] = mesh;
 
-        // Clicking the card itself also toggles HOLD
+        // Clicking the card itself also toggles HOLD through Host authority
         this.registerControlMesh(mesh, {
           label: () => i18n.pick(
             this.held[idx] ? `Unhold ${card.rank}${card.suit}` : `Hold ${card.rank}${card.suit}`,
             this.held[idx] ? `取消保留 ${card.rank}${card.suit}` : `保留 ${card.rank}${card.suit}`
           ),
-          onInteract: () => this.toggleHold(idx),
+          onInteract: () => this.sendSyncedAction('HOLD', { index: idx }),
         });
 
         const targetPos = new THREE.Vector3(this.model.slotXs[idx], 0.953, 0.04);

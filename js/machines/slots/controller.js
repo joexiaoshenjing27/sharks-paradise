@@ -45,12 +45,11 @@ export class SlotsController extends MachineBase {
       onInteract: () => {
         if (!this.roundActive) {
           this.leverAngle = 1.15;
-          this.handleKeypadConfirm();
+          this.pressBetButton();
         }
       },
       onDragStart: () => {
         if (this.roundActive) return;
-        this.enterBettingState();
         this.leverDragging = true;
         this.leverTriggered = false;
       },
@@ -60,7 +59,7 @@ export class SlotsController extends MachineBase {
         if (!this.leverTriggered && this.leverAngle >= 0.65) {
           this.leverTriggered = true;
           this.playMachineTone(320, 0.08, 'triangle', 0.14, 180);
-          this.handleKeypadConfirm();
+          this.pressBetButton();
         }
       },
       onDragEnd: () => {

@@ -23,7 +23,7 @@
     "closeBtn": "Close (Esc)",
     "handsEmpty": "Hands Empty",
     "holding": "Holding: {name}",
-    "controlsHint": "WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E Interact · LMB Use/Throw · G Emotes · Esc Settings",
+    "controlsHint": "WASD Move · Shift Sprint · Space×2 Double Jump · Ctrl Crouch · E / LMB Interact · Tab Scoreboard · G Emotes · Esc Settings",
     "missingEye": "👁️ Missing Eye",
     "missingMouth": "👄 Missing Mouth (Muted)",
     "missingBody": "🧍 Missing Body (Roll Only)",
@@ -274,7 +274,24 @@
     "bankruptReason": "Your shared account hit $0!",
     "timeOutReason": "Time ran out at {balance} — short of the {quota} quota!",
     "sharkQuote": "\"No money, no mercy. Feed 'em to the tank, boys!\"",
-    "restartBtn": "Run Over — Start Fresh Run (Day 1)"
+    "restartBtn": "Run Over — Start Fresh Run (Day 1)",
+    "playerStatsTitle": "Player Profit & Loss Breakdown",
+    "colPlayer": "Player",
+    "colBets": "Bets",
+    "colWagered": "Wagered",
+    "colWon": "Won",
+    "colDayNet": "Day Net",
+    "colRunNet": "Run Total",
+    "totalRow": "Team Total",
+    "biggestWinner": "🏆 Biggest Winner",
+    "biggestLoser": "💀 Biggest Loser"
+  },
+  "scoreboard": {
+    "title": "📊 Team Scoreboard — Day {day}",
+    "hint": "Hold [Tab] · Shared Bank: {bank}",
+    "colPlayer": "Player",
+    "colBetsToday": "Bets Today",
+    "colNetToday": "Net Today"
   },
   "debug": {
     "title": "🛠️ Debug & Verification Menu (F2)",

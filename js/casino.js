@@ -347,6 +347,12 @@ export class CasinoFloorScene {
     this.state.on('machineModifiersChanged', () => {
       this.syncMachineModifiersFromState();
     });
+    this.state.on('machineStatesChanged', () => {
+      this.syncMachineStatesFromState();
+    });
+    this.state.on('machineStatesReset', () => {
+      this.resetAllMachinesForNewDay();
+    });
 
     this.buildRoom();
   }
@@ -523,6 +529,30 @@ export class CasinoFloorScene {
       }
     }
     this.syncMachineModifiersFromState();
+    this.syncMachineStatesFromState();
+  }
+
+  resetAllMachinesForNewDay() {
+    const minBet = this.state.getFloorConfig()?.minBet || 50;
+    for (const m of this.machines) {
+      m.resetForNewDay(minBet);
+    }
+  }
+
+  syncMachineStatesFromState() {
+    const map = this.state.data.machineStates || {};
+    const minBet = this.state.getFloorConfig()?.minBet || 50;
+    for (const m of this.machines) {
+      const st = map[m.machineId];
+      if (st) {
+        m.applyMachineState({
+          savedBet: typeof st.savedBet === 'number' ? st.savedBet : minBet,
+          choice: st.choice !== undefined ? st.choice : null,
+        });
+      } else {
+        m.applyMachineState({ savedBet: minBet, choice: null });
+      }
+    }
   }
 
   syncMachineModifiersFromState() {
@@ -534,11 +564,7 @@ export class CasinoFloorScene {
       if (m.taserBoostActive !== nextTaser || m.goldenChipActive !== nextGold) {
         m.taserBoostActive = nextTaser;
         m.goldenChipActive = nextGold;
-        if (nextGold && !m.roundActive) {
-          const maxB = m.getEffectiveMaxBet();
-          m.typedAmount = maxB;
-          m.betAmount = maxB;
-        }
+        m.redrawMarqueeSign?.();
         m.redrawBetScreen();
       }
     }
@@ -630,84 +656,95 @@ export class CasinoFloorScene {
     return machine.root;
   }
 
-  // ---- Host-Authoritative Machine & Round Sync ----
-  handleHostKeypadFocus(msg) {
-    const machine = this.machineById.get(msg.machineId);
-    if (!machine) return { rejected: false };
-    if (machine.roundActive) {
-      return {
-        rejected: true,
-        reason: i18n.pick(`In use by ${machine.reservedPlayerName || 'Player'}`, `使用中：${machine.reservedPlayerName || '玩家'}`),
-        currentState: machine.getKeypadSyncPayload(),
-      };
-    }
-    if (msg.reservedBy !== null && machine.reservedPlayerId && machine.reservedPlayerId !== msg.playerId) {
-      return {
-        rejected: true,
-        reason: i18n.pick(`In use by ${machine.reservedPlayerName}`, `使用中：${machine.reservedPlayerName}`),
-        currentState: machine.getKeypadSyncPayload(),
-      };
-    }
-    machine.applyRemoteKeypadState(msg);
-    return { rejected: false };
-  }
-
-  releasePlayerReservations(peerId) {
-    const net = this.getNet?.();
-    for (const m of this.machines) {
-      if (m.reservedPlayerId === peerId && !m.roundActive) {
-        m.machineState = 'IDLE';
-        m.reservedPlayerId = null;
-        m.reservedPlayerName = '';
-        m.typedAmount = 0;
-        m.redrawBetScreen();
-        if (net?.role === 'host') {
-          net.broadcast({
-            type: 'KEYPAD_STATE',
-            machineId: m.machineId,
-            reservedBy: null,
-            reservedName: '',
-            typedAmount: 0,
-            statusKind: 'available',
-          });
-        }
-      }
-    }
-  }
-
-  handleHostBetRequest(req) {
+  // ---- Host-Authoritative Machine & Round Sync (savedBet + Persistent Choices) ----
+  handleHostSetBet(req) {
+    if (!this.state.isAuthority()) return;
     const machine = this.machineById.get(req.machineId);
-    const reject = (reason) => {
-      if (req.replyConn?.open) {
-        req.replyConn.send({ type: 'BET_REJECTED', requestId: req.requestId, machineId: req.machineId, reason, midRound: false });
-      } else {
-        machine?.showBetRejected(reason, false);
-      }
-    };
-    if (!machine) return reject(i18n.pick('Machine not found', '未找到机台'));
-    if (machine.roundActive) {
-      return reject(i18n.pick(`In use by ${machine.reservedPlayerName || 'Player'}`, `使用中：${machine.reservedPlayerName || '玩家'}`));
-    }
-    if (machine.reservedPlayerId && machine.reservedPlayerId !== req.playerId) {
-      return reject(i18n.pick(`In use by ${machine.reservedPlayerName}`, `使用中：${machine.reservedPlayerName}`));
-    }
+    if (!machine) return;
 
     const fc = this.state.getFloorConfig();
     const minB = fc.minBet || 50;
     const maxB = machine.getEffectiveMaxBet();
-    const wager = Math.round(req.amount || 0);
-    const isGolden = !!req.goldenChip && (machine.goldenChipActive || this.state.data.goldenChipMachine === req.machineId);
+    const raw = Math.round(Number(req.amount) || 0);
+
+    let clamped = raw;
+    let notice = null;
+    if (raw < minB) {
+      clamped = minB;
+      notice = 'min';
+    } else if (raw > maxB) {
+      clamped = maxB;
+      notice = 'max';
+    }
+
+    this.state.setMachineSavedBet(req.machineId, clamped);
+    const msg = {
+      type: 'MACHINE_STATE',
+      machineId: req.machineId,
+      savedBet: clamped,
+      choice: machine.getBetChoice(),
+      roundState: machine.roundActive ? 'PLAYING' : 'IDLE',
+      notice,
+    };
+    const net = this.getNet?.();
+    if (net?.role === 'host') {
+      net.broadcast(msg);
+    }
+    this.handleClientMachineState(msg);
+  }
+
+  handleHostSetChoice(req) {
+    if (!this.state.isAuthority()) return;
+    const machine = this.machineById.get(req.machineId);
+    if (!machine || machine.roundActive) return;
+
+    if (req.choice === null) machine.resetSavedChoice();
+    else machine.applyBetChoice(req.choice);
+    const canonicalChoice = machine.getBetChoice();
+    this.state.setMachineChoice(req.machineId, canonicalChoice);
+
+    const msg = {
+      type: 'MACHINE_STATE',
+      machineId: req.machineId,
+      savedBet: machine.savedBet,
+      choice: canonicalChoice,
+      roundState: 'IDLE',
+      notice: null,
+    };
+    const net = this.getNet?.();
+    if (net?.role === 'host') {
+      net.broadcast(msg);
+    }
+    machine.redrawBetScreen();
+  }
+
+  handleHostPressBet(req) {
+    if (!this.state.isAuthority()) return;
+    const machine = this.machineById.get(req.machineId);
+    const reject = (reason) => {
+      if (req.replyConn?.open) {
+        req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason });
+      } else {
+        machine?.showBetRejected(reason);
+      }
+    };
+    if (!machine || machine.roundActive) return; // dimmed & silent while round is already playing
+
+    if (!machine.hasChoiceSelected()) {
+      return reject(i18n.pick('Pick a choice on the machine first', '请先在机台上选择玩法选项'));
+    }
+
+    const fc = this.state.getFloorConfig();
+    const minB = fc.minBet || 50;
+    const wager = Math.max(1, Math.round(machine.savedBet || minB));
+    const isGolden = !!(machine.goldenChipActive || this.state.data.goldenChipMachine === req.machineId);
+    let actualDeducted = 0;
 
     if (!isGolden) {
-      if (wager <= 0 || wager < Math.min(minB, this.state.data.balance)) {
-        return reject(i18n.pick('Below minimum', '低于最小下注额'));
-      }
-      if (wager > maxB) {
-        return reject(i18n.pick('Above maximum', '超过最大下注额'));
-      }
-      if (wager > this.state.data.balance) {
+      if (this.state.data.balance < wager) {
         return reject(i18n.pick('Not enough money in the bank', '账户余额不足'));
       }
+      actualDeducted = wager;
       this.state.addBalance(-wager, null, req.playerName);
     } else {
       if (this.state.data.goldenChipMachine === req.machineId) {
@@ -716,6 +753,8 @@ export class CasinoFloorScene {
       machine.goldenChipActive = false;
     }
 
+    this.state.recordPlayerWager(req.playerId, req.playerName, actualDeducted, { isNewBet: true });
+
     const roundSeed = `${this.state.data.daySeed}::${req.machineId}::${++this.roundSeq}`;
     const payload = {
       type: 'ROUND_START',
@@ -723,25 +762,37 @@ export class CasinoFloorScene {
       playerId: req.playerId,
       playerName: req.playerName,
       amount: wager,
-      choice: req.choice ?? null,
+      actualDeducted,
+      choice: machine.getBetChoice(),
       roundSeed,
       goldenChip: isGolden,
       bank: this.state.data.balance,
       tickets: this.state.data.tickets,
+      playerStats: this.state.data.playerStats,
     };
 
     const net = this.getNet?.();
     if (net?.role === 'host') {
-      net.broadcastBankEvent(isGolden ? 0 : -wager, i18n.tableName(machine.gameId), req.playerName);
+      net.broadcastBankEvent(-actualDeducted, i18n.tableName(machine.gameId), req.playerName);
       net.broadcast(payload);
+      net.broadcast({
+        type: 'MACHINE_STATE',
+        machineId: req.machineId,
+        savedBet: machine.savedBet,
+        choice: machine.getBetChoice(),
+        roundState: 'PLAYING',
+      });
     }
     this.handleClientRoundStart(payload);
   }
 
   handleHostRoundAction(req) {
+    if (!this.state.isAuthority()) return;
     const machine = this.machineById.get(req.machineId);
-    if (!machine || !machine.roundActive || machine.activePlayerId !== req.playerId) return;
+    // Any player can press mid-round actions; round remains credited to machine.creditedPlayerId
+    if (!machine || !machine.roundActive) return;
 
+    let extraDeducted = 0;
     if (req.action === 'DOUBLE' && machine.hand) {
       if (machine.hand.phase !== 'PLAYER_TURN' || machine.hand.playerCards.length !== 2 || machine.hand.doubled) {
         return;
@@ -749,13 +800,20 @@ export class CasinoFloorScene {
       if (this.state.data.balance < machine.hand.wager) {
         const reason = i18n.pick('Not enough money in the bank', '账户余额不足');
         if (req.replyConn?.open) {
-          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason, midRound: true });
+          req.replyConn.send({ type: 'BET_REJECTED', machineId: req.machineId, reason });
         } else {
-          machine.showBetRejected(reason, true);
+          machine.showBetRejected(reason);
         }
         return;
       }
-      this.state.addBalance(-machine.hand.wager, null, req.playerName);
+      extraDeducted = machine.hand.wager;
+      this.state.addBalance(-extraDeducted, null, machine.creditedPlayerName || req.playerName);
+      this.state.recordPlayerWager(
+        machine.creditedPlayerId,
+        machine.creditedPlayerName || req.playerName,
+        extraDeducted,
+        { isNewBet: false }
+      );
     }
 
     const stepMsg = {
@@ -765,11 +823,12 @@ export class CasinoFloorScene {
       data: req.data || {},
       bank: this.state.data.balance,
       tickets: this.state.data.tickets,
+      playerStats: this.state.data.playerStats,
     };
     const net = this.getNet?.();
     if (net?.role === 'host') {
-      if (req.action === 'DOUBLE' && machine.hand) {
-        net.broadcastBankEvent(-machine.hand.wager, i18n.tableName(machine.gameId), req.playerName);
+      if (extraDeducted > 0) {
+        net.broadcastBankEvent(-extraDeducted, i18n.tableName(machine.gameId), machine.creditedPlayerName || req.playerName);
       }
       net.broadcast(stepMsg);
     }
@@ -777,12 +836,18 @@ export class CasinoFloorScene {
   }
 
   handleClientRoundStart(msg) {
+    if (!this.state.isAuthority() && msg.playerStats) {
+      this.state.applyAuthoritativePlayerStats(msg.playerStats);
+    }
     const machine = this.machineById.get(msg.machineId);
     if (!machine) return;
     machine.beginSyncedRound(msg);
   }
 
   handleClientRoundStep(msg) {
+    if (!this.state.isAuthority() && msg.playerStats) {
+      this.state.applyAuthoritativePlayerStats(msg.playerStats);
+    }
     const machine = this.machineById.get(msg.machineId);
     if (!machine) return;
     machine.applySyncedAction(msg.action, msg.data);
@@ -796,12 +861,21 @@ export class CasinoFloorScene {
 
   handleClientBetRejected(msg) {
     const machine = this.machineById.get(msg.machineId);
-    machine?.showBetRejected(msg.reason, !!msg.midRound);
+    machine?.showBetRejected(msg.reason);
   }
 
-  handleClientKeypadState(msg) {
+  handleClientMachineState(msg) {
+    if (!this.state.isAuthority() && msg.machineId) {
+      if (!this.state.data.machineStates || typeof this.state.data.machineStates !== 'object') {
+        this.state.data.machineStates = {};
+      }
+      this.state.data.machineStates[msg.machineId] = {
+        savedBet: msg.savedBet,
+        choice: msg.choice ?? null,
+      };
+    }
     const machine = this.machineById.get(msg.machineId);
-    machine?.applyRemoteKeypadState(msg);
+    machine?.applyMachineState(msg);
   }
 
   findNearestTable(pos) {

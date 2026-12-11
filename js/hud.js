@@ -60,7 +60,13 @@ export class HudManager {
     this.bindUI();
     this.renderHUD();
 
-    this.state.on('stateChanged', () => this.renderHUD());
+    this.state.on('stateChanged', () => {
+      this.renderHUD();
+      if (this._scoreboardOpen) this.renderScoreboard();
+    });
+    this.state.on('playerStatsChanged', () => {
+      if (this._scoreboardOpen) this.renderScoreboard();
+    });
     this.state.on('bodyPartsChanged', () => this.renderBodyOverlays());
     this.state.on('settingsChanged', () => this.renderSettingsInputs());
     this.state.on('challengeCompleted', (ch) => {
@@ -80,6 +86,9 @@ export class HudManager {
       else if (this.activeModal === 'limo') this.openLimoModal();
       else if (this.activeModal === 'newsave') this.openNewSaveModal();
       else if (this.activeModal === 'board') this.openBoardGameModal();
+      else if (this.activeModal === 'summary' && this.state.data.lastSummary) this.openSummaryModal(this.state.data.lastSummary);
+      else if (this.activeModal === 'punishment' && this.state.data.lastSummary) this.openPunishmentModal(this.state.data.lastSummary);
+      if (this._scoreboardOpen) this.renderScoreboard();
     });
     this.updateCoopBadge({ role: 'offline', roomCode: '', playerCount: 1, maxPlayers: 6 });
     this.state.on('daySettled', (summary) => {
@@ -130,7 +139,7 @@ export class HudManager {
   bindUI() {
     document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.sound.ensure();
+        this.sound.unlock?.();
         this.sound.playClick();
         i18n.setLanguage(btn.getAttribute('data-lang-btn'));
         this.toast(i18n.t('toasts.langSwitched'));
@@ -138,7 +147,7 @@ export class HudManager {
     });
 
     this.el.startBtn.addEventListener('click', () => {
-      this.sound.ensure();
+      this.sound.unlock?.();
       this.sound.playClick();
       this.el.startBtn.blur();
       this.el.startOverlay.classList.add('hidden');
@@ -336,10 +345,224 @@ export class HudManager {
   }
 
   // =========================================================================
-  // END-OF-DAY SUMMARY (WITH P&L GRAPH) & PUNISHMENT SEQUENCE
+  // PER-PLAYER PROFIT & LOSS (TAB SCOREBOARD + END-OF-DAY SUMMARY TABLE)
+  // =========================================================================
+  formatSignedNet(val) {
+    const n = Math.round(val || 0);
+    if (n > 0) return `+$${n.toLocaleString('en-US')}`;
+    if (n < 0) return `−$${Math.abs(n).toLocaleString('en-US')}`;
+    return '$0';
+  }
+
+  netColorClass(val) {
+    const n = Math.round(val || 0);
+    if (n > 0) return 'text-emerald-400';
+    if (n < 0) return 'text-rose-400';
+    return 'text-slate-300';
+  }
+
+  collectPlayerStatRows(statsMap = null) {
+    const src = statsMap || this.state.data.playerStats || {};
+    const merged = new Map();
+
+    for (const [rawId, rec] of Object.entries(src)) {
+      if (!rec) continue;
+      const id = (!rawId || rawId === 'local' || rawId === 'host') ? 'host' : rawId;
+      merged.set(id, {
+        id,
+        name: rec.name || 'Player',
+        dayBets: rec.dayBets || 0,
+        dayWagered: rec.dayWagered || 0,
+        dayWon: rec.dayWon || 0,
+        dayNet: (rec.dayWon || 0) - (rec.dayWagered || 0),
+        runBets: rec.runBets || 0,
+        runWagered: rec.runWagered || 0,
+        runWon: rec.runWon || 0,
+        runNet: (rec.runWon || 0) - (rec.runWagered || 0),
+        isLocal: false,
+        isHost: id === 'host',
+      });
+    }
+
+    const net = this.getNet?.();
+    const st = net?.getStatus?.();
+    const localNormId = (!net?.localId || net.localId === 'local' || net.localId === 'host') ? 'host' : net.localId;
+
+    for (const p of st?.players || []) {
+      if (p.isBot) continue;
+      const id = (!p.id || p.id === 'local' || p.id === 'host') ? 'host' : p.id;
+      if (!merged.has(id)) {
+        merged.set(id, {
+          id,
+          name: p.name || 'Player',
+          dayBets: 0,
+          dayWagered: 0,
+          dayWon: 0,
+          dayNet: 0,
+          runBets: 0,
+          runWagered: 0,
+          runWon: 0,
+          runNet: 0,
+          isLocal: id === localNormId,
+          isHost: !!p.isHost || id === 'host',
+        });
+      } else {
+        const ex = merged.get(id);
+        if (p.name) ex.name = p.name;
+        ex.isLocal = id === localNormId;
+        ex.isHost = !!p.isHost || id === 'host';
+      }
+    }
+
+    if (merged.size === 0) {
+      merged.set('host', {
+        id: 'host',
+        name: net?.localName || i18n.pick('You', '你'),
+        dayBets: 0,
+        dayWagered: 0,
+        dayWon: 0,
+        dayNet: 0,
+        runBets: 0,
+        runWagered: 0,
+        runWon: 0,
+        runNet: 0,
+        isLocal: true,
+        isHost: true,
+      });
+    }
+
+    const rows = Array.from(merged.values());
+    for (const r of rows) {
+      if (r.id === localNormId) r.isLocal = true;
+    }
+    rows.sort((a, b) => (b.dayNet - a.dayNet) || (b.dayBets - a.dayBets) || a.name.localeCompare(b.name));
+    return rows;
+  }
+
+  setScoreboardOpen(open) {
+    this._scoreboardOpen = !!open;
+    let el = document.getElementById('sp-scoreboard');
+    if (!this._scoreboardOpen) {
+      if (el) el.classList.add('hidden');
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sp-scoreboard';
+      el.className = 'fixed top-24 left-1/2 -translate-x-1/2 z-30 w-[min(560px,92vw)] rounded-2xl bg-slate-950/92 border-2 border-amber-400/75 shadow-2xl backdrop-blur-md p-4 pointer-events-none';
+      document.body.appendChild(el);
+    }
+    el.classList.remove('hidden');
+    this.renderScoreboard();
+  }
+
+  renderScoreboard() {
+    if (!this._scoreboardOpen) return;
+    const el = document.getElementById('sp-scoreboard');
+    if (!el) return;
+    const rows = this.collectPlayerStatRows();
+    const d = this.state.data;
+    const trHtml = rows.map((r) => `
+      <tr class="border-t border-slate-800/90">
+        <td class="py-1.5 pr-3 font-bold text-white">
+          ${r.name}
+          ${r.isLocal ? `<span class="text-[10px] text-amber-300 ml-1">${i18n.pick('(You)', '（你）')}</span>` : ''}
+          ${r.isHost ? `<span class="text-[10px] text-sky-300 ml-1">${i18n.pick('HOST', '房主')}</span>` : ''}
+        </td>
+        <td class="py-1.5 px-3 text-right font-mono text-slate-200">${r.dayBets}</td>
+        <td class="py-1.5 pl-3 text-right font-mono font-black ${this.netColorClass(r.dayNet)}">${this.formatSignedNet(r.dayNet)}</td>
+      </tr>
+    `).join('');
+
+    el.innerHTML = `
+      <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-700/80">
+        <div class="text-sm font-black text-amber-300">${i18n.t('scoreboard.title', { day: d.day })}</div>
+        <div class="text-[11px] font-bold text-slate-300">${i18n.t('scoreboard.hint', { bank: formatMoney(d.balance) })}</div>
+      </div>
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="text-[10px] uppercase tracking-wider text-slate-400">
+            <th class="text-left pb-1.5">${i18n.t('scoreboard.colPlayer')}</th>
+            <th class="text-right pb-1.5 px-3">${i18n.t('scoreboard.colBetsToday')}</th>
+            <th class="text-right pb-1.5 pl-3">${i18n.t('scoreboard.colNetToday')}</th>
+          </tr>
+        </thead>
+        <tbody>${trHtml}</tbody>
+      </table>
+    `;
+  }
+
+  buildPlayerStatsTableHtml(summary) {
+    const rows = this.collectPlayerStatRows(summary?.playerStats);
+    const maxNet = rows.reduce((m, r) => Math.max(m, r.dayNet), -Infinity);
+    const minNet = rows.reduce((m, r) => Math.min(m, r.dayNet), Infinity);
+    const multiSpread = rows.length >= 2 && maxNet !== minNet;
+
+    let totBets = 0, totWag = 0, totWon = 0, totDayNet = 0, totRunNet = 0;
+    const bodyHtml = rows.map((r) => {
+      totBets += r.dayBets;
+      totWag += r.dayWagered;
+      totWon += r.dayWon;
+      totDayNet += r.dayNet;
+      totRunNet += r.runNet;
+
+      const isBigWinner = (multiSpread && r.dayNet === maxNet) || (!multiSpread && r.dayNet > 0 && r.dayNet === maxNet);
+      const isBigLoser = (multiSpread && r.dayNet === minNet) || (!multiSpread && r.dayNet < 0 && r.dayNet === minNet);
+      const badges = [
+        isBigWinner ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/60 text-emerald-300 text-[10px] font-black">${i18n.t('summary.biggestWinner')}</span>` : '',
+        isBigLoser ? `<span class="inline-block ml-1 px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/60 text-rose-300 text-[10px] font-black">${i18n.t('summary.biggestLoser')}</span>` : '',
+      ].filter(Boolean).join('');
+
+      return `
+        <tr class="border-t border-slate-700/80">
+          <td class="py-1.5 pr-2 font-bold text-white text-left">${r.name}${badges}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-slate-200">${r.dayBets}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-slate-300">${formatMoney(r.dayWagered)}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono text-slate-200">${formatMoney(r.dayWon)}</td>
+          <td class="py-1.5 px-1.5 text-right font-mono font-black ${this.netColorClass(r.dayNet)}">${this.formatSignedNet(r.dayNet)}</td>
+          <td class="py-1.5 pl-1.5 text-right font-mono font-bold ${this.netColorClass(r.runNet)}">${this.formatSignedNet(r.runNet)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="p-3 rounded-xl bg-slate-800/90 border border-slate-700 text-left">
+        <div class="text-xs font-bold uppercase text-slate-300 mb-2">${i18n.t('summary.playerStatsTitle')}</div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="text-[10px] uppercase text-slate-400">
+                <th class="text-left pb-1.5 pr-2">${i18n.t('summary.colPlayer')}</th>
+                <th class="text-right pb-1.5 px-1.5">${i18n.t('summary.colBets')}</th>
+                <th class="text-right pb-1.5 px-1.5">${i18n.t('summary.colWagered')}</th>
+                <th class="text-right pb-1.5 px-1.5">${i18n.t('summary.colWon')}</th>
+                <th class="text-right pb-1.5 px-1.5">${i18n.t('summary.colDayNet')}</th>
+                <th class="text-right pb-1.5 pl-1.5">${i18n.t('summary.colRunNet')}</th>
+              </tr>
+            </thead>
+            <tbody>${bodyHtml}</tbody>
+            <tfoot>
+              <tr class="border-t-2 border-slate-600 font-black">
+                <td class="pt-1.5 pr-2 text-amber-300">${i18n.t('summary.totalRow')}</td>
+                <td class="pt-1.5 px-1.5 text-right font-mono text-white">${totBets}</td>
+                <td class="pt-1.5 px-1.5 text-right font-mono text-slate-200">${formatMoney(totWag)}</td>
+                <td class="pt-1.5 px-1.5 text-right font-mono text-slate-200">${formatMoney(totWon)}</td>
+                <td class="pt-1.5 px-1.5 text-right font-mono ${this.netColorClass(totDayNet)}">${this.formatSignedNet(totDayNet)}</td>
+                <td class="pt-1.5 pl-1.5 text-right font-mono ${this.netColorClass(totRunNet)}">${this.formatSignedNet(totRunNet)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // END-OF-DAY SUMMARY (WITH P&L GRAPH + PER-PLAYER TABLE) & PUNISHMENT SEQUENCE
   // =========================================================================
   openSummaryModal(summary) {
     this.sound.playWin();
+    const statsTableHtml = this.buildPlayerStatsTableHtml(summary);
     const html = `
       <div class="space-y-4">
         <div class="p-4 rounded-2xl bg-emerald-950/70 border-2 border-emerald-400 text-center">
@@ -349,6 +572,7 @@ export class HudManager {
             ${i18n.t('summary.ratioLine', { pct: summary.excessPct, total: summary.totalTicketsEarned, base: summary.baseTickets, bonus: summary.bonusTickets })}
           </div>
         </div>
+        ${statsTableHtml}
         <div class="p-3 rounded-xl bg-slate-800/90 border border-slate-700">
           <div class="text-xs font-bold uppercase text-slate-400 mb-2">${i18n.t('summary.pnlTitle', { day: summary.day })}</div>
           <canvas id="pnl-canvas" width="560" height="190" class="w-full h-44 rounded-lg bg-slate-950"></canvas>
@@ -422,6 +646,7 @@ export class HudManager {
 
   openPunishmentModal(summary) {
     this.sound.playPunishment();
+    const statsTableHtml = this.buildPlayerStatsTableHtml(summary);
     const reasonText = summary.reason === 'bankrupt'
       ? i18n.t('summary.bankruptReason')
       : i18n.t('summary.timeOutReason', { balance: formatMoney(summary.balance), quota: formatMoney(summary.quota) });
@@ -433,6 +658,7 @@ export class HudManager {
           <p class="text-sm text-rose-100 mt-2">${reasonText}</p>
           <p class="text-xs text-rose-300/80 mt-2 italic">${i18n.t('summary.sharkQuote')}</p>
         </div>
+        ${statsTableHtml}
         <button id="btn-restart-run" class="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-lg">
           ${i18n.t('summary.restartBtn')}
         </button>
@@ -636,6 +862,11 @@ export class HudManager {
     `;
     this.openModal('newsave', i18n.pick('📝 Create New Save (Locked Rules)', '📝 新建存档（锁定规则）'), html, (root) => {
       root.querySelector('#ns-create').addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.sound.playError();
+          this.toast(i18n.pick('Only the host can start a new run!', '只有房主可以开启新周目！'));
+          return;
+        }
         this.state.activeSlot = Number(root.querySelector('#ns-slot').value);
         this.state.resetRun({
           difficulty: root.querySelector('#ns-diff').value,
@@ -645,6 +876,14 @@ export class HudManager {
           startingTickets: Number(root.querySelector('#ns-tix').value),
           endlessMode: root.querySelector('#ns-endless').checked,
         });
+        const net = this.getNet?.();
+        if (net) {
+          this.state.ensurePlayerStats('host', net.localName);
+          for (const [pid, meta] of net.connections || []) {
+            this.state.ensurePlayerStats(pid, meta?.name || 'Guest');
+          }
+          if (net.role === 'host') net.broadcastPhase(this.state.data.phase);
+        }
         this.tableRng = new SeededRNG(this.state.data.daySeed + '::tables');
         this.sound.playCashRegister();
         this.closeModal();
@@ -1067,7 +1306,19 @@ export class HudManager {
       root.querySelector('#btn-new-save').addEventListener('click', () => this.openNewSaveModal());
       root.querySelector('#btn-open-debug').addEventListener('click', () => this.openDebugModal());
       root.querySelectorAll('[data-save]').forEach((btn) => btn.addEventListener('click', () => { this.state.saveSlot(Number(btn.dataset.save)); this.sound.playCashRegister(); this.openPauseModal(); }));
-      root.querySelectorAll('[data-load]').forEach((btn) => btn.addEventListener('click', () => { if (this.state.loadSlot(Number(btn.dataset.load))) { this.sound.playClick(); this.openPauseModal(); } }));
+      root.querySelectorAll('[data-load]').forEach((btn) => btn.addEventListener('click', () => {
+        if (!this.state.isAuthority()) {
+          this.sound.playError();
+          this.toast(i18n.pick('Only the host can load a save slot!', '只有房主可以读取存档！'));
+          return;
+        }
+        if (this.state.loadSlot(Number(btn.dataset.load))) {
+          const net = this.getNet?.();
+          if (net?.role === 'host') net.broadcastPhase(this.state.data.phase);
+          this.sound.playClick();
+          this.openPauseModal();
+        }
+      }));
       root.querySelectorAll('[data-rebind]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const action = btn.dataset.rebind;

@@ -40,12 +40,10 @@ export class PlinkoController extends MachineBase {
         rm.zh,
         -0.30 + idx * 0.30, 0, 0.26, 0.11, rm.hex, this.model.riskRail,
         () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.riskId = rm.id;
           this.syncRiskVisuals();
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
         true
       );
@@ -79,6 +77,12 @@ export class PlinkoController extends MachineBase {
       this.riskId = choice.riskId;
       this.syncRiskVisuals();
     }
+  }
+
+  resetSavedChoice() {
+    this.riskId = 'MED';
+    this.syncRiskVisuals();
+    this.lastResultText = '';
   }
 
   startPhysicalRound(wager, isAllIn) {

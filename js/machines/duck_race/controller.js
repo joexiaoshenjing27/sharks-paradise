@@ -26,7 +26,7 @@ export class DuckRaceController extends MachineBase {
     this.model = buildDuckRaceModel();
     this.mechanismMount.add(this.model.group);
 
-    this.selectedLane = 0;
+    this.selectedLane = null;
     this.laneButtons = [];
     this.race = null;
     this.lastResultText = '';
@@ -48,13 +48,11 @@ export class DuckRaceController extends MachineBase {
         lane.hex,
         this.model.laneBoard,
         () => {
-          if (!this.canLocalUseKeypad()) return;
-          this.enterBettingState();
+          if (this.roundActive) return;
           this.selectedLane = idx;
           this.updateLaneSelection();
           this.playMachineTone(540 + idx * 75, 0.06, 'triangle', 0.11, 680 + idx * 75);
-          this.broadcastKeypadState();
-          this.redrawBetScreen();
+          this.sendChoiceUpdate();
         },
         true
       );
@@ -72,7 +70,7 @@ export class DuckRaceController extends MachineBase {
   }
 
   hasChoiceSelected() {
-    return typeof this.selectedLane === 'number';
+    return typeof this.selectedLane === 'number' && this.selectedLane >= 0 && this.selectedLane < DUCK_LANES.length;
   }
 
   getBetChoice() {
@@ -80,14 +78,24 @@ export class DuckRaceController extends MachineBase {
   }
 
   applyBetChoice(choice) {
-    if (typeof choice?.lane === 'number') {
+    if (choice === null || choice?.lane === null) {
+      this.selectedLane = null;
+      this.updateLaneSelection();
+    } else if (typeof choice?.lane === 'number') {
       this.selectedLane = choice.lane;
       this.updateLaneSelection();
     }
   }
 
+  resetSavedChoice() {
+    this.selectedLane = null;
+    this.updateLaneSelection();
+    this.lastResultText = '';
+  }
+
   startPhysicalRound(wager, isAllIn) {
-    const plan = resolveDuckRace(wager, this.selectedLane, this.rng);
+    const laneIdx = typeof this.selectedLane === 'number' ? this.selectedLane : 0;
+    const plan = resolveDuckRace(wager, laneIdx, this.rng);
     this.race = {
       t: 0,
       gateEnd: 0.45,
@@ -107,6 +115,9 @@ export class DuckRaceController extends MachineBase {
 
   getExtraScreenLine() {
     if (this.lastResultText) return this.lastResultText;
+    if (typeof this.selectedLane !== 'number' || !DUCK_LANES[this.selectedLane]) {
+      return i18n.pick('PICK A DUCK LANE (#1–#4)', '请先在机台选择赛鸭 (#1–#4)');
+    }
     const lane = DUCK_LANES[this.selectedLane];
     return i18n.pick(
       `LANE #${this.selectedLane + 1}: ${lane.en} (${DUCK_RACE_PAYOUT_MULT}×)`,
