@@ -58,15 +58,18 @@ const GradeAndDrinkShader = {
         col = texture2D(tDiffuse, uv).rgb;
       }
 
-      // Per-floor color grading + saturation
+      // Per-floor color grading, gentle filmic contrast + saturation
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(luma), col, uSaturation);
       col *= uTint;
+      // Subtle S-curve micro-contrast for rich architectural shadows & clean highlights
+      vec3 scurve = col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0));
+      col = mix(col, scurve, 0.14);
 
       // Subtle vignette
       vec2 d = vUv - 0.5;
-      float vig = 1.0 - dot(d, d) * uVignette * 2.0;
-      col *= clamp(vig, 0.48, 1.0);
+      float vig = 1.0 - dot(d, d) * uVignette * 1.85;
+      col *= clamp(vig, 0.55, 1.0);
 
       // Big win screen flash
       col = mix(col, vec3(1.0, 0.95, 0.80), clamp(uFlash, 0.0, 0.65));
@@ -102,9 +105,29 @@ export class PostFXManager {
     this.renderer.toneMappingExposure = CONFIG.RENDER.TONE_MAPPING_EXPOSURE;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-    // Procedural PMREM environment map with toned-down intensity
+    // Warm luxury studio/architectural PMREM environment map for rich metal, marble, and lacquer reflections
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const envScene = new RoomEnvironment();
+    const warmCeiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 18),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.05, 1.55), side: THREE.DoubleSide })
+    );
+    warmCeiling.position.set(0, 7.5, 0);
+    warmCeiling.rotation.x = Math.PI / 2;
+    const goldAccent1 = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1, 1.65, 0.95), side: THREE.DoubleSide })
+    );
+    goldAccent1.position.set(8, 3.2, -4);
+    goldAccent1.rotation.y = -Math.PI / 2;
+    const coolFill = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 4),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 1.25, 1.65), side: THREE.DoubleSide })
+    );
+    coolFill.position.set(-8, 3.5, 4);
+    coolFill.rotation.y = Math.PI / 2;
+    envScene.add(warmCeiling, goldAccent1, coolFill);
+    this.envRT = this.pmrem.fromScene(envScene, 0.035);
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = CONFIG.RENDER.SCENE_ENV_INTENSITY;
 
@@ -180,8 +203,8 @@ export class PostFXManager {
   }
 
   /**
-   * Ensures every standard/physical material in the scene obeys calibrated envMapIntensity
-   * and non-metal roughness floors so no surface ever blows out to white.
+   * Calibrates envMapIntensity across scene materials while preserving true specular
+   * clearcoat, marble, lacquered wood, leather, and brushed metal roughness contrast.
    */
   calibrateSceneMaterials() {
     const defEnv = CONFIG.RENDER.ENV_MAP_INTENSITY_DEFAULT * this.reflectionsScale;
@@ -191,13 +214,15 @@ export class PostFXManager {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
         if (!m || (!m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial)) continue;
-        const isMetal = (m.metalness || 0) >= 0.5;
-        if (!isMetal) {
-          m.metalness = 0.0;
-          if (!m.transmission && m.roughness < 0.42) m.roughness = 0.48;
-          m.envMapIntensity = defEnv;
-        } else {
+        const isMetal = (m.metalness || 0) >= 0.45;
+        const hasClearcoat = (m.clearcoat || 0) >= 0.35;
+        if (m.roughness < 0.06 && !m.transmission) m.roughness = 0.06;
+        if (isMetal) {
           m.envMapIntensity = metEnv;
+        } else if (hasClearcoat) {
+          m.envMapIntensity = defEnv * 1.45;
+        } else {
+          m.envMapIntensity = defEnv;
         }
       }
     });
@@ -207,31 +232,31 @@ export class PostFXManager {
     const u = this.gradePass.uniforms;
     const baseB = CONFIG.RENDER.BLOOM_STRENGTH;
     if (phase === 'lobby') {
-      u.uTint.value.setRGB(1.01, 1.00, 0.97);
-      u.uSaturation.value = 1.04;
-      u.uVignette.value = 0.20;
-      this.baseFloorBloom = baseB * 0.78;
+      u.uTint.value.setRGB(1.03, 0.99, 0.94);
+      u.uSaturation.value = 1.00;
+      u.uVignette.value = 0.18;
+      this.baseFloorBloom = baseB * 0.62;
     } else if (phase === 'elevator') {
-      u.uTint.value.setRGB(0.96, 0.96, 1.03);
-      u.uSaturation.value = 1.03;
+      u.uTint.value.setRGB(1.02, 0.98, 0.93);
+      u.uSaturation.value = 0.98;
+      u.uVignette.value = 0.28;
+      this.baseFloorBloom = baseB * 0.80;
+    } else if (phase === 'day13') {
+      u.uTint.value.setRGB(1.04, 0.98, 0.91);
+      u.uSaturation.value = 1.02;
       u.uVignette.value = 0.34;
       this.baseFloorBloom = baseB * 0.95;
-    } else if (phase === 'day13') {
-      u.uTint.value.setRGB(1.04, 0.98, 0.92);
-      u.uSaturation.value = 1.06;
-      u.uVignette.value = 0.38;
-      this.baseFloorBloom = baseB * 1.1;
     } else {
       const grades = {
-        1: { tint: [1.03, 0.97, 1.04], sat: 1.08, bloom: baseB * 1.05 },
-        2: { tint: [0.94, 1.00, 1.05], sat: 1.05, bloom: baseB * 1.00 },
-        3: { tint: [1.05, 0.97, 0.92], sat: 1.07, bloom: baseB * 1.08 },
-        4: { tint: [1.03, 1.00, 0.95], sat: 1.06, bloom: baseB * 1.12 },
+        1: { tint: [1.02, 0.99, 0.96], sat: 1.02, bloom: baseB * 0.92 },
+        2: { tint: [0.95, 0.99, 1.04], sat: 1.00, bloom: baseB * 0.90 },
+        3: { tint: [1.04, 0.97, 0.92], sat: 1.02, bloom: baseB * 0.96 },
+        4: { tint: [1.02, 1.00, 0.95], sat: 1.00, bloom: baseB * 1.00 },
       };
       const g = grades[floorNum] || grades[1];
       u.uTint.value.setRGB(g.tint[0], g.tint[1], g.tint[2]);
       u.uSaturation.value = g.sat;
-      u.uVignette.value = 0.30;
+      u.uVignette.value = 0.26;
       this.baseFloorBloom = g.bloom;
     }
     this.bloomPass.strength = this.baseFloorBloom * this.bloomScale;

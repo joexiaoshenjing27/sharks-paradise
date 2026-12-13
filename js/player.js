@@ -231,29 +231,28 @@ export class PlayerController {
     this.vmItem = itemGroup;
     this.viewModel.add(this.vmItem);
 
-    // First-Person Smooth Rounded 4-Digit Plush Hands (compact corner framing so view stays clear)
+    // First-Person Realistic Sculpted Hands with Tailored Suit Cuffs & Gold Watch clearly framed
     const startColor = this.getEquippedHandColor();
-    this.vmLeftHand = createMuppetHand(startColor, -1, 0.86);
-    this.vmLeftHand.position.set(-0.35, -0.35, -0.50);
-    this.vmLeftHand.rotation.set(0.18, 0.32, -0.18);
+    this.vmLeftHand = createMuppetHand(startColor, -1, 0.94, { withCuff: true });
+    this.vmLeftHand.position.set(-0.36, -0.24, -0.49);
+    this.vmLeftHand.rotation.set(-1.08, 2.22, 0.32);
     this.viewModel.add(this.vmLeftHand);
 
-    this.vmRightHand = createMuppetHand(startColor, 1, 0.86);
-    this.vmRightHand.position.set(0.35, -0.35, -0.50);
-    this.vmRightHand.rotation.set(0.18, -0.32, 0.18);
+    this.vmRightHand = createMuppetHand(startColor, 1, 0.94, { withCuff: true });
+    this.vmRightHand.position.set(0.36, -0.24, -0.49);
+    this.vmRightHand.rotation.set(-1.08, -2.22, -0.32);
     this.viewModel.add(this.vmRightHand);
 
     // Smooth grip blend states for natural hand-item transitions
-    this.leftCurl = 0.14;
-    this.rightCurl = 0.14;
+    this.leftCurl = 0.52;
+    this.rightCurl = 0.52;
   }
 
   getEquippedHandColor() {
-    const outfitId = this.state?.data?.cosmetics?.equippedOutfit || 'hoodie_teal';
+    const outfitId = this.state?.data?.cosmetics?.equippedOutfit || 'tux_midnight';
+    if (outfitId === 'hoodie_teal' || outfitId === 'tux_midnight') return 0x1a1f2c;
     const found = CONFIG.COSMETICS.outfits.find((o) => o.id === outfitId);
-    if (!found) return 0xd96cb8;
-    // Midnight Tux uses mint-sage plush hands just like the tuxedo character
-    return found.id === 'tux_midnight' ? 0xb8d4ba : found.color;
+    return found ? found.color : 0x1a1f2c;
   }
 
   syncHandColor() {
@@ -895,10 +894,11 @@ export class PlayerController {
         -0.22 + batSwing * 0.55
       );
 
-      // Left hand relaxed in bottom-left corner
-      lPos = new THREE.Vector3(-0.36 + this.swayX * 0.7 - floatX * 0.7, -0.36 + this.swayY * 0.7 + floatY * 0.8 + breathL, -0.50);
-      lRot = new THREE.Euler(0.16 + this.swayY * 0.7, 0.30 + this.swayX * 0.6, -0.16);
-      lCurlTarget = 0.16;
+      // Left hand relaxed in bottom-left corner with sleeve cuff & watch visible
+      lPos = new THREE.Vector3(-0.36 + this.swayX * 0.65 - floatX * 0.65, -0.24 + this.swayY * 0.65 + floatY * 0.75 + breathL, -0.49);
+      lRot = new THREE.Euler(-1.08 + this.swayY * 0.6, 2.22 + this.swayX * 0.5, 0.32);
+      lCurlTarget = 0.50;
+      lThumb = 0.25;
 
       // Right hand wraps directly around bat grip tape (y ~ -0.01 in bat local space)
       rPos = new THREE.Vector3(gx + 0.01, gy - 0.015, gz + 0.025);
@@ -914,9 +914,10 @@ export class PlayerController {
       const grip = this.activeVmItemModel?.userData?.gripStyle || 'cradle';
       if (this.activeVmItemModel) updateItemModel(this.activeVmItemModel, dt, this.floatTime);
 
-      lPos = new THREE.Vector3(-0.36 + this.swayX * 0.7 - floatX * 0.7, -0.36 + this.swayY * 0.7 + floatY * 0.8 + breathL, -0.50);
-      lRot = new THREE.Euler(0.16 + this.swayY * 0.7, 0.30 + this.swayX * 0.6, -0.16);
-      lCurlTarget = 0.14;
+      lPos = new THREE.Vector3(-0.36 + this.swayX * 0.65 - floatX * 0.65, -0.24 + this.swayY * 0.65 + floatY * 0.75 + breathL, -0.49);
+      lRot = new THREE.Euler(-1.08 + this.swayY * 0.6, 2.22 + this.swayX * 0.5, 0.32);
+      lCurlTarget = 0.50;
+      lThumb = 0.25;
 
       if (grip === 'pistol') {
         const ix = 0.26 + this.swayX + floatX;
@@ -954,22 +955,24 @@ export class PlayerController {
         rThumb = 0.32;
       }
     } else {
-      // Empty hands: small, rounded, neatly tucked in bottom-left & bottom-right corners
+      // Empty hands: natural AAA first-person idle pose emerging from bottom corners (cuffs & watch clearly visible)
       lPos = new THREE.Vector3(
-        -0.35 + this.swayX * 0.75 - floatX * 0.75,
-        -0.355 + this.swayY * 0.75 + floatY * 0.85 + breathL,
-        -0.50
+        -0.36 + this.swayX * 0.65 - floatX * 0.65,
+        -0.24 + this.swayY * 0.65 + floatY * 0.75 + breathL,
+        -0.49
       );
-      lRot = new THREE.Euler(0.18 + this.swayY * 0.75, 0.32 + this.swayX * 0.65, -0.18 + breathL * 3.0);
-      lCurlTarget = 0.14;
+      lRot = new THREE.Euler(-1.08 + this.swayY * 0.60, 2.22 + this.swayX * 0.55, 0.32 + breathL * 2.5);
+      lCurlTarget = 0.52;
+      lThumb = 0.25;
 
       rPos = new THREE.Vector3(
-        0.35 + this.swayX * 0.75 + floatX * 0.75 - poke * 0.05,
-        -0.355 + this.swayY * 0.75 + floatY * 0.85 + breathR + poke * 0.05,
-        -0.50 - poke * 0.11
+        0.36 + this.swayX * 0.65 + floatX * 0.65 - poke * 0.06,
+        -0.24 + this.swayY * 0.65 + floatY * 0.75 + breathR + poke * 0.04,
+        -0.49 - poke * 0.12
       );
-      rRot = new THREE.Euler(0.18 + this.swayY * 0.75 - poke * 0.38, -0.32 + this.swayX * 0.65, 0.18 - breathR * 3.0);
-      rCurlTarget = 0.14 + poke * 0.32;
+      rRot = new THREE.Euler(-1.08 + this.swayY * 0.60 - poke * 0.24, -2.22 + this.swayX * 0.55, -0.32 - breathR * 2.5);
+      rCurlTarget = 0.52 + poke * 0.26;
+      rThumb = 0.25;
     }
 
     if (this.vmLeftHand) {

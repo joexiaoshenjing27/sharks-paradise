@@ -57,28 +57,23 @@ export class BetKeypad {
   }
 
   buildPhysicalModel() {
-    const casingMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x38343b, roughness: 0.56, metalness: 0.28,
-    }), false);
-    const recessMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x1c191f, roughness: 0.68, metalness: 0.20,
-    }), false);
-    const postMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x2c2830, roughness: 0.44, metalness: 0.62,
-    }), false);
-    const footMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x17151a, roughness: 0.55, metalness: 0.48,
-    }), false);
+    const casingMat = MATS.satinMetal(0x272830);
+    const recessMat = MATS.satinMetal(0x14151a);
+    const postMat = MATS.bronze(0x4c3a26);
+    const footMat = MATS.satinMetal(0x15161c);
+    const brassMat = MATS.gold();
 
-    // Weighted floor base plate + single sturdy central pedestal post (matches reference stand)
-    const foot = new THREE.Mesh(createRoundedBoxGeometry(0.30, 0.032, 0.24, 0.012, 2), footMat);
-    foot.position.set(0, 0.016, 0);
-    const pole = new THREE.Mesh(createRoundedBoxGeometry(0.072, 0.88, 0.072, 0.010, 2), postMat);
+    // Weighted floor base plate + brass collar + central brushed bronze pedestal post
+    const foot = new THREE.Mesh(createRoundedBoxGeometry(0.32, 0.034, 0.26, 0.014, 3), footMat);
+    foot.position.set(0, 0.017, 0);
+    const collar = new THREE.Mesh(createRoundedBoxGeometry(0.11, 0.024, 0.11, 0.008, 2), brassMat);
+    collar.position.set(0, 0.042, -0.02);
+    const pole = new THREE.Mesh(createRoundedBoxGeometry(0.068, 0.88, 0.068, 0.012, 3), postMat);
     pole.position.set(0, 0.47, -0.02);
     // Neck bracket linking post cleanly into rear of tilted casing
     const neck = new THREE.Mesh(createRoundedBoxGeometry(0.14, 0.11, 0.08, 0.012, 2), postMat);
     neck.position.set(0, 0.91, -0.02);
-    this.group.add(foot, pole, neck);
+    this.group.add(foot, collar, pole, neck);
 
     // Landscape console head tilted ~25 degrees toward player (-0.44 rad)
     this.head = new THREE.Group();
@@ -86,10 +81,18 @@ export class BetKeypad {
     this.head.rotation.x = -0.44;
     this.group.add(this.head);
 
-    // Outer wide dark slate rectangular casing (0.78m W × 0.46m H × 0.090m D)
-    const casing = new THREE.Mesh(createRoundedBoxGeometry(0.78, 0.46, 0.090, 0.016, 3), casingMat);
+    // Outer wide brushed gunmetal rectangular casing with brass corner bolts
+    const casing = new THREE.Mesh(createRoundedBoxGeometry(0.78, 0.46, 0.090, 0.018, 4), casingMat);
     casing.castShadow = true;
     this.head.add(casing);
+
+    const screwGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.008, 12);
+    for (const [sx, sy] of [[-0.365, 0.205], [0.365, 0.205], [-0.365, -0.205], [0.365, -0.205]]) {
+      const sc = new THREE.Mesh(screwGeo, brassMat);
+      sc.rotation.x = Math.PI / 2;
+      sc.position.set(sx, sy, 0.046);
+      this.head.add(sc);
+    }
 
     // Recessed inner dark tray
     const tray = new THREE.Mesh(createRoundedBoxGeometry(0.742, 0.424, 0.016, 0.010, 2), recessMat);
@@ -142,10 +145,10 @@ export class BetKeypad {
       });
     }
 
-    // ---- LEFT ZONE: 4×3 Chunky Cushion Numpad (1-9, C, 0, 000) ----
-    const creamBg = '#d8d2c7';
-    const redBg = '#c82333';
-    const amberBg = '#f59e0b';
+    // ---- LEFT ZONE: 4×3 Chunky Cushion Numpad (calibrated matte-ivory contrast, zero bloom washout) ----
+    const creamBg = '#b8b0a2';
+    const redBg = '#991b1b';
+    const amberBg = '#c87d14';
 
     const numpadLayout = [
       [{ id: '1',   en: '1',   zh: '1',   bg: creamBg, fg: '#141216', kind: 'digit', val: 1 },
@@ -157,7 +160,7 @@ export class BetKeypad {
       [{ id: '7',   en: '7',   zh: '7',   bg: creamBg, fg: '#141216', kind: 'digit', val: 7 },
        { id: '8',   en: '8',   zh: '8',   bg: creamBg, fg: '#141216', kind: 'digit', val: 8 },
        { id: '9',   en: '9',   zh: '9',   bg: creamBg, fg: '#141216', kind: 'digit', val: 9 }],
-      [{ id: 'C',   en: 'C',   zh: 'C',   bg: redBg,   fg: '#14080a', kind: 'clear' },
+      [{ id: 'C',   en: 'C',   zh: 'C',   bg: redBg,   fg: '#ffffff', kind: 'clear' },
        { id: '0',   en: '0',   zh: '0',   bg: creamBg, fg: '#141216', kind: 'digit', val: 0 },
        { id: '000', en: '000', zh: '000', bg: creamBg, fg: '#141216', kind: 'triple_zero' }],
     ];
@@ -195,15 +198,15 @@ export class BetKeypad {
 
     const isPreset = spec.kind === 'preset';
     const isClear = spec.kind === 'clear';
-    const baseBodyEmissive = isPreset ? 0.38 : (isClear ? 0.14 : 0.02);
-    const baseLabelEmissive = isPreset ? 0.42 : (isClear ? 0.22 : 0.08);
+    const baseBodyEmissive = isPreset ? 0.12 : (isClear ? 0.08 : 0.0);
+    const baseLabelEmissive = isPreset ? 0.10 : (isClear ? 0.14 : 0.02);
 
     const capBodyMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
       color: new THREE.Color(spec.bg),
       emissive: new THREE.Color(spec.bg),
       emissiveIntensity: baseBodyEmissive,
-      roughness: isPreset ? 0.36 : 0.50,
-      metalness: 0.04,
+      roughness: isPreset ? 0.56 : 0.68,
+      metalness: 0.02,
     }), false);
 
     // Puffy cushion-shaped rounded keycap matching the reference image
@@ -217,7 +220,7 @@ export class BetKeypad {
       emissiveMap: capTex,
       emissive: 0xffffff,
       emissiveIntensity: baseLabelEmissive,
-      roughness: 0.44,
+      roughness: 0.86,
       metalness: 0.0,
       transparent: true,
     }), false);

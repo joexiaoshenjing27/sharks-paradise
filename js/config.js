@@ -11,31 +11,31 @@ export const CONFIG = {
   },
 
   RENDER: {
-    TONE_MAPPING_EXPOSURE: 0.85,
-    SCENE_ENV_INTENSITY: 0.42,
-    ENV_MAP_INTENSITY_DEFAULT: 0.36,
-    ENV_MAP_INTENSITY_METAL: 0.72,
-    BLOOM_THRESHOLD: 1.05,
-    BLOOM_STRENGTH: 0.36,
-    BLOOM_RADIUS: 0.22,
-    EMISSIVE_INTENSITY_NEON: 1.45,
-    EMISSIVE_INTENSITY_SIGN: 0.55,
-    EMISSIVE_INTENSITY_BULB: 1.35,
-    SUN_INTENSITY: 1.02,
-    HEMI_INTENSITY: 0.62,
-    POINT_LIGHT_SCALE: 0.60,
+    TONE_MAPPING_EXPOSURE: 1.04,
+    SCENE_ENV_INTENSITY: 0.78,
+    ENV_MAP_INTENSITY_DEFAULT: 0.52,
+    ENV_MAP_INTENSITY_METAL: 1.18,
+    BLOOM_THRESHOLD: 1.12,
+    BLOOM_STRENGTH: 0.26,
+    BLOOM_RADIUS: 0.30,
+    EMISSIVE_INTENSITY_NEON: 1.32,
+    EMISSIVE_INTENSITY_SIGN: 0.72,
+    EMISSIVE_INTENSITY_BULB: 1.40,
+    SUN_INTENSITY: 1.50,
+    HEMI_INTENSITY: 0.58,
+    POINT_LIGHT_SCALE: 0.85,
     ROUGHNESS: {
       felt: 0.92,
-      carpet: 0.95,
-      fabric: 0.86,
-      painted: 0.76,
-      wood: 0.48,
-      plastic: 0.50,
-      marble: 0.44,
-      leather: 0.62,
-      brushedSteel: 0.32,
-      gold: 0.24,
-      chrome: 0.18,
+      carpet: 0.94,
+      fabric: 0.85,
+      painted: 0.52,
+      wood: 0.28,
+      plastic: 0.32,
+      marble: 0.14,
+      leather: 0.42,
+      brushedSteel: 0.24,
+      gold: 0.18,
+      chrome: 0.10,
     },
   },
 
@@ -62,7 +62,7 @@ export const CONFIG = {
 
   GRAPHICS_PRESETS: {
     low:    { labelKey: 'settings.presetLow',    maxDpr: 1.0, shadows: false, shadowMapSize: 512,  postfx: false, bloom: false, sao: false },
-    medium: { labelKey: 'settings.presetMedium', maxDpr: 1.5, shadows: true,  shadowMapSize: 1024, postfx: true,  bloom: true,  sao: false },
+    medium: { labelKey: 'settings.presetMedium', maxDpr: 1.5, shadows: true,  shadowMapSize: 2048, postfx: true,  bloom: true,  sao: false },
     high:   { labelKey: 'settings.presetHigh',   maxDpr: 2.0, shadows: true,  shadowMapSize: 2048, postfx: true,  bloom: true,  sao: true  },
   },
 
@@ -108,10 +108,10 @@ export const CONFIG = {
     {
       floor: 1,
       name: 'Neon Boardwalk', // [VERIFY]
-      bgHex: 0x1a103c,
-      floorHex: 0x311042,
-      wallHex: 0x1e1b4b,
-      accentHex: 0xec4899,
+      bgHex: 0x0b0e18,
+      floorHex: 0x161a2c,
+      wallHex: 0x171c2b,
+      accentHex: 0xd4a853,
       minBet: 50,             // [VERIFY]
       maxBet: 1000,           // [VERIFY]
       tables: ['roulette', 'wheel_of_fortune', 'duck_race', 'blackjack', 'slots', 'street_craps'],
@@ -120,10 +120,10 @@ export const CONFIG = {
     {
       floor: 2,
       name: 'Frostbite Lounge', // [VERIFY]
-      bgHex: 0x082f49,
-      floorHex: 0x0c4a6e,
-      wallHex: 0x0f172a,
-      accentHex: 0x38bdf8,
+      bgHex: 0x081320,
+      floorHex: 0x0d2136,
+      wallHex: 0x101e2e,
+      accentHex: 0x7dd3fc,
       minBet: 250,              // [VERIFY]
       maxBet: 10000,            // [VERIFY]
       tables: ['penguin_cross', 'crash', 'hilo', 'keno', 'plinko', 'money_wheel'],
@@ -132,10 +132,10 @@ export const CONFIG = {
     {
       floor: 3,
       name: 'Imperial Vault', // [VERIFY]
-      bgHex: 0x2b0a0e,
-      floorHex: 0x450a0a,
-      wallHex: 0x1c1917,
-      accentHex: 0xfacc15,
+      bgHex: 0x16090b,
+      floorHex: 0x2a0f14,
+      wallHex: 0x221013,
+      accentHex: 0xd9a226,
       minBet: 2500,           // [VERIFY]
       maxBet: 150000,         // [VERIFY]
       tables: ['dragon_tower', 'poker_1p', 'mine_sweeper', 'baccarat'],
@@ -144,10 +144,10 @@ export const CONFIG = {
     {
       floor: 4,
       name: 'Apex Penthouse', // [VERIFY]
-      bgHex: 0x09090b,
-      floorHex: 0x18181b,
-      wallHex: 0x27272a,
-      accentHex: 0xf59e0b,
+      bgHex: 0x090a0d,
+      floorHex: 0x14151a,
+      wallHex: 0x181920,
+      accentHex: 0xe5b454,
       minBet: 25000,          // [VERIFY]
       maxBet: 5000000,        // [VERIFY]
       tables: [],             // Reuses all 16 games at Floor 4 limits

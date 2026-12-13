@@ -25,20 +25,67 @@ async function boot() {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x7dd3fc);
-  scene.fog = new THREE.Fog(0x7dd3fc, 45, 115);
+  scene.background = new THREE.Color(0xcbd9e8);
+  scene.fog = new THREE.FogExp2(0xd8c6b2, 0.0085);
 
-  const camera = new THREE.PerspectiveCamera(CONFIG.PLAYER.BASE_FOV, container.clientWidth / container.clientHeight, 0.1, 160);
+  // Realistic Golden-Hour Procedural Sky Dome for Outdoor Lobby (hidden indoors)
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(135, 36, 24),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTopColor: { value: new THREE.Color(0x1f4978) },
+        uMidColor: { value: new THREE.Color(0x6fa1cc) },
+        uHorizonColor: { value: new THREE.Color(0xe8c7a3) },
+        uSunDir: { value: new THREE.Vector3(0.62, 0.38, 0.42).normalize() },
+      },
+      vertexShader: /* glsl */`
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform vec3 uTopColor;
+        uniform vec3 uMidColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldDir;
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
+          col = mix(col, uTopColor, smoothstep(0.22, 0.85, h));
+          // Warm golden-hour sun glow & crisp solar disc
+          float sunDot = max(dot(dir, uSunDir), 0.0);
+          col += vec3(1.0, 0.86, 0.64) * pow(sunDot, 12.0) * 0.42;
+          col += vec3(1.0, 0.96, 0.86) * pow(sunDot, 180.0) * 0.95;
+          // Soft distant horizon atmospheric bands
+          float cloudBand = smoothstep(0.04, 0.26, h) * (1.0 - smoothstep(0.32, 0.62, h));
+          float wisp = sin(dir.x * 7.5 + dir.z * 5.2) * cos(dir.z * 9.0 - dir.x * 4.0) * 0.5 + 0.5;
+          col = mix(col, vec3(0.98, 0.91, 0.82), cloudBand * smoothstep(0.55, 0.92, wisp) * 0.22);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    })
+  );
+  scene.add(skyDome);
+
+  const camera = new THREE.PerspectiveCamera(CONFIG.PLAYER.BASE_FOV, container.clientWidth / container.clientHeight, 0.1, 180);
   scene.add(camera);
 
-  const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x475569, CONFIG.RENDER.HEMI_INTENSITY);
+  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x4a3f35, CONFIG.RENDER.HEMI_INTENSITY);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff7ed, CONFIG.RENDER.SUN_INTENSITY);
-  sun.position.set(22, 36, 18);
+  const sun = new THREE.DirectionalLight(0xffe9cc, CONFIG.RENDER.SUN_INTENSITY);
+  sun.position.set(28, 22, 20);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.bias = -0.0005;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.024;
   const d = 34;
   sun.shadow.camera.left = -d;
   sun.shadow.camera.right = d;
@@ -96,24 +143,48 @@ async function boot() {
     postfx.setFloorGrade(phase, floorCfg.floor);
 
     if (isLobby) {
-      scene.background.setHex(0x7dd3fc);
-      scene.fog.color.setHex(0x7dd3fc);
+      skyDome.visible = true;
+      scene.background.setHex(0xcbd9e8);
+      scene.fog.color.setHex(0xdcc9b4);
+      scene.fog.density = 0.0075;
+      sun.color.setHex(0xffe8c8);
+      sun.intensity = CONFIG.RENDER.SUN_INTENSITY;
+      sun.position.set(28, 22, 20);
+      hemi.color.setHex(0xd8e8fa);
+      hemi.groundColor.setHex(0x4a4035);
+      hemi.intensity = 0.62;
       player.yaw = 0;
       player.pitch = 0;
       player.teleport(0, 0.1, state.data.inCardboardBox ? 10 : 8.2);
       lobby.ensurePropsVisible?.();
       sound.setMusicTrack('lobby');
     } else if (isElev) {
-      scene.background.setHex(0x1e1b4b);
-      scene.fog.color.setHex(0x1e1b4b);
+      skyDome.visible = false;
+      scene.background.setHex(0x0c0a12);
+      scene.fog.color.setHex(0x0c0a12);
+      scene.fog.density = 0.015;
+      sun.color.setHex(0xffdfa8);
+      sun.intensity = 0.72;
+      sun.position.set(0, 3.8, 0.5);
+      hemi.color.setHex(0xfde6c4);
+      hemi.groundColor.setHex(0x281c16);
+      hemi.intensity = 0.56;
       player.yaw = 0;
       player.pitch = 0;
       player.teleport(0, 0.2, 2.0);
       sound.setMusicTrack('elevator');
       hud.toast(i18n.t('toasts.arrivedElevator'));
     } else if (isCasino) {
+      skyDome.visible = false;
       scene.background.setHex(floorCfg.bgHex);
       scene.fog.color.setHex(floorCfg.bgHex);
+      scene.fog.density = 0.0068;
+      sun.color.setHex(floorCfg.floor === 2 ? 0xdbeafe : 0xffe8c2);
+      sun.intensity = 1.05;
+      sun.position.set(8, 18, 10);
+      hemi.color.setHex(floorCfg.floor === 2 ? 0xa3d1f5 : 0xf2dfc0);
+      hemi.groundColor.setHex(0x3a2a20);
+      hemi.intensity = 1.12;
       player.yaw = 0;
       player.pitch = 0;
       // Place at elevator exit in expanded 46x48 hall
@@ -125,8 +196,16 @@ async function boot() {
         quota: i18n.formatMoney(state.data.quota),
       }));
     } else if (isDay13) {
-      scene.background.setHex(0x09090b);
-      scene.fog.color.setHex(0x09090b);
+      skyDome.visible = false;
+      scene.background.setHex(0x070709);
+      scene.fog.color.setHex(0x070709);
+      scene.fog.density = 0.014;
+      sun.color.setHex(0xffdf9e);
+      sun.intensity = 0.92;
+      sun.position.set(8, 14, 10);
+      hemi.color.setHex(0x7c6a4a);
+      hemi.groundColor.setHex(0x151210);
+      hemi.intensity = 0.45;
       player.yaw = 0; player.pitch = 0;
       player.teleport(0, 0.2, 7.5);
       sound.setMusicTrack('day13');

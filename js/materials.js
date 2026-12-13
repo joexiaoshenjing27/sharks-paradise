@@ -25,9 +25,125 @@ function wrapTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
+}
+
+/** Fast deterministic tileable 2D value noise + fBm for organic stone/wood/grass/plaster textures. */
+function hash2D(ix, iy, seed) {
+  let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+function smoothNoiseTile(x, y, period, seed) {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const x0 = ((xi % period) + period) % period;
+  const x1 = (x0 + 1) % period;
+  const y0 = ((yi % period) + period) % period;
+  const y1 = (y0 + 1) % period;
+  const a = hash2D(x0, y0, seed);
+  const b = hash2D(x1, y0, seed);
+  const c = hash2D(x0, y1, seed);
+  const d = hash2D(x1, y1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbmTile(u, v, basePeriod = 6, octaves = 3, seed = 17) {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let p = basePeriod;
+  for (let o = 0; o < octaves; o++) {
+    sum += smoothNoiseTile(u * p, v * p, p, seed + o * 31) * amp;
+    norm += amp;
+    amp *= 0.5;
+    p *= 2;
+  }
+  return sum / norm;
+}
+
+/**
+ * Shared luxury Art-Deco architectural plaque renderer (replaces flat blocky signs).
+ * Draws a brushed obsidian/mahogany gradient plate, champagne-gold double filigree frame,
+ * corner ornaments, crisp drop-shadowed typography, and subtle glass specular sheen.
+ */
+export function drawLuxuryPlaque(ctx, w, h, mainText, subText = '', {
+  bgTop = '#141722',
+  bgBottom = '#090b12',
+  accent = '#d4af37',
+  subColor = '#e2e8f0',
+} = {}) {
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, bgTop);
+  grad.addColorStop(1, bgBottom);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle vertical brushed metallic sheen
+  const sheen = ctx.createLinearGradient(0, 0, w, h);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.09)');
+  sheen.addColorStop(0.38, 'rgba(255,255,255,0.01)');
+  sheen.addColorStop(0.52, 'rgba(255,255,255,0.05)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer fine gold border + inner recessed hairline
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = Math.max(3, Math.round(h * 0.028));
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(18, 18, w - 36, h - 36);
+  ctx.restore();
+
+  // Art-Deco corner diamonds
+  const cr = Math.max(5, Math.round(h * 0.04));
+  ctx.fillStyle = accent;
+  for (const [cx, cy] of [[18, 18], [w - 18, 18], [18, h - 18], [w - 18, h - 18]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - cr);
+    ctx.lineTo(cx + cr, cy);
+    ctx.lineTo(cx, cy + cr);
+    ctx.lineTo(cx - cr, cy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Crisp metallic typography with subtle drop shadow
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const mainSize = Math.round(h * (mainText.length > 18 ? 0.175 : 0.225));
+  ctx.font = `800 ${mainSize}px ${FONT_STACK}`;
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillText(mainText, w / 2 + 2, (subText ? h * 0.40 : h * 0.51) + 2, w - 56);
+  ctx.fillStyle = accent;
+  ctx.fillText(mainText, w / 2, subText ? h * 0.40 : h * 0.51, w - 56);
+
+  if (subText) {
+    // Thin decorative divider line
+    ctx.save();
+    ctx.globalAlpha = 0.38;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.22, h * 0.59);
+    ctx.lineTo(w * 0.78, h * 0.59);
+    ctx.stroke();
+    ctx.restore();
+
+    const subSize = Math.round(h * 0.125);
+    ctx.font = `600 ${subSize}px ${FONT_STACK}`;
+    ctx.fillStyle = subColor;
+    ctx.fillText(subText, w / 2, h * 0.74, w - 56);
+  }
 }
 
 /**
@@ -234,47 +350,79 @@ export function createMicroGrainNormalMap(strength = 1.1, repeatX = 4, repeatY =
 }
 
 /**
- * Procedural lush outdoor grass lawn albedo + turf normal map.
+ * Procedural natural sun-dappled olive/meadow grass lawn albedo + organic turf normal map.
  */
 export function createGrassMaps(repeat = 26) {
-  const c = makeCanvas(256, 256);
+  const sz = 256;
+  const c = makeCanvas(sz, sz);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2d8a4e';
-  ctx.fillRect(0, 0, 256, 256);
-  const shades = ['#349e58', '#257540', '#38a85c', '#206c39', '#42b665'];
-  let seed = 1337;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (let i = 0; i < 6500; i++) {
-    const x = Math.floor(rand() * 256);
-    const y = Math.floor(rand() * 256);
-    ctx.fillStyle = shades[i % shades.length];
-    ctx.fillRect(x, y, 2, 3 + (i % 3));
+  const img = ctx.createImageData(sz, sz);
+  const d = img.data;
+  const hc = makeCanvas(128, 128);
+  const hctx = hc.getContext('2d');
+  const himg = hctx.createImageData(128, 128);
+  const hd = himg.data;
+
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const u = x / sz, v = y / sz;
+      const macro = fbmTile(u, v, 5, 3, 101);
+      const blade = fbmTile(u, v, 24, 2, 211);
+      const dry = Math.max(0, macro - 0.62) * 1.4;
+      const r = Math.round(48 + macro * 26 + blade * 16 + dry * 32);
+      const g = Math.round(78 + macro * 34 + blade * 24 + dry * 12);
+      const b = Math.round(38 + macro * 14 + blade * 10);
+      const idx = (y * sz + x) * 4;
+      d[idx] = Math.min(255, r);
+      d[idx + 1] = Math.min(255, g);
+      d[idx + 2] = Math.min(255, b);
+      d[idx + 3] = 255;
+    }
   }
+  ctx.putImageData(img, 0, 0);
+
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const n = fbmTile(x / 128, y / 128, 22, 3, 307);
+      const val = Math.round(70 + n * 130);
+      const idx = (y * 128 + x) * 4;
+      hd[idx] = hd[idx + 1] = hd[idx + 2] = val;
+      hd[idx + 3] = 255;
+    }
+  }
+  hctx.putImageData(himg, 0, 0);
   const map = wrapTexture(c, repeat, repeat, true);
-  const normalMap = createMicroGrainNormalMap(1.3, repeat, repeat);
+  const normalMap = heightCanvasToNormalTexture(hc, 1.85, repeat, repeat);
   return { map, normalMap };
 }
 
 /**
- * Procedural asphalt road surface albedo + aggregate normal map.
+ * Procedural weathered dark tarmac asphalt road surface albedo + aggregate normal map.
  */
 export function createAsphaltMaps(repeatX = 18, repeatY = 3) {
-  const c = makeCanvas(256, 256);
+  const sz = 256;
+  const c = makeCanvas(sz, sz);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#2a3342';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 7200; i++) {
-    const x = (i * 61) % 256;
-    const y = (i * 127) % 256;
-    const v = 32 + ((i * 23) % 34);
-    ctx.fillStyle = `rgb(${v},${v + 4},${v + 10})`;
-    ctx.fillRect(x, y, 2, 2);
+  const img = ctx.createImageData(sz, sz);
+  const d = img.data;
+  for (let y = 0; y < sz; y++) {
+    // Subtle wheel wear darkening bands along travel lanes
+    const lane = Math.sin((y / sz) * Math.PI * 4) * 5;
+    for (let x = 0; x < sz; x++) {
+      const u = x / sz, v = y / sz;
+      const patch = fbmTile(u, v, 6, 3, 409);
+      const grit = hash2D(x, y, 503);
+      const base = 36 + patch * 16 + grit * 14 - lane * 0.6;
+      const idx = (y * sz + x) * 4;
+      d[idx] = Math.max(18, Math.min(92, Math.round(base)));
+      d[idx + 1] = Math.max(20, Math.min(95, Math.round(base + 1)));
+      d[idx + 2] = Math.max(22, Math.min(100, Math.round(base + 3)));
+      d[idx + 3] = 255;
+    }
   }
+  ctx.putImageData(img, 0, 0);
   const map = wrapTexture(c, repeatX, repeatY, true);
-  const normalMap = createMicroGrainNormalMap(2.1, repeatX, repeatY);
+  const normalMap = createMicroGrainNormalMap(2.3, repeatX, repeatY);
   return { map, normalMap };
 }
 
@@ -404,63 +552,66 @@ export function createFeltNormalMap(repeat = 3) {
 }
 
 /**
- * Wood grain albedo + procedural grain normal map + roughness variation map.
+ * Organic cathedral-grain wood albedo + procedural pore normal & roughness maps.
  */
-export function createWoodTexture(base = '#5c2d16', dark = '#361708', repeatX = 2, repeatY = 2) {
-  const c = makeCanvas(256, 256);
+export function createWoodTexture(base = '#4f2014', dark = '#240c06', repeatX = 2, repeatY = 2) {
+  const w = 256, h = 256;
+  const c = makeCanvas(w, h);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y++) {
-    const wave = Math.sin(y * 0.14) * 0.5 + Math.sin(y * 0.043) * 0.5;
-    ctx.fillStyle = wave > 0.1 ? 'rgba(255,210,160,0.05)' : 'rgba(0,0,0,0.12)';
-    ctx.fillRect(0, y, 256, 1);
+  const bCol = new THREE.Color(base);
+  const dCol = new THREE.Color(dark);
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const u = x / w, v = y / h;
+      const warp = fbmTile(u, v, 4, 3, 613) * 1.85;
+      const rings = Math.sin((v * 18.0 + warp * 4.5) * Math.PI) * 0.5 + 0.5;
+      const fine = fbmTile(u * 2, v * 10, 8, 2, 719);
+      const t = Math.min(1, Math.max(0, rings * 0.68 + fine * 0.32));
+      const r = dCol.r + (bCol.r - dCol.r) * t;
+      const g = dCol.g + (bCol.g - dCol.g) * t;
+      const b = dCol.b + (bCol.b - dCol.b) * t;
+      const idx = (y * w + x) * 4;
+      data[idx] = Math.round(r * 255);
+      data[idx + 1] = Math.round(g * 255);
+      data[idx + 2] = Math.round(b * 255);
+      data[idx + 3] = 255;
+    }
   }
-  ctx.strokeStyle = dark;
-  ctx.globalAlpha = 0.30;
-  for (let i = 0; i < 32; i++) {
-    ctx.lineWidth = 1 + (i % 3);
-    ctx.beginPath();
-    const y0 = (i * 8.1) % 256;
-    ctx.moveTo(0, y0);
-    ctx.bezierCurveTo(85, y0 + Math.sin(i) * 14, 170, y0 - Math.cos(i) * 14, 256, y0);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
+  ctx.putImageData(img, 0, 0);
   return wrapTexture(c, repeatX, repeatY, true);
 }
 
 export function createWoodMaps(repeatX = 2, repeatY = 2) {
-  const hCanvas = makeCanvas(128, 128);
+  const sz = 128;
+  const hCanvas = makeCanvas(sz, sz);
   const ctx = hCanvas.getContext('2d');
-  ctx.fillStyle = '#888888';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y++) {
-    const g = Math.round(120 + Math.sin(y * 0.32) * 26 + Math.sin(y * 0.11) * 14);
-    ctx.fillStyle = `rgb(${g},${g},${g})`;
-    ctx.fillRect(0, y, 128, 1);
-  }
-  ctx.strokeStyle = '#505050';
-  for (let i = 0; i < 20; i++) {
-    ctx.lineWidth = 1;
-    const y0 = (i * 6.5) % 128;
-    ctx.beginPath();
-    ctx.moveTo(0, y0);
-    ctx.bezierCurveTo(42, y0 + Math.sin(i) * 7, 86, y0 - Math.cos(i) * 7, 128, y0);
-    ctx.stroke();
-  }
-  const normalMap = heightCanvasToNormalTexture(hCanvas, 1.35, repeatX, repeatY);
-
-  // Subtle roughness map (centered near 0.85-1.0 so roughness scalar controls exact target)
-  const rCanvas = makeCanvas(128, 128);
+  const hImg = ctx.createImageData(sz, sz);
+  const hd = hImg.data;
+  const rCanvas = makeCanvas(sz, sz);
   const rCtx = rCanvas.getContext('2d');
-  rCtx.fillStyle = '#dcdcdc';
-  rCtx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y++) {
-    const v = Math.round(212 + Math.sin(y * 0.25) * 24);
-    rCtx.fillStyle = `rgb(${v},${v},${v})`;
-    rCtx.fillRect(0, y, 128, 1);
+  const rImg = rCtx.createImageData(sz, sz);
+  const rd = rImg.data;
+
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const u = x / sz, v = y / sz;
+      const warp = fbmTile(u, v, 4, 3, 613) * 1.85;
+      const rings = Math.sin((v * 18.0 + warp * 4.5) * Math.PI) * 0.5 + 0.5;
+      const pore = fbmTile(u * 2, v * 12, 8, 2, 719);
+      const hVal = Math.round(92 + rings * 52 + pore * 28);
+      const rVal = Math.round(185 + (1 - rings) * 48);
+      const idx = (y * sz + x) * 4;
+      hd[idx] = hd[idx + 1] = hd[idx + 2] = hVal;
+      hd[idx + 3] = 255;
+      rd[idx] = rd[idx + 1] = rd[idx + 2] = rVal;
+      rd[idx + 3] = 255;
+    }
   }
+  ctx.putImageData(hImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  const normalMap = heightCanvasToNormalTexture(hCanvas, 1.45, repeatX, repeatY);
   const roughnessMap = wrapTexture(rCanvas, repeatX, repeatY, false);
   return { normalMap, roughnessMap };
 }
@@ -538,80 +689,184 @@ export function createLeatherMaps(baseColor = '#2b1610', repeatX = 4, repeatY = 
 }
 
 /**
- * Veined marble texture for pillars, counters, and luxury trims.
+ * Organic fBm-veined Carrara / Nero Marquina luxury marble texture.
  */
 export function createMarbleTexture(base = '#e2e8f0', vein = '#94a3b8', repeat = 2) {
-  const c = makeCanvas(256, 256);
+  const sz = 256;
+  const c = makeCanvas(sz, sz);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 18; i++) {
-    ctx.strokeStyle = vein;
-    ctx.globalAlpha = 0.14 + (i % 4) * 0.05;
-    ctx.lineWidth = 1 + (i % 3) * 0.8;
-    ctx.beginPath();
-    let x = (i * 37) % 256;
-    let y = 0;
-    ctx.moveTo(x, y);
-    for (let s = 1; s <= 8; s++) {
-      x += Math.sin(i * 2.1 + s * 1.3) * 24;
-      y = s * 32;
-      ctx.lineTo(x, y);
+  const bCol = new THREE.Color(base);
+  const vCol = new THREE.Color(vein);
+  const img = ctx.createImageData(sz, sz);
+  const data = img.data;
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const u = x / sz, v = y / sz;
+      const n1 = fbmTile(u, v, 5, 4, 823);
+      const n2 = fbmTile(u + 0.37, v + 0.19, 10, 3, 911);
+      const veinRaw = Math.abs(Math.sin((u * 3.0 + v * 2.0 + n1 * 2.8) * Math.PI));
+      const veinMask = Math.pow(1.0 - veinRaw, 5.5) * 0.68 + Math.pow(1.0 - Math.abs(Math.sin((u * 6.0 - v * 4.0 + n2 * 2.2) * Math.PI)), 9.0) * 0.35;
+      const cloud = (n1 - 0.5) * 0.10;
+      const t = Math.min(1, Math.max(0, veinMask));
+      const r = Math.min(1, Math.max(0, bCol.r * (1 - t) + vCol.r * t + cloud));
+      const g = Math.min(1, Math.max(0, bCol.g * (1 - t) + vCol.g * t + cloud));
+      const b = Math.min(1, Math.max(0, bCol.b * (1 - t) + vCol.b * t + cloud));
+      const idx = (y * sz + x) * 4;
+      data[idx] = Math.round(r * 255);
+      data[idx + 1] = Math.round(g * 255);
+      data[idx + 2] = Math.round(b * 255);
+      data[idx + 3] = 255;
     }
+  }
+  ctx.putImageData(img, 0, 0);
+  return wrapTexture(c, repeat, repeat, true);
+}
+
+/**
+ * Luxury Bellagio / Venetian Art-Deco woven jacquard casino carpet pattern (restrained, high-taste palette).
+ */
+export function createCarpetTexture(floorNum = 1, repeat = 10) {
+  const palettes = {
+    1: { bg: '#151929', tile: '#1c2238', gold: '#b8944a', accent: '#6d2e46' },
+    2: { bg: '#0c1b2b', tile: '#12273d', gold: '#8db4cf', accent: '#1e3a5f' },
+    3: { bg: '#260b10', tile: '#361118', gold: '#c59b3e', accent: '#521822' },
+    4: { bg: '#121318', tile: '#1a1c24', gold: '#c9a24b', accent: '#2b2d38' },
+  };
+  const pal = palettes[floorNum] || palettes[1];
+  const sz = 256;
+  const c = makeCanvas(sz, sz);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = pal.bg;
+  ctx.fillRect(0, 0, sz, sz);
+
+  // Subtle woven pile grain
+  for (let i = 0; i < 4200; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect((i * 53) % sz, (i * 97) % sz, 2, 2);
+  }
+
+  // Soft recessed diamond medallion
+  ctx.fillStyle = pal.tile;
+  ctx.beginPath();
+  ctx.moveTo(128, 16); ctx.lineTo(240, 128); ctx.lineTo(128, 240); ctx.lineTo(16, 128); ctx.closePath();
+  ctx.fill();
+
+  // Inner burgundy/slate damask diamond
+  ctx.fillStyle = pal.accent;
+  ctx.globalAlpha = 0.55;
+  ctx.beginPath();
+  ctx.moveTo(128, 52); ctx.lineTo(204, 128); ctx.lineTo(128, 204); ctx.lineTo(52, 128); ctx.closePath();
+  ctx.fill();
+
+  // Fine Art-Deco champagne-gold double geometric lattice
+  ctx.globalAlpha = 0.52;
+  ctx.strokeStyle = pal.gold;
+  ctx.lineWidth = 2.0;
+  ctx.strokeRect(8, 8, sz - 16, sz - 16);
+  ctx.beginPath();
+  ctx.moveTo(128, 16); ctx.lineTo(240, 128); ctx.lineTo(128, 240); ctx.lineTo(16, 128); ctx.closePath();
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.34;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(128, 34); ctx.lineTo(222, 128); ctx.lineTo(128, 222); ctx.lineTo(34, 128); ctx.closePath();
+  ctx.stroke();
+
+  // Delicate center sunburst filigree & corner medallions
+  ctx.globalAlpha = 0.42;
+  ctx.beginPath();
+  ctx.arc(128, 128, 30, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(128 + Math.cos(a) * 10, 128 + Math.sin(a) * 10);
+    ctx.lineTo(128 + Math.cos(a) * 30, 128 + Math.sin(a) * 30);
     ctx.stroke();
+  }
+  ctx.fillStyle = pal.gold;
+  ctx.globalAlpha = 0.38;
+  for (const [cx, cy] of [[128, 128], [16, 16], [240, 16], [16, 240], [240, 240]]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.globalAlpha = 1;
   return wrapTexture(c, repeat, repeat, true);
 }
 
 /**
- * Distinct per-floor geometric casino carpet pattern.
+ * Luxury architectural casino wall paneling: lower mahogany/walnut wainscoting + upper silk damask.
  */
-export function createCarpetTexture(floorNum = 1, repeat = 8) {
+export function createWallPanelMaps(floorNum = 1, repeatX = 12) {
   const palettes = {
-    1: { bg: '#2c0b3d', a: '#ec4899', b: '#facc15', c: '#4c1d95' },
-    2: { bg: '#082f49', a: '#38bdf8', b: '#e0f2fe', c: '#0c4a6e' },
-    3: { bg: '#3b090e', a: '#facc15', b: '#dc2626', c: '#5c1118' },
-    4: { bg: '#111116', a: '#f59e0b', b: '#52525b', c: '#1f1f27' },
+    1: { upper: '#181d2e', pattern: '#27304a', wood: '#3b1d14', trim: '#c9a148' },
+    2: { upper: '#102033', pattern: '#1c3652', wood: '#1e2c3a', trim: '#94b8d4' },
+    3: { upper: '#291015', pattern: '#421922', wood: '#36130d', trim: '#d4a644' },
+    4: { upper: '#15161d', pattern: '#232530', wood: '#1f1a17', trim: '#d8b25a' },
   };
   const pal = palettes[floorNum] || palettes[1];
-  const c = makeCanvas(256, 256);
+  const w = 256, h = 256;
+  const c = makeCanvas(w, h);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = pal.bg;
-  ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 2400; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
-    ctx.fillRect((i * 53) % 256, (i * 97) % 256, 2, 2);
-  }
-
-  ctx.strokeStyle = pal.c;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(12, 12, 232, 232);
-
-  ctx.strokeStyle = pal.a;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(128, 18); ctx.lineTo(238, 128); ctx.lineTo(128, 238); ctx.lineTo(18, 128); ctx.closePath();
-  ctx.stroke();
-
-  ctx.strokeStyle = pal.b;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(128, 128, 48, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = pal.b;
-  ctx.globalAlpha = 0.35;
-  for (const [cx, cy] of [[128, 128], [24, 24], [232, 24], [24, 232], [232, 232]]) {
+  // Upper damask silk wallpaper (top 72%)
+  ctx.fillStyle = pal.upper;
+  ctx.fillRect(0, 0, w, 184);
+  ctx.strokeStyle = pal.pattern;
+  ctx.lineWidth = 2;
+  for (let x = 0; x < w; x += 32) {
     ctx.beginPath();
-    ctx.arc(cx, cy, 10, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(x, 0); ctx.lineTo(x, 184);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.45;
+  for (let y = 24; y < 176; y += 44) {
+    for (let x = 16; x < w; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 12); ctx.lineTo(x + 9, y); ctx.lineTo(x, y + 12); ctx.lineTo(x - 9, y); ctx.closePath();
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
-  return wrapTexture(c, repeat, repeat, true);
+
+  // Lower dark mahogany/walnut wainscoting (bottom 28%)
+  ctx.fillStyle = pal.wood;
+  ctx.fillRect(0, 184, w, 72);
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(14, 194, 104, 48);
+  ctx.strokeRect(138, 194, 104, 48);
+  ctx.strokeStyle = pal.trim;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(18, 198, 96, 40);
+  ctx.strokeRect(142, 198, 96, 40);
+  ctx.fillStyle = pal.trim;
+  ctx.fillRect(0, 182, w, 4);
+  ctx.globalAlpha = 1;
+
+  // Matching relief normal map for paneling & flutes
+  const hc = makeCanvas(128, 128);
+  const hctx = hc.getContext('2d');
+  hctx.fillStyle = '#808080';
+  hctx.fillRect(0, 0, 128, 128);
+  hctx.fillStyle = '#929292';
+  for (let x = 0; x < 128; x += 16) hctx.fillRect(x, 0, 4, 92);
+  hctx.fillStyle = '#a8a8a8';
+  hctx.fillRect(0, 91, 128, 4);
+  hctx.fillStyle = '#686868';
+  hctx.fillRect(7, 97, 52, 24);
+  hctx.fillRect(69, 97, 52, 24);
+  hctx.fillStyle = '#909090';
+  hctx.fillRect(11, 101, 44, 16);
+  hctx.fillRect(73, 101, 44, 16);
+
+  return {
+    map: wrapTexture(c, repeatX, 1, true),
+    normalMap: heightCanvasToNormalTexture(hc, 1.5, repeatX, 1),
+  };
 }
 
 /**
@@ -783,15 +1038,17 @@ class MaterialLibrary {
 
   lacqueredWood(variant = 'mahogany') {
     return this.get(`wood_${variant}`, () => {
-      const cols = variant === 'walnut' ? ['#4a2b18', '#261409'] : ['#6b2217', '#380e08'];
+      const cols = variant === 'walnut' ? ['#422616', '#1e1008'] : ['#561c12', '#260a05'];
       const maps = createWoodMaps(2, 2);
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         map: createWoodTexture(cols[0], cols[1], 2, 2),
         normalMap: maps.normalMap,
-        normalScale: new THREE.Vector2(0.38, 0.38),
+        normalScale: new THREE.Vector2(0.42, 0.42),
         roughnessMap: maps.roughnessMap,
         roughness: CONFIG.RENDER.ROUGHNESS.wood,
         metalness: 0.0,
+        clearcoat: 0.58,
+        clearcoatRoughness: 0.22,
       });
     }, false);
   }
@@ -799,21 +1056,23 @@ class MaterialLibrary {
   leather(color = '#2b1610') {
     return this.get(`leather_${color}`, () => {
       const maps = createLeatherMaps(color, 4, 1);
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         map: maps.map,
         normalMap: maps.normalMap,
-        normalScale: new THREE.Vector2(0.45, 0.45),
+        normalScale: new THREE.Vector2(0.52, 0.52),
         roughness: CONFIG.RENDER.ROUGHNESS.leather,
         metalness: 0.0,
+        clearcoat: 0.24,
+        clearcoatRoughness: 0.38,
       });
     }, false);
   }
 
-  felt(color = '#0f6a3b') {
+  felt(color = '#0b5233') {
     return this.get(`felt_${color}`, () => new THREE.MeshStandardMaterial({
       map: createFeltTexture(color, 3),
       normalMap: createFeltNormalMap(3),
-      normalScale: new THREE.Vector2(0.35, 0.35),
+      normalScale: new THREE.Vector2(0.40, 0.40),
       roughness: CONFIG.RENDER.ROUGHNESS.felt,
       metalness: 0.0,
     }), false);
@@ -822,13 +1081,89 @@ class MaterialLibrary {
   marble(base = '#e2e8f0', vein = '#94a3b8') {
     return this.get(`marble_${base}_${vein}`, () => new THREE.MeshPhysicalMaterial({
       map: createMarbleTexture(base, vein, 2),
-      normalMap: createMicroGrainNormalMap(0.45, 2, 2),
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      roughness: Math.min(0.26, CONFIG.RENDER.ROUGHNESS.marble),
+      normalMap: createMicroGrainNormalMap(0.35, 2, 2),
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      roughness: CONFIG.RENDER.ROUGHNESS.marble,
       metalness: 0.0,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.18,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.10,
     }), false);
+  }
+
+  wallPanel(floorNum = 1) {
+    return this.get(`wallPanel_${floorNum}`, () => {
+      const maps = createWallPanelMaps(floorNum, 10);
+      return new THREE.MeshStandardMaterial({
+        map: maps.map,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.64,
+        metalness: 0.05,
+      });
+    }, false);
+  }
+
+  skin(hex = 0xc69676) {
+    return this.get(`skin_${hex}`, () => new THREE.MeshPhysicalMaterial({
+      color: hex,
+      normalMap: createMicroGrainNormalMap(0.45, 5, 5),
+      normalScale: new THREE.Vector2(0.08, 0.08),
+      roughness: 0.70,
+      metalness: 0.0,
+      sheen: 0.16,
+      sheenRoughness: 0.78,
+      sheenColor: new THREE.Color(0xdcb498),
+    }), false);
+  }
+
+  suitFabric(hex = 0x1a1e29) {
+    return this.get(`suitFabric_${hex}`, () => new THREE.MeshPhysicalMaterial({
+      color: hex,
+      normalMap: createFeltNormalMap(5),
+      normalScale: new THREE.Vector2(0.34, 0.34),
+      roughness: 0.80,
+      metalness: 0.0,
+      sheen: 0.40,
+      sheenRoughness: 0.68,
+    }), false);
+  }
+
+  bronze(hex = 0x5c422c) {
+    return this.get(`bronze_${hex}`, () => {
+      const maps = createBrushedMetalMaps(2);
+      return new THREE.MeshStandardMaterial({
+        color: hex,
+        metalness: 0.86,
+        roughness: 0.28,
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.32, 0.32),
+      });
+    }, true);
+  }
+
+  smokedGlass() {
+    return this.get('smokedGlass', () => new THREE.MeshPhysicalMaterial({
+      color: 0x121824,
+      roughness: 0.08,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      transparent: true,
+      opacity: 0.86,
+    }), true);
+  }
+
+  bark() {
+    return this.get('tree_bark', () => {
+      const maps = createWoodMaps(2, 4);
+      return new THREE.MeshStandardMaterial({
+        map: createWoodTexture('#4a3728', '#241a12', 2, 4),
+        normalMap: maps.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.90,
+        metalness: 0.0,
+      });
+    }, false);
   }
 
   carpet(floorNum = 1) {

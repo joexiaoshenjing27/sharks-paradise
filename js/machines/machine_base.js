@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { i18n } from '../i18n.js';
 import { SeededRNG } from '../rng.js';
-import { MATS, createChipTexture, createRoundedBoxGeometry, createHighResLathe, FONT_STACK } from '../materials.js';
+import { MATS, createChipTexture, createRoundedBoxGeometry, createHighResLathe, FONT_STACK, drawLuxuryPlaque } from '../materials.js';
 import { BetKeypad } from './keypad.js';
 
 const MACHINE_BUTTON_FOOTPRINTS = {
@@ -311,20 +311,12 @@ export class MachineBase {
     this.redrawMarqueeSign = () => {
       const title = `${i18n.tableName(this.gameId)} #${this.copyIndex}`;
       const sub = `${i18n.formatMoney(this.floorCfg.minBet)} – ${i18n.formatMoney(this.getEffectiveMaxBet())}`;
-      ctx.fillStyle = '#090d1a';
-      ctx.fillRect(0, 0, 512, 160);
-      ctx.strokeStyle = accentStr;
-      ctx.lineWidth = 8;
-      ctx.strokeRect(8, 8, 496, 144);
-      ctx.fillStyle = accentStr;
-      const fs = title.length > 18 ? 30 : 38;
-      ctx.font = `900 ${fs}px ${FONT_STACK}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(title, 256, 62, 464);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = `700 22px ${FONT_STACK}`;
-      ctx.fillText(sub, 256, 118, 464);
+      drawLuxuryPlaque(ctx, 512, 160, title, sub, {
+        bgTop: '#141724',
+        bgBottom: '#080a10',
+        accent: accentStr === '#f8fafc' ? '#e5c158' : accentStr,
+        subColor: '#e2e8f0',
+      });
       tex.needsUpdate = true;
     };
     i18n.registerCanvasSign(this.redrawMarqueeSign);
@@ -455,13 +447,16 @@ export class MachineBase {
     this.betBtnPod.position.set(bx, 0, bz);
     this.root.add(this.betBtnPod);
 
-    const darkSteel = MATS.painted(0x0f172a);
-    const steel = MATS.brushedSteel();
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.155, 0.03, 20), darkSteel);
-    foot.position.y = 0.015;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.90, 16), steel);
+    const darkSteel = MATS.satinMetal(0x1b1e26);
+    const steel = MATS.bronze(0x5c442a);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.165, 0.035, 24), darkSteel);
+    foot.position.y = 0.0175;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.012, 12, 28), MATS.gold());
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.04;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.044, 0.90, 20), steel);
     post.position.y = 0.46;
-    this.betBtnPod.add(foot, post);
+    this.betBtnPod.add(foot, collar, post);
 
     const head = new THREE.Group();
     head.position.set(0, 0.93, 0.01);

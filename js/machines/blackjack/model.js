@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
 import { MATS, createRoundedBoxGeometry, createRoundedCardMesh, createHighResLathe, createCardFaceTexture, FONT_STACK } from '../../materials.js';
+import { createRealisticTableDealer } from '../../characters.js';
 
 function createCardBackTexture() {
   const c = document.createElement('canvas');
@@ -217,33 +218,12 @@ export function buildBlackjackModel() {
     group.add(bracket);
   }
 
-  // 7. Smooth Dealer NPC behind the table (z = -0.92, facing +Z)
-  const dealer = new THREE.Group();
-  dealer.position.set(0, 0, -0.92);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 32), MATS.fabric(0x111827));
-  torso.position.y = 1.12;
-  const shirt = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.34, 0.06, 0.02, 4), MATS.fabric(0xf8fafc));
-  shirt.position.set(0, 1.16, 0.16);
-  const tie = new THREE.Mesh(createRoundedBoxGeometry(0.09, 0.04, 0.03, 0.012, 3), MATS.glossyPlastic(0xdc2626));
-  tie.position.set(0, 1.34, 0.19);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), MATS.fabric(0xfde68a));
-  head.position.y = 1.54;
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.04, 32), MATS.glossyPlastic(0x15803d));
-  visor.position.set(0, 1.62, 0.04);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 32), MATS.fabric(0x0f172a));
-  legs.position.y = 0.42;
-
-  const dealArmPivot = new THREE.Group();
-  dealArmPivot.position.set(0.24, 1.30, 0.06);
-  const armMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.38, 10, 22), MATS.fabric(0x111827));
-  armMesh.position.set(0, -0.18, 0.14);
-  armMesh.rotation.x = -0.7;
-  const handMesh = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
-  handMesh.position.set(0, -0.34, 0.30);
-  dealArmPivot.add(armMesh, handMesh);
-
-  dealer.add(legs, torso, shirt, tie, head, visor, dealArmPivot);
-  group.add(dealer);
+  // 7. Realistic Articulated Tuxedo Dealer behind the table (z = -0.92, facing +Z)
+  const dealerObj = createRealisticTableDealer({ visor: true, bowtieHex: 0x7f1d1d, withRake: false });
+  dealerObj.root.position.set(0, 0, -0.92);
+  group.add(dealerObj.root);
+  const dealer = dealerObj.root;
+  const dealArmPivot = dealerObj.dealArmPivot;
 
   // Dynamic card & chip layers
   const cardLayer = new THREE.Group();

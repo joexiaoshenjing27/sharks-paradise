@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
 import { MATS, createRoundedBoxGeometry, createHighResLathe, FONT_STACK } from '../../materials.js';
+import { createRealisticTableDealer } from '../../characters.js';
 import { ROULETTE_WHEEL, getRouletteColor } from './logic.js';
 
 function createNumberRingTexture() {
@@ -319,55 +320,11 @@ export function buildRouletteModel() {
   dolly.position.set(-0.24, 0.902, -0.30);
   group.add(dolly);
 
-  // 7. Smooth Dealer NPC at wheel end (standing at x = -1.46, facing +X)
-  const dealer = new THREE.Group();
-  dealer.position.set(-1.46, 0, 0);
-  dealer.rotation.y = Math.PI / 2;
-
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 32), MATS.fabric(0x111827));
-  torso.position.y = 1.12;
-  const shirt = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.36, 0.06, 0.02, 4), MATS.fabric(0xf8fafc));
-  shirt.position.set(0, 1.16, 0.16);
-  const bowtie = new THREE.Mesh(createRoundedBoxGeometry(0.10, 0.045, 0.03, 0.012, 3), MATS.glossyPlastic(0xdc2626));
-  bowtie.position.set(0, 1.34, 0.19);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 32), MATS.fabric(0x0f172a));
-  legs.position.y = 0.42;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), MATS.fabric(0xfde68a));
-  head.position.y = 1.54;
-  const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.04, 32), MATS.glossyPlastic(0x15803d));
-  visor.position.set(0, 1.62, 0.04);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(-0.22, 1.32, 0.05);
-  const rArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.38, 10, 22), MATS.fabric(0x111827));
-  rArm.position.set(0, -0.20, 0.12);
-  rArm.rotation.x = -0.6;
-  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
-  rHand.position.set(0, -0.38, 0.26);
-  rightArmPivot.add(rArm, rHand);
-
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(0.22, 1.32, 0.05);
-  const lArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.38, 10, 22), MATS.fabric(0x111827));
-  lArm.position.set(0, -0.20, 0.12);
-  lArm.rotation.x = -0.6;
-  const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
-  lHand.position.set(0, -0.38, 0.26);
-
-  // Brass-tipped croupier rake attached to left hand
-  const rakeGroup = new THREE.Group();
-  rakeGroup.position.set(0, -0.38, 0.26);
-  const rakeStick = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.95, 20), MATS.lacqueredWood('walnut'));
-  rakeStick.rotation.x = Math.PI / 2;
-  rakeStick.position.z = 0.46;
-  const rakeHead = new THREE.Mesh(createRoundedBoxGeometry(0.20, 0.032, 0.018, 0.006, 3), MATS.gold());
-  rakeHead.position.z = 0.94;
-  rakeGroup.add(rakeStick, rakeHead);
-  rakeGroup.visible = false;
-  leftArmPivot.add(lArm, lHand, rakeGroup);
-
-  dealer.add(legs, torso, shirt, bowtie, head, visor, rightArmPivot, leftArmPivot);
-  group.add(dealer);
+  // 7. Realistic Articulated Tuxedo Croupier at wheel end (standing close to mahogany bowl, facing +X)
+  const dealerObj = createRealisticTableDealer({ visor: true, bowtieHex: 0x7f1d1d, withRake: true });
+  dealerObj.root.position.set(-1.34, 0, 0);
+  dealerObj.root.rotation.y = Math.PI / 2;
+  group.add(dealerObj.root);
 
   // Dynamic container for placed 3D chip stacks on felt
   const chipLayer = new THREE.Group();
@@ -385,6 +342,12 @@ export function buildRouletteModel() {
     dollyRestPos: new THREE.Vector3(-0.24, 0.902, -0.30),
     chipRackPos: new THREE.Vector3(0.72, 0.92, 0.44),
     chipLayer,
-    dealer: { root: dealer, rightArmPivot, leftArmPivot, rakeGroup, head },
+    dealer: {
+      root: dealerObj.root,
+      rightArmPivot: dealerObj.rightArmPivot,
+      leftArmPivot: dealerObj.leftArmPivot,
+      rakeGroup: dealerObj.rakeGroup,
+      head: dealerObj.head,
+    },
   };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { i18n } from './i18n.js';
-import { MATS, FONT_STACK, createRoundedBoxGeometry, createHighResLathe } from './materials.js';
+import { MATS, FONT_STACK, createRoundedBoxGeometry, createHighResLathe, drawLuxuryPlaque } from './materials.js';
 import { StylizedCharacter } from './characters.js';
 import { MachineBase } from './machines/machine_base.js';
 import { RouletteController } from './machines/roulette/controller.js';
@@ -22,33 +22,23 @@ import { DragonTowerController } from './machines/dragon_tower/controller.js';
 import { MineSweeperController } from './machines/mine_sweeper/controller.js';
 import { SeededRNG } from './rng.js';
 
-function makeNeonSign(textOrFn, bg = '#0f172a', fg = '#facc15', subOrFn = '') {
+function makeNeonSign(textOrFn, bg = '#121622', fg = '#d4af37', subOrFn = '') {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 192;
   const ctx = c.getContext('2d');
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
 
   const draw = () => {
     const text = typeof textOrFn === 'function' ? textOrFn() : textOrFn;
     const sub = typeof subOrFn === 'function' ? subOrFn() : subOrFn;
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.strokeStyle = fg;
-    ctx.lineWidth = 12;
-    ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
-    ctx.fillStyle = fg;
-    const fontSize = text.length > 18 ? 30 : 38;
-    ctx.font = `900 ${fontSize}px ${FONT_STACK}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, c.width / 2, sub ? 74 : 96, c.width - 44);
-    if (sub) {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `700 22px ${FONT_STACK}`;
-      ctx.fillText(sub, c.width / 2, 138, c.width - 44);
-    }
+    drawLuxuryPlaque(ctx, c.width, c.height, text, sub, {
+      bgTop: bg,
+      bgBottom: '#080a10',
+      accent: fg,
+      subColor: '#e2e8f0',
+    });
     tex.needsUpdate = true;
   };
   i18n.registerCanvasSign(draw);
@@ -216,10 +206,15 @@ export class ElevatorScene {
 
   build() {
     const wallMat = MATS.lacqueredWood('mahogany');
-    const floorMat = MATS.marble('#1e1b4b', '#6366f1');
-    const ceilMat = MATS.painted(0x2e1065);
+    const floorMat = MATS.marble('#161820', '#a08c64');
+    const ceilMat = MATS.lacqueredWood('walnut');
     const goldMat = MATS.gold();
-    const brassMat = MATS.satinMetal(0xb45309);
+    const brassMat = MATS.bronze(0x6e5232);
+
+    // Warm intimate overhead cabin point light
+    const cabinLight = new THREE.PointLight(0xffdfb0, 9.5, 11, 1.5);
+    cabinLight.position.set(0, 3.65, 0);
+    this.root.add(cabinLight);
 
     const floor = new THREE.Mesh(createRoundedBoxGeometry(7.0, 0.22, 7.0, 0.04, 4), floorMat); floor.position.set(0, -0.11, 0);
     floor.receiveShadow = true;
@@ -261,6 +256,17 @@ export class ElevatorScene {
     inlayL.position.set(-1.03, 1.48, -3.41);
     const inlayR = new THREE.Mesh(inlayGeo, brassMat);
     inlayR.position.set(1.03, 1.48, -3.41);
+
+    // Architectural mahogany vertical wall pilasters inside Elevator (eliminates flat stretched wall look)
+    const elevTrimGeo = createRoundedBoxGeometry(0.18, 3.85, 0.12, 0.03, 3);
+    for (const ez of [-2.2, 0.0, 2.2]) {
+      const pL = new THREE.Mesh(elevTrimGeo, brassMat);
+      pL.rotation.y = Math.PI / 2;
+      pL.position.set(-3.36, 1.98, ez);
+      const pR = pL.clone();
+      pR.position.x = 3.36;
+      this.root.add(pL, pR);
+    }
 
     // Brass handrails along side & back walls + warm ceiling cove ring
     const railSideGeo = new THREE.CylinderGeometry(0.042, 0.042, 6.2, 24);
@@ -425,12 +431,12 @@ export class CasinoFloorScene {
 
   buildRoom() {
     this.floorMat = MATS.carpet(1);
-    this.wallMat = MATS.registerMaterial(new THREE.MeshStandardMaterial({
-      color: 0x1e1b4b,
-      roughness: 0.68,
-      metalness: 0.08,
-    }), false);
-    this.stripMat = MATS.neon(0xec4899, 1.45);
+    this.wallMat = MATS.wallPanel(1);
+    this.stripMat = MATS.neon(0xd4a853, 1.05);
+    const goldMat = MATS.gold();
+    const bronzeMat = MATS.bronze(0x5c442a);
+    const walnutMat = MATS.lacqueredWood('walnut');
+    const marbleColMat = MATS.marble('#222633', '#8b7b5c');
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(46, 48), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -438,32 +444,140 @@ export class CasinoFloorScene {
     this.floorMesh = floor;
     this.root.add(floor);
 
+    // Coffered Dark Mahogany Architectural Ceiling with subtle warm bronze cove trim (no blown-out office grey)
+    const ceilingSlab = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 48),
+      MATS.painted(0x1f191d)
+    );
+    ceilingSlab.rotation.x = Math.PI / 2;
+    ceilingSlab.position.set(0, 8.05, 0);
+    this.root.add(ceilingSlab);
+
+    const beamMat = MATS.lacqueredWood('mahogany');
+    const beamXGeo = createRoundedBoxGeometry(45.2, 0.36, 0.46, 0.04, 3);
+    const coveXGeo = createRoundedBoxGeometry(44.8, 0.045, 0.055, 0.015, 2);
+    const warmCoveMat = MATS.neon(0xe5b968, 0.82);
+    for (const bz of [-16, -8, 0, 8, 16]) {
+      const beam = new THREE.Mesh(beamXGeo, beamMat);
+      beam.position.set(0, 7.88, bz);
+      const cove = new THREE.Mesh(coveXGeo, warmCoveMat);
+      cove.position.set(0, 7.70, bz + 0.25);
+      this.root.add(beam, cove);
+    }
+    const beamZGeo = createRoundedBoxGeometry(0.46, 0.36, 47.2, 0.04, 3);
+    for (const bx of [-15, -5, 5, 15]) {
+      const beam = new THREE.Mesh(beamZGeo, beamMat);
+      beam.position.set(bx, 7.88, 0);
+      this.root.add(beam);
+    }
+
+    // 6 Ornate Tiered Crystal & Brass Casino Chandeliers + Real Warm PointLight Pools
+    this.chandelierLights = [];
+    const rodGeo = new THREE.CylinderGeometry(0.045, 0.045, 1.15, 16);
+    const upperRingGeo = new THREE.TorusGeometry(1.18, 0.055, 14, 44);
+    const lowerRingGeo = new THREE.TorusGeometry(0.72, 0.045, 14, 36);
+    const crystalGeo = new THREE.OctahedronGeometry(0.10, 0);
+    const crystalMat = MATS.neon(0xffe7b8, 1.38);
+    const chandelierCoords = [
+      [-11, -12], [11, -12],
+      [-11,   0], [11,   0],
+      [-11,  12], [11,  12],
+    ];
+    for (const [cx, cz] of chandelierCoords) {
+      const chand = new THREE.Group();
+      chand.position.set(cx, 8.0, cz);
+      const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.16, 0.18, 24), goldMat);
+      canopy.position.y = -0.10;
+      const rod = new THREE.Mesh(rodGeo, bronzeMat);
+      rod.position.y = -0.68;
+      const ring1 = new THREE.Mesh(upperRingGeo, goldMat);
+      ring1.rotation.x = Math.PI / 2;
+      ring1.position.y = -1.15;
+      const ring2 = new THREE.Mesh(lowerRingGeo, goldMat);
+      ring2.rotation.x = Math.PI / 2;
+      ring2.position.y = -1.52;
+      chand.add(canopy, rod, ring1, ring2);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        const cr = new THREE.Mesh(crystalGeo, crystalMat);
+        cr.scale.set(0.65, 1.85, 0.65);
+        cr.position.set(Math.cos(a) * 1.18, -1.28, Math.sin(a) * 1.18);
+        chand.add(cr);
+      }
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const cr = new THREE.Mesh(crystalGeo, crystalMat);
+        cr.scale.set(0.60, 1.65, 0.60);
+        cr.position.set(Math.cos(a) * 0.72, -1.64, Math.sin(a) * 0.72);
+        chand.add(cr);
+      }
+      const pt = new THREE.PointLight(0xffe5b8, 56, 36, 1.32);
+      pt.position.set(0, -1.9, 0);
+      chand.add(pt);
+      this.chandelierLights.push(pt);
+      this.root.add(chand);
+    }
+
     const addFloorStrip = (w, l, x, z) => {
-      const strip = new THREE.Mesh(createRoundedBoxGeometry(w, 0.025, l, 0.01, 2), this.stripMat);
-      strip.position.set(x, 0.014, z);
-      this.root.add(strip);
+      const brassBed = new THREE.Mesh(createRoundedBoxGeometry(w + 0.08, 0.014, l + 0.08, 0.004, 2), bronzeMat);
+      brassBed.position.set(x, 0.007, z);
+      const strip = new THREE.Mesh(createRoundedBoxGeometry(w, 0.018, l, 0.005, 2), this.stripMat);
+      strip.position.set(x, 0.012, z);
+      this.root.add(brassBed, strip);
     };
-    // Perimeter neon border + entrance foyer runner (matches organic island pods)
-    addFloorStrip(42.5, 0.32, 0, -22.1);
-    addFloorStrip(42.5, 0.32, 0,  22.1);
-    addFloorStrip(0.32, 44.5, -21.1, 0);
-    addFloorStrip(0.32, 44.5,  21.1, 0);
-    addFloorStrip(0.45, 5.4, 0, 19.6);
+    // Subtle recessed champagne-brass architectural floor inlay border
+    addFloorStrip(42.5, 0.14, 0, -22.1);
+    addFloorStrip(42.5, 0.14, 0,  22.1);
+    addFloorStrip(0.14, 44.5, -21.1, 0);
+    addFloorStrip(0.14, 44.5,  21.1, 0);
+    addFloorStrip(0.24, 5.4, 0, 19.6);
 
     const makeWall = (w, h, d, x, y, z) => {
       const m = new THREE.Mesh(createRoundedBoxGeometry(w, h, d, 0.08, 3), this.wallMat);
       m.position.set(x, y, z);
       m.receiveShadow = true;
       this.root.add(m);
+      return m;
     };
-    makeWall(46, 8, 0.6, 0, 4, -23.5);
-    makeWall(46, 8, 0.6, 0, 4, 23.5);
-    makeWall(0.6, 8, 48, -22.5, 4, 0);
-    makeWall(0.6, 8, 48, 22.5, 4, 0);
+    this.wallMeshes = [
+      makeWall(46, 8, 0.6, 0, 4, -23.5),
+      makeWall(46, 8, 0.6, 0, 4, 23.5),
+      makeWall(0.6, 8, 48, -22.5, 4, 0),
+      makeWall(0.6, 8, 48, 22.5, 4, 0),
+    ];
 
-    // Architectural brass dado rail & glowing cornice molding around all 4 hall walls
-    // (South wall dado is split around the exit elevator doorway so it never clips the door frame)
-    const goldMat = MATS.gold();
+    // Fluted Marble Architectural Wall Pilasters + Warm Art-Deco Wall Sconces
+    const pilasterGeo = createRoundedBoxGeometry(0.76, 7.6, 0.56, 0.06, 4);
+    const pilasterCapGeo = createRoundedBoxGeometry(0.96, 0.28, 0.72, 0.04, 3);
+    const sconceBodyGeo = new THREE.CylinderGeometry(0.06, 0.04, 0.44, 16);
+    const sconceMat = MATS.neon(0xffe7b8, 1.35);
+    const addPilaster = (px, pz, rotY) => {
+      const pg = new THREE.Group();
+      pg.position.set(px, 0, pz);
+      pg.rotation.y = rotY;
+      const shaft = new THREE.Mesh(pilasterGeo, marbleColMat);
+      shaft.position.y = 3.9;
+      const base = new THREE.Mesh(pilasterCapGeo, goldMat);
+      base.position.y = 0.14;
+      const cap = new THREE.Mesh(pilasterCapGeo, goldMat);
+      cap.position.y = 7.75;
+      const sconce = new THREE.Mesh(sconceBodyGeo, sconceMat);
+      sconce.position.set(0, 3.65, 0.34);
+      const sconceBracket = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.10, 0.12, 0.02, 2), goldMat);
+      sconceBracket.position.set(0, 3.40, 0.30);
+      pg.add(shaft, base, cap, sconce, sconceBracket);
+      this.root.add(pg);
+    };
+    for (const px of [-16, -8, 8, 16]) {
+      addPilaster(px, -23.12, 0);
+      addPilaster(px,  23.12, Math.PI);
+    }
+    for (const pz of [-16, -6, 6, 16]) {
+      addPilaster(-22.12, pz, Math.PI / 2);
+      addPilaster( 22.12, pz, -Math.PI / 2);
+    }
+
+    // Architectural brass dado rail & recessed warm cove molding around all 4 hall walls
     for (const [w, d, x, z] of [
       [45.2, 0.14, 0, -23.13],
       [19.8, 0.14, -12.4, 23.13],
@@ -471,14 +585,16 @@ export class CasinoFloorScene {
       [0.14, 47.2, -22.13, 0],
       [0.14, 47.2,  22.13, 0],
     ]) {
-      const dado = new THREE.Mesh(createRoundedBoxGeometry(w, 0.16, d, 0.04, 3), goldMat);
-      dado.position.set(x, 1.35, z);
+      const dado = new THREE.Mesh(createRoundedBoxGeometry(w, 0.14, d, 0.03, 3), goldMat);
+      dado.position.set(x, 2.28, z);
       this.root.add(dado);
     }
     for (const [w, d, x, z] of [[45.2, 0.14, 0, -23.13], [45.2, 0.14, 0, 23.13], [0.14, 47.2, -22.13, 0], [0.14, 47.2, 22.13, 0]]) {
-      const neonCornice = new THREE.Mesh(createRoundedBoxGeometry(w, 0.14, d, 0.04, 3), this.stripMat);
-      neonCornice.position.set(x, 7.25, z);
-      this.root.add(neonCornice);
+      const corniceMold = new THREE.Mesh(createRoundedBoxGeometry(w, 0.22, d + 0.08, 0.04, 3), bronzeMat);
+      corniceMold.position.set(x, 7.62, z);
+      const neonCornice = new THREE.Mesh(createRoundedBoxGeometry(w, 0.09, d, 0.03, 3), this.stripMat);
+      neonCornice.position.set(x, 7.42, z);
+      this.root.add(corniceMold, neonCornice);
     }
 
     const marqueeFrame = new THREE.Mesh(createRoundedBoxGeometry(13.8, 2.65, 0.22, 0.08, 4), goldMat);
@@ -560,7 +676,15 @@ export class CasinoFloorScene {
 
     const fc = this.state.getFloorConfig();
     if (this.floorMesh) this.floorMesh.material = MATS.carpet(fc.floor);
-    this.wallMat.color.setHex(fc.wallHex);
+    const nextWallMat = MATS.wallPanel(fc.floor);
+    this.wallMat = nextWallMat;
+    if (this.wallMeshes) {
+      for (const wm of this.wallMeshes) wm.material = nextWallMat;
+    }
+    if (this.chandelierLights) {
+      const lightHex = fc.floor === 2 ? 0xd2ecff : (fc.floor === 3 ? 0xffd59e : 0xffe3b3);
+      for (const pt of this.chandelierLights) pt.color.setHex(lightHex);
+    }
     this.stripMat.color.setHex(fc.accentHex);
     if (this.stripMat.emissive) this.stripMat.emissive.setHex(fc.accentHex);
     i18n.redrawAllSigns();
@@ -591,23 +715,24 @@ export class CasinoFloorScene {
       this.podDecorGroup.add(ring);
 
       if (pod.count === 2 && !pod.dims.hasRearDealer) {
-        const spineW = Math.min(pod.dims.w * 0.72, 1.8);
+        const spineW = Math.min(pod.dims.w * 0.68, 1.65);
         const spineGroup = new THREE.Group();
         spineGroup.position.set(pod.cx, 0, pod.cz);
         spineGroup.rotation.y = pod.rot;
-        const body = new THREE.Mesh(createRoundedBoxGeometry(spineW, 1.55, 0.20, 0.05, 4), MATS.carPaint(0x111827));
-        body.position.y = 0.775;
+        // Low-profile luxury mahogany & brass banquette divider (preserves open casino sightlines!)
+        const body = new THREE.Mesh(createRoundedBoxGeometry(spineW, 0.88, 0.22, 0.04, 4), MATS.lacqueredWood('mahogany'));
+        body.position.y = 0.44;
         const topCap = new THREE.Mesh(
-          createRoundedBoxGeometry(spineW + 0.06, 0.07, 0.25, 0.025, 4),
-          MATS.neon(accent, 1.35)
+          createRoundedBoxGeometry(spineW + 0.06, 0.07, 0.26, 0.025, 4),
+          MATS.gold()
         );
-        topCap.position.y = 1.58;
-        const baseTrim = new THREE.Mesh(createRoundedBoxGeometry(spineW + 0.08, 0.10, 0.26, 0.03, 4), MATS.gold());
+        topCap.position.y = 0.91;
+        const baseTrim = new THREE.Mesh(createRoundedBoxGeometry(spineW + 0.08, 0.10, 0.28, 0.03, 4), MATS.bronze(0x5c442a));
         baseTrim.position.y = 0.05;
         spineGroup.add(body, topCap, baseTrim);
         this.podDecorGroup.add(spineGroup);
         if (this.physics) {
-          this.physics.addStaticBox(pod.cx, 0.78, pod.cz, spineW, 1.55, 0.22, pod.rot, 'casino');
+          this.physics.addStaticBox(pod.cx, 0.48, pod.cz, spineW, 0.96, 0.24, pod.rot, 'casino');
         }
       } else if (pod.count === 3) {
         const pillarGroup = new THREE.Group();

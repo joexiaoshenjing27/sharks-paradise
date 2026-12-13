@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../../config.js';
 import { i18n } from '../../i18n.js';
 import { MATS, createRoundedBoxGeometry, createRoundedCardMesh, createHighResLathe, createCardFaceTexture, FONT_STACK } from '../../materials.js';
+import { createRealisticTableDealer } from '../../characters.js';
 import { BAC_SPOTS } from './logic.js';
 
 function createBacCardBackMat() {
@@ -210,28 +211,12 @@ export function buildBaccaratModel() {
     betSpots.push({ id: meta.id, en: meta.en, zh: meta.zh, mesh, mat, x: xs[idx], z: 0.30 });
   });
 
-  // Smooth Tuxedo Dealer NPC behind table
-  const dealer = new THREE.Group();
-  dealer.position.set(0, 0, -0.92);
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.56, 32), MATS.fabric(0x111827));
-  torso.position.y = 1.12;
-  const shirt = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.34, 0.06, 0.02, 4), MATS.fabric(0xf8fafc));
-  shirt.position.set(0, 1.16, 0.16);
-  const bowtie = new THREE.Mesh(createRoundedBoxGeometry(0.09, 0.04, 0.03, 0.012, 3), MATS.gold());
-  bowtie.position.set(0, 1.34, 0.19);
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.84, 32), MATS.fabric(0x0f172a));
-  legs.position.y = 0.42;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 24), MATS.fabric(0xfde68a));
-  head.position.y = 1.54;
-  const dealArm = new THREE.Group();
-  dealArm.position.set(0.24, 1.30, 0.06);
-  const armM = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.38, 10, 22), MATS.fabric(0x111827));
-  armM.position.set(0, -0.18, 0.14); armM.rotation.x = -0.7;
-  const handM = new THREE.Mesh(new THREE.SphereGeometry(0.052, 22, 18), MATS.fabric(0xfde68a));
-  handM.position.set(0, -0.34, 0.30);
-  dealArm.add(armM, handM);
-  dealer.add(legs, torso, shirt, bowtie, head, dealArm);
-  group.add(dealer);
+  // Realistic Articulated Black-Tie Baccarat Croupier behind table
+  const dealerObj = createRealisticTableDealer({ visor: false, bowtieHex: 0xb8860b, withRake: false });
+  dealerObj.root.position.set(0, 0, -0.92);
+  group.add(dealerObj.root);
+  const dealer = dealerObj.root;
+  const dealArm = dealerObj.dealArm;
 
   const cardLayer = new THREE.Group();
   const chipLayer = new THREE.Group();
