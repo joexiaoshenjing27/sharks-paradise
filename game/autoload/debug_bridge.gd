@@ -1,0 +1,159 @@
+extends Node
+
+var _debug_callback = null
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		_setup_web_bridge()
+
+func _setup_web_bridge() -> void:
+	_debug_callback = JavaScriptBridge.create_callback(_on_js_debug)
+	var win := JavaScriptBridge.get_interface("window")
+	if win != null:
+		win.spDebug = _debug_callback
+	_push_stats()
+
+func _process(_delta: float) -> void:
+	if OS.has_feature("web"):
+		_push_stats()
+
+func _push_stats() -> void:
+	var fps := Engine.get_frames_per_second()
+	var dc := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var prims := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var js := "window.spStats = { fps: %d, drawCalls: %d, primitives: %d, phase: %s, day: %d, bank: %d, tickets: %d, timer: %.1f, checksum: %s, roomCode: %s, role: %s, playerCount: %d, machineCount: %d };" % [
+		fps, dc, prims,
+		JSON.stringify(GameState.phase),
+		GameState.day,
+		GameState.bank,
+		GameState.tickets,
+		GameState.timer_remaining,
+		JSON.stringify(GameState.get_checksum()),
+		JSON.stringify(GameState.room_code),
+		JSON.stringify(GameState.network_role),
+		maxi(1, GameState.players.size()),
+		GameState.machines.size(),
+	]
+	JavaScriptBridge.eval(js)
+
+func _parse_arg(payload: String) -> Variant:
+	if payload.begins_with("{") or payload.begins_with("[") or payload.begins_with("\""):
+		return JSON.parse_string(payload)
+	return payload
+
+func _on_js_debug(args: Array) -> void:
+	var out_json := _dispatch_debug(args)
+	JavaScriptBridge.eval("window.__spDebugResult = " + out_json + ";")
+
+func _dispatch_debug(args: Array) -> String:
+	if args.is_empty():
+		return JSON.stringify({"ok": false, "error": "missing command"})
+	var cmd := str(args[0])
+	var raw := str(args[1]) if args.size() > 1 else "{}"
+	var parsed = _parse_arg(raw)
+	var d: Dictionary = parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+	match cmd:
+		"start_solo":
+			var pname := str(d.get("name", "Player")) if not d.is_empty() else (str(parsed) if not raw.is_empty() and raw != "{}" else "Player")
+			GameState.network_role = "solo"
+			GameState.start_new_run(pname)
+			get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+			return JSON.stringify({"ok": true})
+		"host":
+			var pname := str(d.get("name", "Host"))
+			Net.host_room(pname)
+			return JSON.stringify({"ok": true, "roomCode": GameState.room_code})
+		"join":
+			Net.join_room(str(d.get("code", "")), str(d.get("name", "Guest")))
+			return JSON.stringify({"ok": true})
+		"goto":
+			var target := str(d.get("phase", parsed))
+			return _cmd_goto(target)
+		"cam":
+			var cur := get_tree().current_scene
+			if cur != null and cur.has_method("set_camera_view"):
+				cur.call("set_camera_view", str(parsed))
+				return JSON.stringify({"ok": true})
+			return JSON.stringify({"ok": false, "error": "no set_camera_view"})
+		"answer_phone":
+			Net.request_lobby_action("answer_phone")
+			return JSON.stringify({"ok": true})
+		"ready":
+			var zone := str(d.get("zone", "lobby_limo" if GameState.phase == "lobby" else "elevator_exit"))
+			Net.request_travel_ready(zone)
+			return JSON.stringify({"ok": true, "zone": zone})
+		"set_bet":
+			Net.request_set_bet(str(d.get("id", "")), int(d.get("amount", 50)))
+			return JSON.stringify({"ok": true})
+		"type_draft":
+			var mid := str(d.get("id", ""))
+			var cur := get_tree().current_scene
+			if cur != null and cur.get("machines_by_id") != null and cur.machines_by_id.has(mid):
+				var m: CasinoMachine = cur.machines_by_id[mid]
+				if m.keypad != null:
+					m.keypad.type_draft_digit(str(d.get("digits", "")))
+					return JSON.stringify({"ok": true})
+			return JSON.stringify({"ok": false, "error": "machine not found"})
+		"press_bet":
+			Net.request_press_bet(str(d.get("id", "")))
+			return JSON.stringify({"ok": true})
+		"choose":
+			Net.request_set_choice(str(d.get("id", "")), d.get("choice", null))
+			return JSON.stringify({"ok": true})
+		"action":
+			Net.request_round_action(str(d.get("id", "")), str(d.get("action", "")))
+			return JSON.stringify({"ok": true})
+		"end_day":
+			if GameState.is_authority():
+				var s := GameState.settle_day("timer")
+				if GameState.network_role == "host":
+					Net.cl_phase.rpc(GameState.phase, GameState.to_snapshot())
+				return JSON.stringify({"ok": true, "summary": s})
+			return JSON.stringify({"ok": false, "error": "not authority"})
+		"next_day":
+			Net.request_lobby_action("next_day")
+			return JSON.stringify({"ok": true})
+		"set_locale":
+			I18n.set_locale(str(parsed))
+			return JSON.stringify({"ok": true, "locale": I18n.current_locale})
+		"open_modal":
+			var hud := get_tree().current_scene.find_child("GameHUD", true, false) if get_tree().current_scene else null
+			if hud != null and hud.has_method("open_modal"):
+				hud.call("open_modal", str(parsed))
+				return JSON.stringify({"ok": true})
+			return JSON.stringify({"ok": false})
+		"state":
+			return JSON.stringify({
+				"role": GameState.network_role,
+				"phase": GameState.phase,
+				"day": GameState.day,
+				"daySeed": GameState.day_seed,
+				"bank": GameState.bank,
+				"quota": GameState.quota,
+				"tickets": GameState.tickets,
+				"timer": GameState.timer_remaining,
+				"phoneAnswered": GameState.phone_answered,
+				"challenge": GameState.challenge,
+				"roomCode": GameState.room_code,
+				"checksum": GameState.get_checksum(),
+				"machines": GameState.machines,
+				"playerStats": GameState.player_stats,
+				"lastSummary": GameState.last_summary,
+				"playerCount": maxi(1, GameState.players.size()),
+			})
+	return JSON.stringify({"ok": false, "error": "unknown command: " + cmd})
+
+func _cmd_goto(target: String) -> String:
+	var scene_map := {
+		"main_menu": "res://scenes/main_menu.tscn",
+		"style_preview": "res://scenes/style_preview.tscn",
+		"lobby": "res://scenes/lobby.tscn",
+		"elevator": "res://scenes/elevator.tscn",
+		"casino": "res://scenes/casino_floor.tscn",
+	}
+	if not scene_map.has(target):
+		return JSON.stringify({"ok": false, "error": "unknown scene: " + target})
+	GameState.phase = target
+	get_tree().change_scene_to_file(scene_map[target])
+	return JSON.stringify({"ok": true, "phase": target})

@@ -1,0 +1,250 @@
+class_name BetKeypad
+extends Node3D
+
+var machine_id: String = ""
+var min_bet: int = 50
+var max_bet: int = 1000
+var saved_bet: int = 50
+
+var _draft_str: String = ""
+var _draft_timer: float = 0.0
+var _status_msg: String = ""
+var _status_timer: float = 0.0
+var _status_is_err: bool = false
+
+var _limits_lbl: Label3D
+var _amount_lbl: Label3D
+var _draft_lbl: Label3D
+var _status_lbl: Label3D
+var _preset_labels: Dictionary = {}
+
+func _ready() -> void:
+	var sc: PackedScene = load("res://assets/models/keypad.glb")
+	if sc == null:
+		return
+	var model := sc.instantiate()
+	add_child(model)
+
+	var head := model.find_child("Head", true, false)
+	if head == null:
+		return
+	_configure_perf(model)
+	var fnt := UiFonts.main_font()
+
+	# 4x3 numpad keys
+	for lbl in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "000"]:
+		var kn := head.find_child("Key_" + lbl, true, false) as Node3D
+		if kn == null:
+			continue
+		var l3d := Label3D.new()
+		l3d.text = lbl
+		l3d.font = fnt
+		l3d.font_size = 44 if lbl != "000" else 30
+		l3d.pixel_size = 0.0012
+		l3d.modulate = Color.WHITE if lbl == "C" else Color("#16121A")
+		l3d.outline_size = 0
+		l3d.double_sided = false
+		l3d.visibility_range_end = 5.5
+		l3d.position = Vector3(0, 0, 0.022)
+		kn.add_child(l3d)
+		if kn is GeometryInstance3D:
+			(kn as GeometryInstance3D).visibility_range_end = 7.0
+			(kn as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var key_token: String = str(lbl)
+		InteractProxy.attach(kn, Vector3(0.084, 0.082, 0.045), "", func(_p): _on_num_key(kn, key_token), key_token)
+
+	# 4x1 amber preset keys
+	var presets := [
+		["Preset_MIN", "keypad.min", "min"],
+		["Preset_QTR", "keypad.quarter", "quarter"],
+		["Preset_HALF", "keypad.half", "half"],
+		["Preset_ALL", "keypad.all_in", "all_in"],
+	]
+	for item in presets:
+		var pn := head.find_child(item[0], true, false) as Node3D
+		if pn == null:
+			continue
+		var l3d := Label3D.new()
+		l3d.text = tr(item[1])
+		l3d.font = fnt
+		l3d.font_size = 34
+		l3d.pixel_size = 0.0012
+		l3d.modulate = Color("#1A1318")
+		l3d.outline_size = 0
+		l3d.double_sided = false
+		l3d.visibility_range_end = 5.5
+		l3d.position = Vector3(0, 0, 0.023)
+		pn.add_child(l3d)
+		if pn is GeometryInstance3D:
+			(pn as GeometryInstance3D).visibility_range_end = 7.0
+			(pn as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_preset_labels[item[1]] = l3d
+		var pkind: String = item[2]
+		InteractProxy.attach(pn, Vector3(0.102, 0.082, 0.048), item[1], func(_p): _on_preset_key(pn, pkind))
+
+	# Center CRT screen (only 2 Label3Ds with 9m visibility cull)
+	var sa := head.find_child("ScreenAnchor", true, false) as Node3D
+	if sa != null:
+		_limits_lbl = Label3D.new()
+		_limits_lbl.font = fnt
+		_limits_lbl.font_size = 22
+		_limits_lbl.pixel_size = 0.0011
+		_limits_lbl.modulate = Color("#F5F2F8")
+		_limits_lbl.outline_size = 0
+		_limits_lbl.double_sided = false
+		_limits_lbl.visibility_range_end = 9.0
+		_limits_lbl.position = Vector3(0, 0.112, 0.004)
+		sa.add_child(_limits_lbl)
+
+		_amount_lbl = Label3D.new()
+		_amount_lbl.font = fnt
+		_amount_lbl.font_size = 64
+		_amount_lbl.pixel_size = 0.00125
+		_amount_lbl.modulate = Color("#FF3B47")
+		_amount_lbl.outline_size = 0
+		_amount_lbl.double_sided = false
+		_amount_lbl.visibility_range_end = 11.0
+		_amount_lbl.position = Vector3(0, 0.015, 0.004)
+		sa.add_child(_amount_lbl)
+
+		_draft_lbl = Label3D.new()
+		_draft_lbl.font = fnt
+		_draft_lbl.font_size = 22
+		_draft_lbl.pixel_size = 0.0011
+		_draft_lbl.modulate = Color("#FFD23F")
+		_draft_lbl.outline_size = 0
+		_draft_lbl.double_sided = false
+		_draft_lbl.visibility_range_end = 8.0
+		_draft_lbl.position = Vector3(0, -0.075, 0.004)
+		sa.add_child(_draft_lbl)
+
+		_status_lbl = Label3D.new()
+		_status_lbl.font = fnt
+		_status_lbl.font_size = 20
+		_status_lbl.pixel_size = 0.00105
+		_status_lbl.outline_size = 0
+		_status_lbl.double_sided = false
+		_status_lbl.visibility_range_end = 8.0
+		_status_lbl.position = Vector3(0, -0.132, 0.004)
+		sa.add_child(_status_lbl)
+
+		# Clicking the CRT screen confirms typed draft digits
+		InteractProxy.attach(sa, Vector3(0.24, 0.36, 0.03), "keypad.new_bet", func(_p): confirm_draft())
+
+	I18n.locale_changed.connect(func(_l): _retranslate())
+	_refresh_screen()
+
+func _configure_perf(node: Node) -> void:
+	if node is GeometryInstance3D:
+		var gi := node as GeometryInstance3D
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gi.visibility_range_end = 18.0
+	for c in node.get_children():
+		_configure_perf(c)
+
+func _process(delta: float) -> void:
+	if not _draft_str.is_empty():
+		_draft_timer -= delta
+		if _draft_timer <= 0.0:
+			_draft_str = ""
+			_refresh_screen()
+		elif _draft_lbl != null:
+			_draft_lbl.visible = int(Time.get_ticks_msec() / 350) % 2 == 0
+	if _status_timer > 0.0:
+		_status_timer -= delta
+		if _status_timer <= 0.0:
+			_status_msg = ""
+			_refresh_screen()
+
+func _animate_key(node: Node3D) -> void:
+	Audio.play_sfx("key_click")
+	var base_z := node.position.z
+	var tw := create_tween()
+	tw.tween_property(node, "position:z", base_z - 0.008, 0.045)
+	tw.tween_property(node, "position:z", base_z, 0.075)
+
+func _on_num_key(node: Node3D, tok: String) -> void:
+	_animate_key(node)
+	if tok == "C":
+		_draft_str = ""
+		_draft_timer = 0.0
+		_refresh_screen()
+		return
+	if tok == "000":
+		if not _draft_str.is_empty():
+			_draft_str = (_draft_str + "000").left(int(Config.KEYPAD["max_digits"]))
+	else:
+		if _draft_str == "0":
+			_draft_str = tok
+		else:
+			_draft_str = (_draft_str + tok).left(int(Config.KEYPAD["max_digits"]))
+	_draft_timer = float(Config.KEYPAD["draft_timeout_sec"])
+	_refresh_screen()
+
+func _on_preset_key(node: Node3D, kind: String) -> void:
+	_animate_key(node)
+	_draft_str = ""
+	_draft_timer = 0.0
+	var amt: int = min_bet
+	match kind:
+		"min": amt = min_bet
+		"quarter": amt = maxi(min_bet, int(floor(float(GameState.bank) * 0.25)))
+		"half": amt = maxi(min_bet, int(floor(float(GameState.bank) * 0.50)))
+		"all_in": amt = clampi(GameState.bank, min_bet, max_bet)
+	Net.request_set_bet(machine_id, amt)
+
+func type_draft_digit(digits: String) -> void:
+	_draft_str = digits.left(int(Config.KEYPAD["max_digits"]))
+	_draft_timer = float(Config.KEYPAD["draft_timeout_sec"])
+	_refresh_screen()
+
+func confirm_draft() -> bool:
+	if _draft_str.is_empty():
+		return false
+	var amt := int(_draft_str)
+	_draft_str = ""
+	_draft_timer = 0.0
+	Net.request_set_bet(machine_id, amt)
+	_refresh_screen()
+	return true
+
+func has_draft() -> bool:
+	return not _draft_str.is_empty()
+
+func set_saved_bet(amount: int, clamp_note: String = "") -> void:
+	saved_bet = amount
+	if clamp_note == "min":
+		show_message(tr("keypad.set_min"), false, 2.0)
+	elif clamp_note == "max":
+		show_message(tr("keypad.set_max"), false, 2.0)
+	_refresh_screen()
+
+func show_message(msg: String, is_err: bool = false, dur: float = 2.2) -> void:
+	_status_msg = msg
+	_status_is_err = is_err
+	_status_timer = dur
+	_refresh_screen()
+
+func _retranslate() -> void:
+	for k in _preset_labels.keys():
+		(_preset_labels[k] as Label3D).text = tr(k)
+	_refresh_screen()
+
+func _refresh_screen() -> void:
+	if _limits_lbl != null:
+		_limits_lbl.text = "%s: %s\n%s: %s" % [tr("keypad.min"), MoneyFmt.format_full(min_bet), tr("keypad.max"), MoneyFmt.format_full(max_bet)]
+	if _amount_lbl != null:
+		_amount_lbl.text = MoneyFmt.format_full(saved_bet)
+	if _draft_lbl != null:
+		if not _draft_str.is_empty():
+			_draft_lbl.visible = true
+			_draft_lbl.text = "%s: $%s" % [tr("keypad.new_bet"), _draft_str]
+		else:
+			_draft_lbl.visible = false
+	if _status_lbl != null:
+		if not _status_msg.is_empty():
+			_status_lbl.text = _status_msg
+			_status_lbl.modulate = Color("#FF4D4D") if _status_is_err else Color("#3EE06B")
+		else:
+			_status_lbl.text = tr("keypad.ready")
+			_status_lbl.modulate = Color("#3EE06B")
