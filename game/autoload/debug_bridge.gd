@@ -39,9 +39,20 @@ func _on_js_debug(args: Array) -> String:
 	var payload := str(args[1]) if args.size() > 1 else "{}"
 	match cmd:
 		"goto":
-			var parsed = JSON.parse_string(payload)
-			var target := str(parsed) if typeof(parsed) == TYPE_STRING else str(parsed.get("phase", payload)) if typeof(parsed) == TYPE_DICTIONARY else payload
+			var target := payload
+			if payload.begins_with("{") or payload.begins_with("\""):
+				var parsed = JSON.parse_string(payload)
+				if typeof(parsed) == TYPE_STRING:
+					target = parsed
+				elif typeof(parsed) == TYPE_DICTIONARY:
+					target = str(parsed.get("phase", payload))
 			return _cmd_goto(target)
+		"cam":
+			var cur := get_tree().current_scene
+			if cur != null and cur.has_method("set_camera_view"):
+				cur.call("set_camera_view", payload)
+				return JSON.stringify({"ok": true, "cam": payload})
+			return JSON.stringify({"ok": false, "error": "current scene has no set_camera_view"})
 		"state":
 			return JSON.stringify({
 				"phase": GameState.phase,
