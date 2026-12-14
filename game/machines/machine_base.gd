@@ -8,15 +8,35 @@ const MODEL_MAP := {
 	"blackjack": "res://assets/models/blackjack.glb",
 	"slots": "res://assets/models/slots.glb",
 	"street_craps": "res://assets/models/street_craps.glb",
+	"penguin_cross": "res://assets/models/penguin_cross.glb",
+	"crash": "res://assets/models/crash.glb",
+	"hilo": "res://assets/models/hilo.glb",
+	"keno": "res://assets/models/keno.glb",
+	"plinko": "res://assets/models/plinko.glb",
+	"money_wheel": "res://assets/models/money_wheel.glb",
+	"dragon_tower": "res://assets/models/dragon_tower.glb",
+	"poker_1p": "res://assets/models/poker_1p.glb",
+	"mine_sweeper": "res://assets/models/mine_sweeper.glb",
+	"baccarat": "res://assets/models/baccarat.glb",
 }
 
-const ACTION_KEY_MAP := {
-	"roulette": "btn.spin",
-	"wheel_of_fortune": "btn.spin",
-	"duck_race": "btn.start",
-	"blackjack": "btn.deal",
-	"slots": "btn.spin",
-	"street_craps": "btn.roll",
+const CONTROLLER_MAP := {
+	"roulette": "res://machines/controllers/roulette_controller.gd",
+	"wheel_of_fortune": "res://machines/controllers/wheel_of_fortune_controller.gd",
+	"duck_race": "res://machines/controllers/duck_race_controller.gd",
+	"blackjack": "res://machines/controllers/blackjack_controller.gd",
+	"slots": "res://machines/controllers/slots_controller.gd",
+	"street_craps": "res://machines/controllers/street_craps_controller.gd",
+	"penguin_cross": "res://machines/controllers/penguin_cross_controller.gd",
+	"crash": "res://machines/controllers/crash_controller.gd",
+	"hilo": "res://machines/controllers/hilo_controller.gd",
+	"keno": "res://machines/controllers/keno_controller.gd",
+	"plinko": "res://machines/controllers/plinko_controller.gd",
+	"money_wheel": "res://machines/controllers/money_wheel_controller.gd",
+	"dragon_tower": "res://machines/controllers/dragon_tower_controller.gd",
+	"poker_1p": "res://machines/controllers/poker_1p_controller.gd",
+	"mine_sweeper": "res://machines/controllers/mine_sweeper_controller.gd",
+	"baccarat": "res://machines/controllers/baccarat_controller.gd",
 }
 
 var machine_id: String = ""
@@ -28,18 +48,33 @@ var choice: Variant = null
 var keypad: BetKeypad
 var bet_button: BetButton
 var _model: Node3D
+var _ctrl: Node = null
 var _sign_lbl: Label3D
-var _bj_dealer_lbl: Label3D
-var _bj_player_lbl: Label3D
-var _anim_t: float = 0.0
-var _active_anim: Dictionary = {}
 
 func setup(p_id: String, p_game: String, p_copy: int) -> void:
 	machine_id = p_id
 	game_type = p_game
 	copy_index = p_copy
 
+func _gs() -> Node:
+	return get_node_or_null("/root/GameState") if is_inside_tree() else null
+
+func _net() -> Node:
+	return get_node_or_null("/root/Net") if is_inside_tree() else null
+
+func _cfg() -> Node:
+	return get_node_or_null("/root/Config") if is_inside_tree() else null
+
+func _i18n() -> Node:
+	return get_node_or_null("/root/I18n") if is_inside_tree() else null
+
+func _audio() -> Node:
+	return get_node_or_null("/root/Audio") if is_inside_tree() else null
+
 func _ready() -> void:
+	var gs := _gs()
+	var cfg := _cfg()
+	var fl_num: int = int(gs.get("floor_num")) if gs != null else 1
 	var model_path: String = MODEL_MAP.get(game_type, "")
 	if not model_path.is_empty() and ResourceLoader.exists(model_path):
 		var sc: PackedScene = load(model_path)
@@ -51,9 +86,25 @@ func _ready() -> void:
 		return
 	_optimize_machine_perf(_model)
 
-	var fc := Config.get_floor_config(GameState.floor_num)
-	var mstate: Dictionary = GameState.machines.get(machine_id, {"saved_bet": int(fc["min_bet"]), "choice": null, "round_state": "IDLE"})
+	# Instantiate modular game controller
+	var ctrl_path: String = CONTROLLER_MAP.get(game_type, "")
+	if not ctrl_path.is_empty() and ResourceLoader.exists(ctrl_path):
+		var cscript: Script = load(ctrl_path)
+		if cscript != null:
+			_ctrl = cscript.new()
+			_ctrl.name = "GameController"
+			add_child(_ctrl)
+			if _ctrl.has_method("setup"):
+				_ctrl.call("setup", self, _model, machine_id, fl_num)
+
+	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
+	var all_m: Dictionary = gs.get("machines") if gs != null else {}
+	var mstate: Dictionary = all_m.get(machine_id, {"saved_bet": int(fc["min_bet"]), "choice": null, "round_state": "IDLE"})
 	choice = mstate.get("choice", null)
+	if choice == null and _ctrl != null and _ctrl.has_method("get_default_choice"):
+		var def_c: Variant = _ctrl.call("get_default_choice")
+		if def_c != null:
+			choice = def_c
 	round_state = str(mstate.get("round_state", "IDLE"))
 
 	# Mount unified BetKeypad
@@ -62,7 +113,7 @@ func _ready() -> void:
 		keypad = BetKeypad.new()
 		keypad.machine_id = machine_id
 		keypad.min_bet = int(fc["min_bet"])
-		keypad.max_bet = int(fc["max_bet"])
+		keypad.max_bet = int(gs.call("get_effective_max_bet", machine_id)) if gs != null else int(fc["max_bet"])
 		keypad.saved_bet = int(mstate.get("saved_bet", int(fc["min_bet"])))
 		kp_anchor.add_child(keypad)
 
@@ -70,7 +121,10 @@ func _ready() -> void:
 	var bb_anchor := _model.find_child("BetButtonAnchor", true, false) as Node3D
 	if bb_anchor != null:
 		bet_button = BetButton.new()
-		bet_button.action_key = ACTION_KEY_MAP.get(game_type, "btn.start")
+		var act_key := "btn.start"
+		if _ctrl != null and _ctrl.has_method("get_bet_button_key"):
+			act_key = str(_ctrl.call("get_bet_button_key"))
+		bet_button.action_key = act_key
 		bet_button.on_pressed = _on_bet_button_pressed
 		bb_anchor.add_child(bet_button)
 		bet_button.set_bet_display(int(mstate.get("saved_bet", int(fc["min_bet"]))))
@@ -94,101 +148,67 @@ func _ready() -> void:
 		var p_sc: PackedScene = load("res://characters/puppet.tscn")
 		if p_sc != null:
 			var dealer := p_sc.instantiate() as PuppetAvatar
-			dealer.body_color = Color("#3B82F6") if game_type == "roulette" else Color("#10B981")
-			dealer.hat_id = "top_hat"
+			dealer.body_color = Color("#6BC5F2") if game_type == "roulette" else (Color("#8AC999") if game_type == "blackjack" else Color("#B794F4"))
+			dealer.hat_id = "visor" if game_type == "blackjack" else "top_hat"
+			dealer.outfit_id = "dealer_suit"
 			d_anchor.add_child(dealer)
 
-	_wire_game_controls()
-	I18n.locale_changed.connect(func(_l): _refresh_sign())
-	GameState.machine_state_changed.connect(_on_machine_state_changed)
+	if _ctrl != null and _ctrl.has_method("apply_choice_visual"):
+		_ctrl.call("apply_choice_visual", choice)
 
-func _wire_game_controls() -> void:
-	match game_type:
-		"roulette":
-			for pair in [
-				["Choice_red", "red", "roulette.red"],
-				["Choice_black", "black", "roulette.black"],
-				["Choice_even", "even", "roulette.even"],
-				["Choice_odd", "odd", "roulette.odd"],
-				["Choice_low", "low", "roulette.low"],
-				["Choice_high", "high", "roulette.high"],
-				["Choice_zero", "num:0", "roulette.zero"],
-			]:
-				var n := _model.find_child(pair[0], true, false) as Node3D
-				if n != null:
-					var cval: String = pair[1]
-					InteractProxy.attach(n, Vector3(0.36, 0.06, 0.22), pair[2], func(_p): _pick_choice(cval))
-		"duck_race":
-			for i in range(4):
-				var n := _model.find_child("Choice_%d" % i, true, false) as Node3D
-				if n != null:
-					var lane_idx := i
-					InteractProxy.attach(n, Vector3(0.36, 0.08, 0.18), "duck.lane.%d" % i, func(_p): _pick_choice(lane_idx))
-		"street_craps":
-			for pair in [
-				["Choice_pass", "pass", "craps.pass"],
-				["Choice_dont_pass", "dont_pass", "craps.dont_pass"],
-				["Choice_field", "field", "craps.field"],
-				["Choice_seven", "seven", "craps.seven"],
-			]:
-				var n := _model.find_child(pair[0], true, false) as Node3D
-				if n != null:
-					var cval: String = pair[1]
-					InteractProxy.attach(n, Vector3(0.40, 0.08, 0.24), pair[2], func(_p): _pick_choice(cval))
-		"blackjack":
-			for pair in [["Action_hit", "hit", "btn.hit"], ["Action_stand", "stand", "btn.stand"], ["Action_double", "double", "btn.double"]]:
-				var n := _model.find_child(pair[0], true, false) as Node3D
-				if n != null:
-					var act: String = pair[1]
-					var l3 := Label3D.new()
-					l3.text = tr(pair[2])
-					l3.font = UiFonts.main_font()
-					l3.font_size = 28
-					l3.pixel_size = 0.0014
-					l3.position = Vector3(0, 0.04, 0)
-					l3.rotation_degrees = Vector3(-90, 0, 0)
-					n.add_child(l3)
-					InteractProxy.attach(n, Vector3(0.36, 0.10, 0.18), pair[2], func(_p): Net.request_round_action(machine_id, act))
-			var da := _model.find_child("DealerCardAnchor", true, false) as Node3D
-			var pa := _model.find_child("PlayerCardAnchor", true, false) as Node3D
-			if da != null:
-				_bj_dealer_lbl = _make_card_lbl(da)
-			if pa != null:
-				_bj_player_lbl = _make_card_lbl(pa)
+	var i18n_n := _i18n()
+	if i18n_n != null and i18n_n.has_signal("locale_changed"):
+		i18n_n.connect("locale_changed", _on_locale_changed)
+	if gs != null and gs.has_signal("machine_state_changed"):
+		gs.connect("machine_state_changed", _on_machine_state_changed)
 
-func _make_card_lbl(parent: Node3D) -> Label3D:
-	var l := Label3D.new()
-	l.font = UiFonts.main_font()
-	l.font_size = 44
-	l.pixel_size = 0.0022
-	l.modulate = Color.WHITE
-	l.outline_size = 6
-	l.outline_modulate = Color("#0F0C18")
-	l.rotation_degrees = Vector3(-90, 0, 0)
-	l.position = Vector3(0, 0.02, 0)
-	parent.add_child(l)
-	return l
+# ── Controller Callback API ──────────────────────────────────────────────────
+func request_choice(cval: Variant) -> void:
+	if round_state != "IDLE":
+		return
+	var n := _net()
+	if n != null:
+		n.call("request_set_choice", machine_id, cval)
 
-func _pick_choice(cval: Variant) -> void:
-	Audio.play_sfx("key_click")
-	Net.request_set_choice(machine_id, cval)
+func request_action(act_payload: Variant) -> void:
+	var n := _net()
+	if n != null:
+		n.call("request_round_action", machine_id, act_payload)
+
+func request_bet() -> void:
+	_on_bet_button_pressed()
 
 func _on_bet_button_pressed() -> void:
 	if keypad != null and keypad.has_draft():
 		keypad.confirm_draft()
-	Net.request_press_bet(machine_id)
+	var n := _net()
+	if n != null:
+		n.call("request_press_bet", machine_id)
 
 func _on_machine_state_changed(mid: String, mstate: Dictionary) -> void:
 	if mid != machine_id:
 		return
-	var sb := int(mstate.get("saved_bet", 50))
-	choice = mstate.get("choice", null)
+	var gs := _gs()
+	var cfg := _cfg()
+	var fl_num: int = int(gs.get("floor_num")) if gs != null else 1
+	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
+	var sb := int(mstate.get("saved_bet", int(fc["min_bet"])))
+	choice = mstate.get("choice", choice)
 	round_state = str(mstate.get("round_state", "IDLE"))
-	if keypad != null:
+	if keypad != null and gs != null:
+		var eff_max := int(gs.call("get_effective_max_bet", machine_id))
+		var tm: Dictionary = gs.get("taser_machines")
+		var has_taser := tm.has(machine_id)
+		var gcm: String = str(gs.get("golden_chip_machine"))
+		var has_gold := bool(gs.get("golden_chip_armed")) and (gcm.is_empty() or gcm == machine_id)
+		if keypad.max_bet != eff_max or has_taser or has_gold:
+			keypad.set_modifiers(eff_max, has_taser, has_gold)
 		keypad.set_saved_bet(sb, str(mstate.get("clamped", "")))
 	if bet_button != null:
 		bet_button.set_bet_display(sb)
 		bet_button.set_disabled(round_state != "IDLE")
+	if _ctrl != null and _ctrl.has_method("apply_choice_visual"):
+		_ctrl.call("apply_choice_visual", choice)
 
 func show_keypad_error(msg: String) -> void:
 	if keypad != null:
@@ -200,47 +220,28 @@ func play_round_start(outcome: Dictionary) -> void:
 		bet_button.set_disabled(true)
 	if keypad != null:
 		keypad.show_message(tr("keypad.playing"), false, 4.0)
-	_anim_t = 0.0
-	_active_anim = outcome.duplicate(true)
-	if game_type == "blackjack":
-		_update_blackjack_cards(outcome)
+	if _ctrl != null and _ctrl.has_method("on_round_start"):
+		_ctrl.call("on_round_start", outcome)
 
 func play_round_step(step_data: Dictionary) -> void:
-	if game_type == "blackjack":
-		_update_blackjack_cards(step_data)
-	elif game_type == "street_craps":
-		_anim_t = 0.0
-		_active_anim = step_data.duplicate(true)
+	if _ctrl != null and _ctrl.has_method("on_round_step"):
+		_ctrl.call("on_round_step", step_data)
 
 func play_round_end(player_name: String, net_delta: int, outcome: Dictionary) -> void:
 	round_state = "IDLE"
 	if bet_button != null:
 		bet_button.set_disabled(false)
-	if game_type == "blackjack":
-		_update_blackjack_cards(outcome)
+	if _ctrl != null and _ctrl.has_method("on_round_end"):
+		_ctrl.call("on_round_end", outcome)
 	_spawn_floating_result(player_name, net_delta)
-	if net_delta > 0:
-		Audio.play_sfx("win")
-	elif net_delta < 0:
-		Audio.play_sfx("lose")
-	else:
-		Audio.play_sfx("coin")
-
-func _update_blackjack_cards(d: Dictionary) -> void:
-	if _bj_dealer_lbl != null and d.has("dealer_cards"):
-		_bj_dealer_lbl.text = _fmt_cards(d["dealer_cards"], bool(d.get("hide_hole", false)))
-	if _bj_player_lbl != null and d.has("player_cards"):
-		_bj_player_lbl.text = _fmt_cards(d["player_cards"], false)
-
-func _fmt_cards(cards: Array, hide_second: bool) -> String:
-	var parts: Array[String] = []
-	for i in range(cards.size()):
-		if hide_second and i == 1:
-			parts.append("??")
+	var au := _audio()
+	if au != null:
+		if net_delta > 0:
+			au.call("play_sfx", "win")
+		elif net_delta < 0:
+			au.call("play_sfx", "lose")
 		else:
-			var c: Dictionary = cards[i]
-			parts.append("%s%s" % [str(c.get("rank", "")), str(c.get("suit", ""))])
-	return " ".join(parts)
+			au.call("play_sfx", "coin")
 
 func _spawn_floating_result(pname: String, net_delta: int) -> void:
 	var lbl := Label3D.new()
@@ -260,61 +261,18 @@ func _spawn_floating_result(pname: String, net_delta: int) -> void:
 	tw.tween_callback(lbl.queue_free)
 
 func _process(delta: float) -> void:
-	# Throttle idle animations beyond 18 m from active camera
-	var cam := get_viewport().get_camera_3d()
-	if round_state == "IDLE":
-		if cam != null and cam.global_position.distance_to(global_position) > 18.0:
-			return
+	if _ctrl == null or not _ctrl.has_method("tick"):
 		return
+	var cam := get_viewport().get_camera_3d()
+	var dist := cam.global_position.distance_to(global_position) if cam != null else 0.0
+	if round_state == "IDLE" and dist > 18.0:
+		return
+	_ctrl.call("tick", delta, round_state != "IDLE", dist)
 
-	_anim_t += delta
-	match game_type:
-		"roulette":
-			var rotor := _model.find_child("Rotor", true, false) as Node3D
-			var bp := _model.find_child("BallPivot", true, false) as Node3D
-			var u := clampf(_anim_t / 1.4, 0.0, 1.0)
-			var ease_u := 1.0 - pow(1.0 - u, 3.0)
-			var target_idx := int(_active_anim.get("pocket_index", 0))
-			if rotor != null:
-				rotor.rotation.y = ease_u * TAU * 3.0
-			if bp != null:
-				var end_ang := RouletteLogic.target_ball_angle_for_pocket(target_idx, rotor.rotation.y if rotor else 0.0)
-				bp.rotation.y = lerpf(-TAU * 4.0, end_ang, ease_u)
-		"wheel_of_fortune":
-			var wr := _model.find_child("WheelRotor", true, false) as Node3D
-			var u := clampf(_anim_t / 1.5, 0.0, 1.0)
-			var ease_u := 1.0 - pow(1.0 - u, 3.0)
-			var seg_idx := int(_active_anim.get("segment_index", 0))
-			if wr != null:
-				wr.rotation.z = ease_u * (TAU * 3.0 + WheelOfFortuneLogic.target_wheel_z_for_segment(seg_idx))
-		"duck_race":
-			var profiles: Array = _active_anim.get("profiles", [])
-			for i in range(mini(4, profiles.size())):
-				var dnode := _model.find_child("Duck_%d" % i, true, false) as Node3D
-				if dnode != null:
-					var prog := DuckRaceLogic.evaluate_progress(profiles[i], _anim_t * 2.8)
-					dnode.position.x = lerpf(-0.88, 0.90, clampf(prog, 0.0, 1.05))
-		"slots":
-			var stops: Array = _active_anim.get("stops", [0, 0, 0])
-			for i in range(3):
-				var rn := _model.find_child("Reel_%d" % i, true, false) as Node3D
-				if rn != null:
-					var dur := 0.8 + float(i) * 0.35
-					var u := clampf(_anim_t / dur, 0.0, 1.0)
-					var ease_u := 1.0 - pow(1.0 - u, 3.0)
-					rn.rotation.x = ease_u * (TAU * 4.0 + SlotsLogic.target_reel_x_for_stop(int(stops[i])))
-		"street_craps":
-			var d1 := _model.find_child("Die_0", true, false) as Node3D
-			var d2 := _model.find_child("Die_1", true, false) as Node3D
-			var u := clampf(_anim_t / 0.85, 0.0, 1.0)
-			var p1 := int(_active_anim.get("d1", 1))
-			var p2 := int(_active_anim.get("d2", 1))
-			if d1 != null and StreetCrapsLogic.DIE_FACE_ROTATIONS.has(p1):
-				var r1: Vector2 = StreetCrapsLogic.DIE_FACE_ROTATIONS[p1]
-				d1.rotation = Vector3(r1.x + (1.0 - u) * TAU * 2.0, 0.0, r1.y + (1.0 - u) * TAU)
-			if d2 != null and StreetCrapsLogic.DIE_FACE_ROTATIONS.has(p2):
-				var r2: Vector2 = StreetCrapsLogic.DIE_FACE_ROTATIONS[p2]
-				d2.rotation = Vector3(r2.x + (1.0 - u) * TAU * 2.0, 0.0, r2.y + (1.0 - u) * TAU)
+func _on_locale_changed(_loc: String) -> void:
+	_refresh_sign()
+	if _ctrl != null and _ctrl.has_method("refresh_language"):
+		_ctrl.call("refresh_language")
 
 func _refresh_sign() -> void:
 	if _sign_lbl != null:
@@ -325,7 +283,7 @@ func _optimize_machine_perf(node: Node) -> void:
 		var gi := node as GeometryInstance3D
 		gi.visibility_range_end = 20.0
 		var n := str(node.name)
-		if n.begins_with("Choice_") or n.begins_with("Action_") or n.begins_with("Die_") or n == "Ball":
+		if n.begins_with("Choice_") or n.begins_with("Action_") or n.begins_with("Die_") or n.begins_with("Tile_") or n == "Ball":
 			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			gi.visibility_range_end = 12.0
 		else:

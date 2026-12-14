@@ -3,7 +3,9 @@ extends StaticBody3D
 
 var label_key: String = ""
 var label_literal: String = ""
+var proxy_kind: String = "" # "" | "choice" | "action" | "drag_slider"
 var on_interact: Callable
+var on_drag: Callable
 
 static func attach(target: Node3D, box_size: Vector3, p_label_key: String, p_cb: Callable, p_literal: String = "") -> InteractProxy:
 	var proxy := InteractProxy.new()
@@ -26,6 +28,18 @@ func get_interact_label() -> String:
 	if not label_key.is_empty():
 		return tr(label_key)
 	return ""
+
+func is_draggable() -> bool:
+	return proxy_kind == "drag_slider" or str(get_meta("proxy_kind", "")) == "drag_slider"
+
+func drag_to_world(world_hit: Vector3) -> void:
+	if on_drag.is_valid():
+		on_drag.call(world_hit)
+		return
+	if has_meta("slider_controller"):
+		var ctrl: Object = get_meta("slider_controller")
+		if ctrl != null and ctrl.has_method("set_slider_from_world_x"):
+			ctrl.call("set_slider_from_world_x", world_hit)
 
 func interact(player: Node) -> void:
 	if on_interact.is_valid():

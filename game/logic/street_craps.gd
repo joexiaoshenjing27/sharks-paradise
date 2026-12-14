@@ -76,3 +76,56 @@ static func resolve_roll(bet_type: String, wager: int, current_point: Variant, r
 		if total == int(current_point):
 			return {"d1": d1, "d2": d2, "sum": total, "status": "LOSE", "next_point": null, "mult": 0.0, "payout": 0, "won": false}
 		return {"d1": d1, "d2": d2, "sum": total, "status": "POINT", "next_point": int(current_point), "mult": 0.0, "payout": 0, "won": false}
+
+static func start_round(wager: int, choice: Variant, rng: SeededRNG) -> Dictionary:
+	var bet_type: String = str(choice) if choice != null else "pass"
+	var first: Dictionary = resolve_roll(bet_type, wager, null, rng)
+	var is_point: bool = str(first["status"]) == "POINT"
+	var state: Dictionary = {
+		"wager": wager,
+		"bet_type": bet_type,
+		"point": first["next_point"],
+		"rolls": [first],
+	}
+	return {
+		"state": state,
+		"public_init": {
+			"bet_type": bet_type,
+			"d1": int(first["d1"]),
+			"d2": int(first["d2"]),
+			"sum": int(first["sum"]),
+			"status": str(first["status"]),
+			"point": first["next_point"],
+			"needs_roll": is_point,
+		},
+		"auto_settle": not is_point,
+		"outcome": {} if is_point else first,
+	}
+
+static func step_round(state: Dictionary, _action: String, _payload: Dictionary, rng: SeededRNG) -> Dictionary:
+	var s: Dictionary = state.duplicate(true)
+	var bet_type: String = str(s.get("bet_type", "pass"))
+	var wager: int = int(s.get("wager", 0))
+	var current_point: Variant = s.get("point", null)
+	var res: Dictionary = resolve_roll(bet_type, wager, current_point, rng)
+	var rolls: Array = s.get("rolls", [])
+	rolls.append(res)
+	s["rolls"] = rolls
+	s["point"] = res["next_point"]
+	var finished: bool = str(res["status"]) != "POINT"
+	return {
+		"state": s,
+		"step_data": {
+			"action": "roll",
+			"bet_type": bet_type,
+			"d1": int(res["d1"]),
+			"d2": int(res["d2"]),
+			"sum": int(res["sum"]),
+			"status": str(res["status"]),
+			"point": res["next_point"],
+			"needs_roll": not finished,
+		},
+		"finished": finished,
+		"outcome": res if finished else {},
+		"extra_wager": 0,
+	}

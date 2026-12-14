@@ -102,8 +102,43 @@ func _dispatch_debug(args: Array) -> String:
 			Net.request_set_choice(str(d.get("id", "")), d.get("choice", null))
 			return JSON.stringify({"ok": true})
 		"action":
-			Net.request_round_action(str(d.get("id", "")), str(d.get("action", "")))
+			var act_arg: Variant = d.get("payload", d) if d.has("action") else str(d.get("action", ""))
+			Net.request_round_action(str(d.get("id", "")), act_arg)
 			return JSON.stringify({"ok": true})
+		"goto_floor":
+			var fl := int(d.get("floor", int(str(parsed)) if str(parsed).is_valid_int() else 1))
+			if GameState.is_authority():
+				GameState.jump_to_floor(fl)
+				get_tree().change_scene_to_file("res://scenes/casino_floor.tscn")
+				return JSON.stringify({"ok": true, "floor": GameState.floor_num, "day": GameState.day})
+			return JSON.stringify({"ok": false, "error": "not authority"})
+		"goto_day13":
+			if GameState.is_authority():
+				GameState.jump_to_day13()
+				get_tree().change_scene_to_file("res://scenes/day13_penthouse.tscn")
+				return JSON.stringify({"ok": true, "phase": "day13"})
+			return JSON.stringify({"ok": false, "error": "not authority"})
+		"grant_item":
+			var iid := str(d.get("id", str(parsed)))
+			if GameState.item_manager != null:
+				var e := GameState.item_manager.grant_item(iid)
+				return JSON.stringify({"ok": not e.is_empty(), "entry": e})
+			return JSON.stringify({"ok": false})
+		"use_item":
+			var iid := str(d.get("id", ""))
+			var res := Net.request_use_item(iid, d)
+			return JSON.stringify(res)
+		"shred":
+			var act := str(d.get("action", "sell"))
+			var part := str(d.get("part", "eye"))
+			var res := Net.request_shredder_action(act, part)
+			return JSON.stringify(res)
+		"set_bank":
+			if GameState.is_authority():
+				GameState.bank = maxi(0, int(d.get("amount", int(str(parsed)) if str(parsed).is_valid_int() else 1000)))
+				GameState.state_changed.emit()
+				return JSON.stringify({"ok": true, "bank": GameState.bank})
+			return JSON.stringify({"ok": false})
 		"end_day":
 			if GameState.is_authority():
 				var s := GameState.settle_day("timer")
@@ -128,6 +163,7 @@ func _dispatch_debug(args: Array) -> String:
 				"role": GameState.network_role,
 				"phase": GameState.phase,
 				"day": GameState.day,
+				"floor": GameState.floor_num,
 				"daySeed": GameState.day_seed,
 				"bank": GameState.bank,
 				"quota": GameState.quota,
@@ -138,6 +174,8 @@ func _dispatch_debug(args: Array) -> String:
 				"roomCode": GameState.room_code,
 				"checksum": GameState.get_checksum(),
 				"machines": GameState.machines,
+				"inventory": GameState.item_manager.inventory if GameState.item_manager != null else [],
+				"bodyParts": GameState.body_effects.to_dict() if GameState.body_effects != null else {},
 				"playerStats": GameState.player_stats,
 				"lastSummary": GameState.last_summary,
 				"playerCount": maxi(1, GameState.players.size()),
@@ -151,6 +189,7 @@ func _cmd_goto(target: String) -> String:
 		"lobby": "res://scenes/lobby.tscn",
 		"elevator": "res://scenes/elevator.tscn",
 		"casino": "res://scenes/casino_floor.tscn",
+		"day13": "res://scenes/day13_penthouse.tscn",
 	}
 	if not scene_map.has(target):
 		return JSON.stringify({"ok": false, "error": "unknown scene: " + target})

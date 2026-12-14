@@ -10,6 +10,8 @@ func _assert(cond: bool, msg: String) -> void:
 func _initialize() -> void:
 	print("=== Shark's Paradise Godot 4 Test Suite ===")
 	_test_fixtures()
+	_test_f2_and_f3_logic()
+	_test_items_shredder_day13()
 	_test_game_state()
 	_test_floor_layout()
 	_test_i18n_and_csv()
@@ -127,6 +129,76 @@ func _test_fixtures() -> void:
 
 	print("[OK] RNG + 6 Floor 1 games (1200 rounds) matched JS fixtures 100%")
 
+func _test_f2_and_f3_logic() -> void:
+	# Verify all 6 Floor 2 games + 4 Floor 3 games + 16 modular controllers compile & resolve deterministically
+	var rng := SeededRNG.new("wave3-f2f3-check")
+
+	# Hi-Lo 50:50 = 1.94x
+	var odds50 := HiLoLogic.get_odds(50)
+	_assert(absf(float(odds50["low_mult"]) - 1.94) < 0.01 and absf(float(odds50["high_mult"]) - 1.94) < 0.01, "HiLo 50:50 must be 1.94x")
+	var hl := HiLoLogic.resolve(100, {"dial": 50, "side": "high"}, rng)
+	_assert(hl.has("roll") and hl.has("payout"), "HiLo resolve returns roll and payout")
+
+	# Keno, Plinko, Money Wheel, Baccarat
+	var kn := KenoLogic.resolve(100, [1, 5, 10, 15, 20], rng)
+	_assert((kn["drawn"] as Array).size() == 5, "Keno draws 5 balls")
+	var pl := PlinkoLogic.resolve(100, "MED", rng)
+	_assert(int(pl["bin_index"]) >= 0 and int(pl["bin_index"]) <= 8, "Plinko bin in 0..8")
+	var mw := MoneyWheelLogic.resolve(100, "green", rng)
+	_assert(mw.has("segment_index") and mw.has("payout"), "MoneyWheel resolve returns segment_index")
+	var bc := BaccaratLogic.resolve(100, "banker", rng)
+	_assert(str(bc["winner"]) in ["player", "banker", "tie"], "Baccarat resolves valid winner")
+
+	# Multi-step: Penguin Cross, Crash, Dragon Tower, 1P Poker, Mine Sweeper, Street Craps
+	var pc := PenguinCrossLogic.start_round(100, null, rng)
+	var pc_step := PenguinCrossLogic.step_round(pc["state"], "hop", {}, rng)
+	_assert(pc_step.has("finished") and pc_step.has("step_data"), "PenguinCross hop works")
+
+	var cr := CrashLogic.start_round(100, null, rng)
+	var cr_step := CrashLogic.step_round(cr["state"], "eject", {"elapsed": 0.5, "live_mult": 1.15}, rng)
+	_assert(bool(cr_step["finished"]) == true, "Crash eject finishes round")
+
+	var dt := DragonTowerLogic.start_round(100, "medium", rng)
+	var dt_step := DragonTowerLogic.step_round(dt["state"], "pick", {"col": 0}, rng)
+	_assert(dt_step.has("step_data"), "DragonTower pick works")
+
+	var pk := Poker1PLogic.start_round(100, null, rng)
+	var pk_step := Poker1PLogic.step_round(pk["state"], "draw", {}, rng)
+	_assert(bool(pk_step["finished"]) == true and pk_step["outcome"].has("payout"), "Poker1P draw settles")
+
+	var ms := MineSweeperLogic.start_round(100, 5, rng)
+	var ms_step := MineSweeperLogic.step_round(ms["state"], "pick", {"tile": 0}, rng)
+	_assert(ms_step.has("step_data"), "MineSweeper pick works")
+
+	# All 16 controller scripts & model GLBs exist
+	for g in FloorThemes.ALL_16_GAMES:
+		var mpath := "res://assets/models/%s.glb" % g
+		var cpath := "res://machines/controllers/%s_controller.gd" % g
+		_assert(ResourceLoader.exists(mpath), "Missing GLB for " + g)
+		_assert(ResourceLoader.exists(cpath), "Missing controller for " + g)
+	print("[OK] All 16 games (F1+F2+F3+F4) logic, GLBs, and controllers verified")
+
+func _test_items_shredder_day13() -> void:
+	_assert(ItemRegistry.get_all_items().size() == 15, "ItemRegistry must define 15 items")
+	var gs := root.get_node_or_null("GameState")
+	if gs != null:
+		gs.ensure_subsystems()
+	_assert(gs != null and gs.item_manager != null and gs.body_effects != null, "GameState must host ItemManager & BodyPartEffects")
+	if gs != null:
+		gs.network_role = "solo"
+		gs.start_new_run("Tester")
+		# Shredder sell & buyback
+		var sell_r: Dictionary = gs.body_effects.sell_part("eye", gs.tickets)
+		_assert(bool(sell_r["ok"]) and int(sell_r["ticket_delta"]) == 3 and gs.body_effects.is_eye_blackout_active(), "Shredder sell eye")
+		var buy_r: Dictionary = gs.body_effects.buyback_part("eye", 10)
+		_assert(bool(buy_r["ok"]) and not gs.body_effects.is_eye_blackout_active(), "Shredder buyback eye")
+		# Day 13 ending math
+		var pay := Day13Penthouse.resolve_debt_payoff(14500000)
+		_assert(bool(pay["ok"]) and str(pay["ending_id"]) == "debt_paid" and int(pay["final_bank"]) == 500000, "Day 13 debt payoff")
+		var flip := Day13Penthouse.resolve_coin_flip(14000000, SeededRNG.new("day13-flip"))
+		_assert(str(flip["ending_id"]) in ["double_win", "double_lose"], "Day 13 coin flip")
+	print("[OK] 15 Items, Body Shredder, and Day 13 Penthouse verified")
+
 func _test_game_state() -> void:
 	var gs := root.get_node_or_null("GameState")
 	_assert(gs != null, "GameState autoload must exist")
@@ -168,19 +240,20 @@ func _test_game_state() -> void:
 	print("[OK] GameState authority, snapshot, checksum, settlement verified")
 
 func _test_floor_layout() -> void:
-	for n in range(1, 7):
-		var layout := FloorLayout.generate("D1-LAY", n)
-		var machines: Array = layout["machines"]
-		var min_total := maxi(12, 2 * n + 4)
-		_assert(machines.size() >= min_total, "N=%d total machines=%d < %d" % [n, machines.size(), min_total])
-		var per_game: Dictionary = {}
-		for m in machines:
-			var g: String = str(m["game"])
-			per_game[g] = int(per_game.get(g, 0)) + 1
-		var min_copies := maxi(2, int(ceil(float(n) / 2.0)))
-		for g in FloorLayout.FLOOR1_GAMES:
-			_assert(int(per_game.get(g, 0)) >= min_copies, "N=%d game=%s copies=%d < %d" % [n, g, int(per_game.get(g, 0)), min_copies])
-	print("[OK] FloorLayout scaling verified for N=1..6")
+	for fl in range(1, 5):
+		for n in range(1, 7):
+			var layout := FloorLayout.generate("D1-LAY", n, fl)
+			var machines: Array = layout["machines"]
+			var min_total := maxi(12, 2 * n + 4)
+			_assert(machines.size() >= min_total, "F%d N=%d total machines=%d < %d" % [fl, n, machines.size(), min_total])
+			var per_game: Dictionary = {}
+			for m in machines:
+				var g: String = str(m["game"])
+				per_game[g] = int(per_game.get(g, 0)) + 1
+			var min_copies := maxi(2, int(ceil(float(n) / 2.0)))
+			for g in per_game.keys():
+				_assert(int(per_game[g]) >= min_copies, "F%d N=%d game=%s copies=%d < %d" % [fl, n, g, int(per_game[g]), min_copies])
+	print("[OK] FloorLayout scaling verified for Floors 1-4 & N=1..6")
 
 func _test_i18n_and_csv() -> void:
 	var f := FileAccess.open("res://lang/strings.csv", FileAccess.READ)

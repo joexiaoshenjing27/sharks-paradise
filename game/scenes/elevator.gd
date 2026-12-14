@@ -2,15 +2,27 @@ extends Node3D
 
 var player: PlayerController
 var hud: GameHUD
+var props_ctrl: LobbyPropsController
 var _door_l: Node3D
 var _door_r: Node3D
+var _floor_sign: Label3D
 var _remote_avatars: Dictionary = {}
 
 func _ready() -> void:
 	GameState.phase = "elevator"
+	props_ctrl = LobbyPropsController.new()
+	props_ctrl.name = "ElevatorPropsController"
+	for iid in GameState.purchased_for_elevator:
+		props_ctrl.purchased_for_elevator.append(str(iid))
+	props_ctrl.sketchy_collected = GameState.sketchy_collected
+	add_child(props_ctrl)
+	props_ctrl.sketchy_delivered.connect(_on_sketchy_delivered)
+	props_ctrl.toast_requested.connect(func(msg: String): if hud != null: hud.show_toast(msg))
+
 	_build_environment()
 	_build_cabin()
 	_spawn_player_and_hud()
+	I18n.locale_changed.connect(func(_l): _refresh_floor_sign())
 	if Net.has_signal("remote_pose_received"):
 		Net.remote_pose_received.connect(_on_remote_pose)
 	if Net.has_signal("players_changed"):
@@ -49,6 +61,17 @@ func _build_cabin() -> void:
 				_animate_doors_open()
 				Net.request_travel_ready("elevator_exit")
 			)
+		var fsa := elev.find_child("FloorSignAnchor", true, false) as Node3D
+		if fsa != null:
+			_floor_sign = Label3D.new()
+			_floor_sign.font = UiFonts.main_font()
+			_floor_sign.font_size = 44
+			_floor_sign.pixel_size = 0.0032
+			_floor_sign.modulate = Color("#FFD23F")
+			_floor_sign.outline_size = 4
+			_floor_sign.outline_modulate = Color("#0F0C18")
+			fsa.add_child(_floor_sign)
+			_refresh_floor_sign()
 
 	# Physics floor & walls
 	var sb := StaticBody3D.new()
@@ -65,20 +88,29 @@ func _build_cabin() -> void:
 		sb.add_child(cs)
 	add_child(sb)
 
-	# Sketchy Guy puppet NPC
+	# Sketchy Guy puppet NPC (delivers lobby purchases!)
 	var p_sc: PackedScene = load("res://characters/puppet.tscn")
 	if p_sc != null:
 		var sg := p_sc.instantiate() as PuppetAvatar
 		sg.position = Vector3(-1.35, 0.0, -1.15)
 		sg.rotation.y = 0.65
-		sg.body_color = Color("#7C3AED")
+		sg.body_color = Color("#B794F4")
 		sg.hat_id = "beanie"
+		sg.outfit_id = "cloak_cape"
+		sg.accessory_id = "shades"
 		sg.set_display_name(tr("elevator.sketchy"))
 		add_child(sg)
-		InteractProxy.attach(sg, Vector3(0.9, 1.9, 0.9), "elevator.sketchy", func(_p):
-			Audio.play_sfx("key_click")
-			if hud != null: hud.show_toast("%s — %s" % [tr("elevator.sketchy"), tr("hud.coming_soon")])
-		)
+		props_ctrl.wire_sketchy_guy(sg, GameState.item_manager)
+
+func _on_sketchy_delivered(_delivered: Array) -> void:
+	GameState.purchased_for_elevator.clear()
+	GameState.sketchy_collected = true
+	GameState.state_changed.emit()
+
+func _refresh_floor_sign() -> void:
+	if _floor_sign != null:
+		var fc := Config.get_floor_config(GameState.floor_num)
+		_floor_sign.text = "%s %d — %s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]
 
 func _animate_doors_open() -> void:
 	if _door_l != null and _door_r != null:
@@ -119,7 +151,16 @@ func _sync_remote_avatars() -> void:
 			add_child(av)
 			_remote_avatars[pid] = av
 		av.set_display_name(str(pinfo.get("name", "Player")))
-		av.apply_appearance(Color(str(pinfo.get("color", "#4CC9F0"))), str(pinfo.get("hat", "none")))
+		av.apply_cosmetics(
+			Color(str(pinfo.get("color", "#6BC5F2"))),
+			str(pinfo.get("hat", "none")),
+			str(pinfo.get("outfit", "none")),
+			str(pinfo.get("accessory", "none")),
+			str(pinfo.get("neck_accessory", "none"))
+		)
+		var bp: Dictionary = pinfo.get("body_parts", {})
+		if not bp.is_empty():
+			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "")) == "elevator"
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:

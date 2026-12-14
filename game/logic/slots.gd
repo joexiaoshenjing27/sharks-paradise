@@ -54,3 +54,6 @@ static func stop_index_from_reel_x(rot_x: float) -> int:
 	var step: float = TAU / float(REEL_STOP_IDS.size())
 	var norm: float = fposmod(rot_x, TAU)
 	return int(floor(norm / step)) % REEL_STOP_IDS.size()
+
+static func resolve(wager: int, _choice: Variant, rng: SeededRNG) -> Dictionary:
+	return resolve_spin(wager, rng)

@@ -16,6 +16,7 @@ var mouse_sensitivity: float = 0.0024
 var invert_y: bool = false
 var held_item_type: String = ""
 var held_item_scene: String = ""
+var held_item_uid: String = ""
 
 var _head: Node3D
 var _camera: Camera3D
@@ -24,6 +25,7 @@ var _hands: ViewmodelHands
 var _pitch: float = 0.0
 var _jumps_left: int = 2
 var _hovered_node: Node = null
+var _dragging_proxy: InteractProxy = null
 var _pose_send_accum: float = 0.0
 
 func _ready() -> void:
@@ -54,10 +56,19 @@ func _is_blocked() -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_blocked():
+		_dragging_proxy = null
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			_dragging_proxy = null
+			return
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+			return
+		if _hovered_node is InteractProxy and (_hovered_node as InteractProxy).is_draggable():
+			_dragging_proxy = _hovered_node as InteractProxy
+			if _ray != null and _ray.is_colliding():
+				_dragging_proxy.drag_to_world(_ray.get_collision_point())
 			return
 		_try_interact_or_use()
 	elif event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
@@ -66,12 +77,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		var dy := mm.relative.y * mouse_sensitivity * (1.0 if invert_y else -1.0)
 		_pitch = clampf(_pitch + dy, -1.42, 1.42)
 		_head.rotation.x = _pitch
+		if _hands != null and _hands.has_method("add_look_sway"):
+			_hands.add_look_sway(mm.relative)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
 		if k.keycode == KEY_E:
 			_try_interact_or_use()
 		elif k.keycode == KEY_Q:
 			drop_held_item()
+		elif k.keycode == KEY_F:
+			_use_held_active_item()
+		elif k.keycode >= KEY_1 and k.keycode <= KEY_5:
+			_equip_hotbar_slot(k.keycode - KEY_1)
 
 func _physics_process(delta: float) -> void:
 	var blocked := _is_blocked()
@@ -87,17 +104,26 @@ func _physics_process(delta: float) -> void:
 		input_dir = input_dir.normalized()
 		crouching = Input.is_key_pressed(KEY_CTRL)
 		sprinting = Input.is_key_pressed(KEY_SHIFT) and not crouching
+		if GameState.item_manager != null:
+			GameState.item_manager.set_mic_hum_boost(Input.is_key_pressed(KEY_V))
 
 	if is_on_floor():
 		_jumps_left = 2
 	else:
 		velocity.y -= GRAVITY * delta
 
-	if not blocked and Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
+	var can_jump_now := true
+	if GameState.body_effects != null:
+		can_jump_now = GameState.body_effects.can_jump()
+
+	if not blocked and can_jump_now and Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
 		velocity.y = JUMP_VEL
 		_jumps_left -= 1
 
 	var target_speed := CROUCH_SPEED if crouching else (SPRINT_SPEED if sprinting else WALK_SPEED)
+	if GameState.body_effects != null:
+		target_speed = GameState.body_effects.get_move_speed(sprinting, crouching)
+
 	var wish := (global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y))
 	wish.y = 0.0
 	if wish.length() > 0.001:
@@ -111,13 +137,24 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var eye_target := CROUCH_EYE_Y if crouching else STAND_EYE_Y
+	if GameState.body_effects != null:
+		eye_target = GameState.body_effects.get_eye_height(crouching)
 	_head.position.y = lerpf(_head.position.y, eye_target, minf(1.0, delta * 12.0))
+
+	# Drink camera roll wobble
+	if _camera != null and GameState.item_manager != null:
+		var target_roll := GameState.item_manager.get_drunk_roll()
+		_camera.rotation.z = lerpf(_camera.rotation.z, target_roll, minf(1.0, delta * 8.0))
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	if _hands != null:
 		_hands.update_motion(delta, horiz_speed, is_on_floor())
 
 	_update_hover(blocked)
+
+	# Continuous drag on Hi-Lo slider disc while LMB held
+	if not blocked and _dragging_proxy != null and is_instance_valid(_dragging_proxy) and _ray != null and _ray.is_colliding():
+		_dragging_proxy.drag_to_world(_ray.get_collision_point())
 
 	# 15 Hz pose broadcast in multiplayer
 	_pose_send_accum += delta
@@ -153,20 +190,79 @@ func _find_interactable(node: Object) -> Node:
 	return null
 
 func _try_interact_or_use() -> void:
-	if _hands != null:
-		_hands.trigger_poke()
 	if _hovered_node != null and _hovered_node.has_method("interact"):
+		if _hands != null:
+			_hands.trigger_poke()
 		_hovered_node.call("interact", self)
 		return
-	# Throw basketball if holding one
 	if held_item_type == "basketball":
 		_throw_basketball()
+	elif held_item_type == "bat":
+		_swing_bat()
+	elif held_item_type.begins_with("item:"):
+		_use_held_active_item()
+	elif _hands != null:
+		_hands.trigger_poke()
+
+func _equip_hotbar_slot(slot_idx: int) -> void:
+	if GameState.item_manager == null:
+		return
+	var actives := GameState.item_manager.get_active_items()
+	if slot_idx < 0 or slot_idx >= actives.size():
+		return
+	var entry: Dictionary = actives[slot_idx]
+	var iid := str(entry["id"])
+	var def := ItemRegistry.get_item(iid)
+	held_item_uid = str(entry["uid"])
+	pickup_item("item:" + iid, str(def.get("model_path", "")))
+
+func _use_held_active_item() -> void:
+	if not held_item_type.begins_with("item:") or GameState.item_manager == null:
+		return
+	var iid := held_item_type.substr(5)
+	var ctx := {
+		"uid": held_item_uid,
+		"player_pos": global_position,
+	}
+	var cur := get_tree().current_scene
+	if cur != null and cur.has_method("find_nearest_machine_id"):
+		ctx["machine_id"] = str(cur.call("find_nearest_machine_id", global_position, float(ItemRegistry.TUNING["taser_range_m"])))
+	if _hands != null and _hands.has_method("trigger_use_item"):
+		_hands.trigger_use_item()
+	var res := Net.request_use_item(iid, ctx)
+	if bool(res.get("ok", false)):
+		Audio.play_sfx("win")
+		if bool(res.get("consumed", false)):
+			held_item_type = ""
+			held_item_scene = ""
+			held_item_uid = ""
+			if _hands != null:
+				_hands.set_held_item("", "")
+	elif res.has("error_key"):
+		Audio.play_sfx("lose")
+		var hud := cur.find_child("GameHUD", true, false) if cur != null else null
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", tr(str(res["error_key"])))
+
+func _swing_bat() -> void:
+	if _hands != null and _hands.has_method("trigger_swing"):
+		_hands.trigger_swing()
+	Audio.play_sfx("btn_press", 0.15)
+	var cur := get_tree().current_scene
+	if cur != null and cur.has_method("on_player_bat_swing"):
+		var forward := -_camera.global_transform.basis.z
+		cur.call("on_player_bat_swing", _camera.global_position, forward)
 
 func pickup_item(item_type: String, visual_path: String) -> void:
 	held_item_type = item_type
 	held_item_scene = visual_path
 	if _hands != null:
-		_hands.set_held_item(item_type, visual_path)
+		var clean_id := item_type
+		if clean_id.begins_with("shop_item:"):
+			clean_id = clean_id.substr(10)
+		elif clean_id.begins_with("item:"):
+			clean_id = clean_id.substr(5)
+		_hands.set_held_item(clean_id, visual_path)
 	Audio.play_sfx("btn_press")
 
 func drop_held_item() -> void:
@@ -175,9 +271,17 @@ func drop_held_item() -> void:
 	var drop_type := held_item_type
 	held_item_type = ""
 	held_item_scene = ""
+	held_item_uid = ""
 	if _hands != null:
 		_hands.set_held_item("", "")
 	var cur := get_tree().current_scene
+	if drop_type.begins_with("shop_item:"):
+		if cur != null and cur.has_method("on_player_drop_shop_item"):
+			cur.call("on_player_drop_shop_item", self)
+		return
+	if drop_type.begins_with("item:"):
+		Audio.play_sfx("key_click")
+		return
 	if cur != null and cur.has_method("spawn_dropped_item"):
 		var drop_pos := _camera.global_position + (-_camera.global_transform.basis.z * 1.2)
 		cur.call("spawn_dropped_item", drop_type, drop_pos, Vector3.ZERO)
@@ -191,5 +295,5 @@ func _throw_basketball() -> void:
 	if cur != null and cur.has_method("spawn_dropped_item"):
 		var forward := -_camera.global_transform.basis.z
 		var drop_pos := _camera.global_position + forward * 1.0
-		cur.call("spawn_dropped_item", "basketball", drop_pos, forward * 11.5 + Vector3(0.0, 3.8, 0.0))
+		cur.call("spawn_dropped_item", "basketball", drop_pos, forward * 12.5 + Vector3(0.0, 4.2, 0.0))
 	Audio.play_sfx("btn_press", 0.1)

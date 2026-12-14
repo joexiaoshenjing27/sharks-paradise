@@ -2,12 +2,19 @@ extends Node3D
 
 var player: PlayerController
 var hud: GameHUD
+var props_ctrl: LobbyPropsController
 var _limo_sign: Label3D
 var _remote_avatars: Dictionary = {}
 var _ring_timer: float = 0.0
 
 func _ready() -> void:
 	GameState.phase = "lobby"
+	props_ctrl = LobbyPropsController.new()
+	props_ctrl.name = "LobbyPropsController"
+	add_child(props_ctrl)
+	props_ctrl.checkout_completed.connect(_on_checkout_completed)
+	props_ctrl.toast_requested.connect(func(msg: String): if hud != null: hud.show_toast(msg))
+
 	_build_environment()
 	_build_ground_and_scenery()
 	_build_interactables()
@@ -49,7 +56,6 @@ func _build_environment() -> void:
 	add_child(sun)
 
 func _build_ground_and_scenery() -> void:
-	# Ground plane + physics floor
 	var ground := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new(); bs.size = Vector3(80, 0.5, 80)
@@ -63,7 +69,6 @@ func _build_ground_and_scenery() -> void:
 	ground.add_child(gm)
 	add_child(ground)
 
-	# Asphalt road strip
 	var road := MeshInstance3D.new()
 	var rm := BoxMesh.new(); rm.size = Vector3(44, 0.04, 6.2)
 	road.mesh = rm; road.position = Vector3(0, 0.02, -9.0)
@@ -71,21 +76,18 @@ func _build_ground_and_scenery() -> void:
 	road.material_override = rmat
 	add_child(road)
 
-	# 3 Houses with distinct cartoon colors
 	var h_sc: PackedScene = load("res://assets/models/house.glb")
 	if h_sc != null:
-		var specs := [
-			[Vector3(-16, 0, -17), 0.0, Color("#F5D0A9")],
-			[Vector3(0, 0, -18), 0.0, Color("#AED9E0")],
-			[Vector3(16, 0, -17), 0.0, Color("#F9C6C9")],
-		]
-		for sp in specs:
+		for sp in [
+			[Vector3(-16, 0, -17), 0.0],
+			[Vector3(0, 0, -18), 0.0],
+			[Vector3(16, 0, -17), 0.0],
+		]:
 			var h := h_sc.instantiate()
 			h.position = sp[0]
 			h.rotation.y = sp[1]
 			add_child(h)
 
-	# Trees around perimeter
 	var t_sc: PackedScene = load("res://assets/models/tree.glb")
 	if t_sc != null:
 		for pos in [
@@ -97,7 +99,6 @@ func _build_ground_and_scenery() -> void:
 			tr_n.position = pos
 			add_child(tr_n)
 
-	# Batched perimeter fence posts via MultiMeshInstance3D (1 draw call!)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var post_mesh := BoxMesh.new(); post_mesh.size = Vector3(0.24, 1.35, 0.24)
@@ -117,7 +118,6 @@ func _build_ground_and_scenery() -> void:
 	mmi.multimesh = mm
 	add_child(mmi)
 
-	# Centerpiece Shark Fountain
 	var sf_sc: PackedScene = load("res://assets/models/shark_fountain.glb")
 	if sf_sc != null:
 		var sf := sf_sc.instantiate()
@@ -137,28 +137,37 @@ func _build_interactables() -> void:
 			if hud != null: hud.open_modal("phone")
 		)
 
-	# 2. Item Trailer ("Coming soon")
+	# 2. Item Trailer (physical shelf -> checkout box -> BUY / REROLL)
 	var it_sc: PackedScene = load("res://assets/models/item_trailer.glb")
 	if it_sc != null:
-		var it := it_sc.instantiate()
+		var it := it_sc.instantiate() as Node3D
 		it.position = Vector3(-10.5, 0, 7.5)
 		it.rotation.y = 0.5
 		add_child(it)
-		InteractProxy.attach(it, Vector3(5.6, 2.5, 2.8), "lobby.trailer", func(_p):
-			Audio.play_sfx("key_click")
-			if hud != null: hud.show_toast("%s — %s" % [tr("lobby.trailer"), tr("hud.coming_soon")])
+		props_ctrl.wire_item_trailer(
+			it,
+			GameState.day_seed if not GameState.day_seed.is_empty() else "D1-SHOP",
+			func(): return GameState.tickets,
+			func(delta: int, reason: String):
+				if GameState.is_authority():
+					GameState.add_tickets(delta, reason)
 		)
 
-	# 3. Body Shredder ("Coming soon")
+	# 3. Body Shredder (Eye / Mouth / Body for Tickets)
 	var bs_sc: PackedScene = load("res://assets/models/body_shredder.glb")
 	if bs_sc != null:
-		var bs := bs_sc.instantiate()
+		var bs := bs_sc.instantiate() as Node3D
 		bs.position = Vector3(9.5, 0, 2.0)
 		bs.rotation.y = -0.6
 		add_child(bs)
-		InteractProxy.attach(bs, Vector3(2.1, 2.0, 1.7), "lobby.shredder", func(_p):
-			Audio.play_sfx("key_click")
-			if hud != null: hud.show_toast("%s — %s" % [tr("lobby.shredder"), tr("hud.coming_soon")])
+		props_ctrl.wire_body_shredder(
+			bs,
+			GameState.body_effects,
+			func(): return GameState.tickets,
+			func(delta: int, reason: String):
+				if GameState.is_authority():
+					GameState.add_tickets(delta, reason)
+				Net.send_appearance_update()
 		)
 
 	# 4. Wardrobe
@@ -173,17 +182,29 @@ func _build_interactables() -> void:
 			if hud != null: hud.open_modal("wardrobe")
 		)
 
-	# 5. Basketball Hoop + Basketball + Baseball Bat
+	# 5. Basketball Hoop + Basketball + Baseball Bat + Test Buddy
 	var hoop_sc: PackedScene = load("res://assets/models/hoop.glb")
 	if hoop_sc != null:
-		var hoop := hoop_sc.instantiate()
+		var hoop := hoop_sc.instantiate() as Node3D
 		hoop.position = Vector3(-1.5, 0, 13.5)
 		hoop.rotation.y = PI
 		add_child(hoop)
+		props_ctrl.wire_basketball_hoop(hoop, Vector3(-1.5, 0.4, 9.5), func(pos: Vector3):
+			spawn_dropped_item("basketball", pos, Vector3.ZERO)
+		)
 	spawn_dropped_item("basketball", Vector3(-1.5, 0.4, 9.5), Vector3.ZERO)
 	spawn_dropped_item("bat", Vector3(2.8, 0.5, 7.5), Vector3.ZERO)
 
-	# 6. Jeff's Limo (group departure!)
+	if ResourceLoader.exists("res://assets/models/test_buddy.glb"):
+		var tb_sc: PackedScene = load("res://assets/models/test_buddy.glb")
+		if tb_sc != null:
+			var tb := tb_sc.instantiate() as Node3D
+			tb.position = Vector3(4.2, 0.0, 7.8)
+			tb.rotation.y = -0.6
+			add_child(tb)
+			props_ctrl.wire_test_buddy(tb)
+
+	# 6. Jeff's Limo (group departure)
 	var limo_sc: PackedScene = load("res://assets/models/limo.glb")
 	if limo_sc != null:
 		var limo := limo_sc.instantiate()
@@ -206,6 +227,20 @@ func _build_interactables() -> void:
 			_limo_sign.text = tr("lobby.limo")
 			sa.add_child(_limo_sign)
 
+func _on_checkout_completed(item_ids: Array, _total_cost: int) -> void:
+	for iid in item_ids:
+		GameState.purchased_for_elevator.append(str(iid))
+	GameState.sketchy_collected = false
+	GameState.state_changed.emit()
+
+func on_player_drop_shop_item(p: Node) -> void:
+	if props_ctrl != null:
+		props_ctrl.return_held_shop_item(p)
+
+func on_player_bat_swing(origin: Vector3, forward: Vector3) -> void:
+	if props_ctrl != null:
+		props_ctrl.try_bat_whack(origin, forward)
+
 func spawn_dropped_item(item_type: String, pos: Vector3, impulse: Vector3) -> void:
 	var model_path := "res://assets/models/basketball.glb" if item_type == "basketball" else "res://assets/models/bat.glb"
 	var lkey := "lobby.basketball" if item_type == "basketball" else "lobby.bat"
@@ -225,6 +260,8 @@ func spawn_dropped_item(item_type: String, pos: Vector3, impulse: Vector3) -> vo
 			rb.queue_free()
 	)
 	add_child(rb)
+	if item_type == "basketball" and props_ctrl != null:
+		props_ctrl.track_basketball(rb)
 	if impulse.length() > 0.01:
 		rb.apply_central_impulse(impulse)
 
@@ -275,7 +312,16 @@ func _sync_remote_avatars() -> void:
 			add_child(av)
 			_remote_avatars[pid] = av
 		av.set_display_name(str(pinfo.get("name", "Player")))
-		av.apply_appearance(Color(str(pinfo.get("color", "#4CC9F0"))), str(pinfo.get("hat", "none")))
+		av.apply_cosmetics(
+			Color(str(pinfo.get("color", "#6BC5F2"))),
+			str(pinfo.get("hat", "none")),
+			str(pinfo.get("outfit", "none")),
+			str(pinfo.get("accessory", "none")),
+			str(pinfo.get("neck_accessory", "none"))
+		)
+		var bp: Dictionary = pinfo.get("body_parts", {})
+		if not bp.is_empty():
+			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "lobby")) == "lobby"
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:

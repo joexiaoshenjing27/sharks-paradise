@@ -1,6 +1,7 @@
 extends Node
 
 signal state_changed
+signal appearance_changed
 signal bank_changed(bank: int, tickets: int, delta: int, reason: String, by_player: String)
 signal phase_changed(new_phase: String)
 signal machine_state_changed(machine_id: String, mstate: Dictionary)
@@ -11,12 +12,19 @@ var local_peer_id: int = 1
 var local_player_name: String = "Player"
 var local_color_hex: String = "#EFA3B4"
 var local_hat: String = "none"
+var local_outfit: String = "none"
+var local_accessory: String = "none"
+var local_neck_accessory: String = "none"
 var room_code: String = ""
 var ui_modal_open: bool = false
 var quality_preset: String = "medium" # low | medium | high
 
+# Persistent subsystems (survive scene changes)
+var item_manager: ItemManager = null
+var body_effects: BodyPartEffects = null
+
 # Host-owned shared state
-var phase: String = "main_menu" # main_menu | lobby | elevator | casino | summary | punishment
+var phase: String = "main_menu" # main_menu | lobby | elevator | casino | summary | punishment | day13
 var day: int = 1
 var floor_num: int = 1
 var day_seed: String = ""
@@ -28,15 +36,43 @@ var timer_remaining: float = 300.0
 var timer_running: bool = false
 var phone_answered: bool = false
 var challenge: Dictionary = {}
+var challenge_rerolls: int = 0
+var shop_stock: Array = []
+var shop_rerolls: int = 0
+var purchased_for_elevator: Array = []
+var sketchy_collected: bool = false
+var taser_machines: Dictionary = {} # machine_id -> float mult
+var golden_chip_machine: String = ""
+var golden_chip_armed: bool = false
 var floor_layout: Dictionary = {}
 var machines: Dictionary = {} # machine_id -> { "saved_bet": int, "choice": Variant, "round_state": String }
-var player_stats: Dictionary = {} # player_id (String) -> { "name", "day_bets", "day_wagered", "day_won", "day_net", "run_bets", "run_wagered", "run_won", "run_net" }
-var players: Dictionary = {} # peer_id (int) -> { "id", "name", "color", "hat", "phase", "is_host" }
+var player_stats: Dictionary = {} # player_id (String) -> { ... }
+var players: Dictionary = {} # peer_id (int) -> { "id", "name", "color", "hat", "outfit", "accessory", "neck_accessory", "body_parts", "phase", "is_host" }
 var last_summary: Dictionary = {}
 var rules: Dictionary = {}
 
+# Daily challenge progress tracking (host-owned)
+var _win_streak: int = 0
+var _games_played_today: Dictionary = {}
+
 func _ready() -> void:
 	rules = Config.DEFAULT_RULES.duplicate(true)
+	ensure_subsystems()
+
+func ensure_subsystems() -> void:
+	if body_effects == null:
+		body_effects = BodyPartEffects.new()
+		body_effects.name = "BodyPartEffects"
+		add_child(body_effects)
+		body_effects.body_parts_changed.connect(func(_p): appearance_changed.emit(); state_changed.emit())
+	if item_manager == null:
+		item_manager = ItemManager.new()
+		item_manager.name = "ItemManager"
+		add_child(item_manager)
+		item_manager.configure("boot", body_effects, null)
+		item_manager.taser_applied.connect(_on_item_taser_applied)
+		item_manager.golden_chip_changed.connect(_on_item_golden_chip_changed)
+		item_manager.inventory_changed.connect(func(): state_changed.emit())
 
 func is_authority() -> bool:
 	return network_role != "guest"
@@ -47,9 +83,20 @@ func assert_authority(action_name: String) -> bool:
 	push_error("[AuthorityViolation] Guest attempted to mutate shared state via '%s'" % action_name)
 	return false
 
+func get_local_appearance() -> Dictionary:
+	return {
+		"color": local_color_hex,
+		"hat": local_hat,
+		"outfit": local_outfit,
+		"accessory": local_accessory,
+		"neck_accessory": local_neck_accessory,
+		"body_parts": body_effects.to_dict() if body_effects != null else {"eye": true, "mouth": true, "body": true},
+	}
+
 func start_new_run(player_name: String = "Player", custom_rules: Dictionary = {}) -> void:
 	if not assert_authority("start_new_run"):
 		return
+	ensure_subsystems()
 	local_player_name = player_name if not player_name.is_empty() else "Player"
 	rules = Config.DEFAULT_RULES.duplicate(true)
 	for k in custom_rules.keys():
@@ -65,10 +112,27 @@ func start_new_run(player_name: String = "Player", custom_rules: Dictionary = {}
 	timer_remaining = float(rules["timer_seconds"])
 	timer_running = false
 	phone_answered = false
+	challenge_rerolls = 0
+	shop_rerolls = 0
+	purchased_for_elevator = []
+	sketchy_collected = false
+	taser_machines = {}
+	golden_chip_machine = ""
+	golden_chip_armed = false
+	_win_streak = 0
+	_games_played_today = {}
 	last_summary = {}
 	player_stats = {}
 	_ensure_player_stats(str(local_peer_id), local_player_name)
+
+	if body_effects != null:
+		body_effects.reset_all_parts()
+	if item_manager != null:
+		item_manager.reset_run()
+		item_manager.configure(day_seed, body_effects, null)
+
 	_roll_daily_challenge()
+	_roll_shop_stock()
 	_rebuild_floor_layout_and_machines()
 	phase = "lobby"
 	phase_changed.emit(phase)
@@ -83,10 +147,24 @@ func answer_phone() -> bool:
 	state_changed.emit()
 	return true
 
+func reroll_challenge() -> bool:
+	if not assert_authority("reroll_challenge"):
+		return false
+	var cost: int = int(Config.CAMPAIGN.get("challenge_reroll_cost", 1))
+	if tickets < cost:
+		return false
+	tickets -= cost
+	challenge_rerolls += 1
+	_roll_daily_challenge()
+	bank_changed.emit(bank, tickets, 0, "challenge_reroll", local_player_name)
+	state_changed.emit()
+	return true
+
 func enter_elevator() -> void:
 	if not assert_authority("enter_elevator"):
 		return
 	phase = "elevator"
+	sketchy_collected = false
 	timer_running = false
 	phase_changed.emit(phase)
 	state_changed.emit()
@@ -95,11 +173,45 @@ func enter_casino() -> void:
 	if not assert_authority("enter_casino"):
 		return
 	day_start_bank = bank
+	taser_machines = {}
+	golden_chip_machine = ""
+	golden_chip_armed = false
+	_win_streak = 0
+	_games_played_today = {}
 	_reset_daily_player_stats()
 	_rebuild_floor_layout_and_machines()
+	if item_manager != null:
+		item_manager.reset_day_effects()
+		item_manager.configure(day_seed, body_effects, null)
 	timer_remaining = float(rules["timer_seconds"])
 	timer_running = bool(rules["timer_enabled"])
 	phase = "casino"
+	phase_changed.emit(phase)
+	state_changed.emit()
+
+func jump_to_floor(target_floor: int) -> void:
+	if not assert_authority("jump_to_floor"):
+		return
+	var fl := FloorThemes.clamp_floor(target_floor)
+	floor_num = fl
+	day = (fl - 1) * int(Config.CAMPAIGN["days_per_floor"]) + 1
+	quota = _compute_quota_for_day(day, 0)
+	day_seed = SeededRNG.generate_day_seed(day)
+	var fc := Config.get_floor_config(floor_num)
+	var min_b := int(fc["min_bet"])
+	if bank < min_b * 4:
+		bank = min_b * 10
+	enter_casino()
+
+func jump_to_day13() -> void:
+	if not assert_authority("jump_to_day13"):
+		return
+	day = int(Config.CAMPAIGN["final_day"])
+	floor_num = 4
+	timer_running = false
+	if bank < int(Config.CAMPAIGN["final_debt"]):
+		bank = int(Config.CAMPAIGN["final_debt"])
+	phase = "day13"
 	phase_changed.emit(phase)
 	state_changed.emit()
 
@@ -117,12 +229,21 @@ func add_tickets(delta: int, reason: String = "", by_player: String = "") -> voi
 	bank_changed.emit(bank, tickets, 0, reason, by_player)
 	state_changed.emit()
 
+func get_effective_max_bet(machine_id: String) -> int:
+	var fc := Config.get_floor_config(floor_num)
+	var base_max := int(fc["max_bet"])
+	if taser_machines.has(machine_id):
+		return int(round(float(base_max) * float(taser_machines[machine_id])))
+	if item_manager != null:
+		return item_manager.get_effective_max_bet(machine_id, base_max)
+	return base_max
+
 func set_machine_saved_bet(machine_id: String, amount: int) -> Dictionary:
 	if not assert_authority("set_machine_saved_bet"):
 		return {}
 	var fc: Dictionary = Config.get_floor_config(floor_num)
 	var min_bet: int = int(fc["min_bet"])
-	var max_bet: int = int(fc["max_bet"])
+	var max_bet: int = get_effective_max_bet(machine_id)
 	var clamped: int = clampi(amount, min_bet, max_bet)
 	var clamp_note := ""
 	if amount < min_bet:
@@ -176,6 +297,44 @@ func record_player_payout(player_id: String, player_name: String, payout: int) -
 	st["run_won"] = int(st["run_won"]) + payout
 	st["run_net"] = int(st["run_won"]) - int(st["run_wagered"])
 	player_stats[player_id] = st
+	state_changed.emit()
+
+func check_daily_challenge_progress(game_type: String, wager: int, payout: int) -> void:
+	if not is_authority() or challenge.is_empty() or bool(challenge.get("completed", false)):
+		return
+	var won := payout > wager
+	if won:
+		_win_streak += 1
+	elif payout < wager:
+		_win_streak = 0
+	_games_played_today[game_type] = true
+
+	var cid := str(challenge.get("id", ""))
+	var done := false
+	match cid:
+		"win_streak_3":
+			done = _win_streak >= 3
+		"high_roller":
+			done = won and wager >= 300
+		"variety_3":
+			done = _games_played_today.size() >= 3
+		"fast_clear":
+			done = bank >= quota and timer_remaining >= 120.0
+	if done:
+		challenge["completed"] = true
+		add_tickets(int(challenge.get("reward_tickets", 2)), "challenge")
+
+func apply_time_machine_rewind(snap: Dictionary) -> void:
+	if not assert_authority("apply_time_machine_rewind"):
+		return
+	if snap.is_empty():
+		return
+	var prev_bank := bank
+	bank = maxi(0, int(snap.get("bank", bank)))
+	timer_remaining = maxf(0.0, float(snap.get("timer_remaining", timer_remaining)))
+	if snap.has("player_stats") and typeof(snap["player_stats"]) == TYPE_DICTIONARY:
+		player_stats = (snap["player_stats"] as Dictionary).duplicate(true)
+	bank_changed.emit(bank, tickets, bank - prev_bank, "time_machine", local_player_name)
 	state_changed.emit()
 
 func tick_timer(delta: float) -> void:
@@ -246,13 +405,33 @@ func advance_next_day() -> void:
 		return
 	var carry_excess: int = int(last_summary.get("excess_amount", 0))
 	day += 1
-	floor_num = 1 # Phase 1 stays on Floor 1
+	if FloorThemes.is_penthouse_ending_day(day, bool(rules.get("endless_mode", false))):
+		floor_num = 4
+		timer_running = false
+		phase = "day13"
+		phase_changed.emit(phase)
+		state_changed.emit()
+		return
+
+	floor_num = FloorThemes.day_to_floor(day)
 	quota = _compute_quota_for_day(day, carry_excess)
 	day_seed = SeededRNG.generate_day_seed(day)
 	phone_answered = false
+	challenge_rerolls = 0
+	shop_rerolls = 0
+	sketchy_collected = false
+	taser_machines = {}
+	golden_chip_machine = ""
+	golden_chip_armed = false
+	_win_streak = 0
+	_games_played_today = {}
 	timer_remaining = float(rules["timer_seconds"])
 	timer_running = false
+	if item_manager != null:
+		item_manager.reset_day_effects()
+		item_manager.configure(day_seed, body_effects, null)
 	_roll_daily_challenge()
+	_roll_shop_stock()
 	_rebuild_floor_layout_and_machines()
 	phase = "lobby"
 	phase_changed.emit(phase)
@@ -293,6 +472,14 @@ func to_snapshot() -> Dictionary:
 		"timer_running": timer_running,
 		"phone_answered": phone_answered,
 		"challenge": challenge.duplicate(true),
+		"challenge_rerolls": challenge_rerolls,
+		"shop_stock": shop_stock.duplicate(true),
+		"shop_rerolls": shop_rerolls,
+		"purchased_for_elevator": purchased_for_elevator.duplicate(true),
+		"sketchy_collected": sketchy_collected,
+		"taser_machines": taser_machines.duplicate(true),
+		"golden_chip_machine": golden_chip_machine,
+		"golden_chip_armed": golden_chip_armed,
 		"floor_layout": floor_layout.duplicate(true),
 		"machines": machines.duplicate(true),
 		"player_stats": player_stats.duplicate(true),
@@ -315,8 +502,24 @@ func apply_snapshot(snap: Dictionary) -> bool:
 	timer_remaining = float(snap.get("timer_remaining", timer_remaining))
 	timer_running = bool(snap.get("timer_running", timer_running))
 	phone_answered = bool(snap.get("phone_answered", phone_answered))
+	challenge_rerolls = int(snap.get("challenge_rerolls", challenge_rerolls))
+	shop_rerolls = int(snap.get("shop_rerolls", shop_rerolls))
+	sketchy_collected = bool(snap.get("sketchy_collected", sketchy_collected))
+	golden_chip_machine = str(snap.get("golden_chip_machine", golden_chip_machine))
+	golden_chip_armed = bool(snap.get("golden_chip_armed", golden_chip_armed))
 	if snap.has("challenge"):
 		challenge = snap["challenge"].duplicate(true)
+	if snap.has("shop_stock"):
+		shop_stock = snap["shop_stock"].duplicate(true)
+	if snap.has("purchased_for_elevator"):
+		purchased_for_elevator = snap["purchased_for_elevator"].duplicate(true)
+	if snap.has("taser_machines"):
+		taser_machines = snap["taser_machines"].duplicate(true)
+		if item_manager != null:
+			item_manager.taser_machines = taser_machines.duplicate(true)
+	if item_manager != null:
+		item_manager.golden_chip_armed = golden_chip_armed
+		item_manager.golden_chip_machine = golden_chip_machine
 	if snap.has("floor_layout"):
 		floor_layout = snap["floor_layout"].duplicate(true)
 	if snap.has("machines"):
@@ -334,22 +537,49 @@ func apply_snapshot(snap: Dictionary) -> bool:
 		phase_changed.emit(phase)
 	return changed_scene
 
+func _on_item_taser_applied(mid: String, mult: float) -> void:
+	taser_machines[mid] = mult
+	var m := _ensure_machine(mid)
+	m["taser_mult"] = mult
+	machines[mid] = m
+	machine_state_changed.emit(mid, m)
+	state_changed.emit()
+
+func _on_item_golden_chip_changed(mid: String, armed: bool) -> void:
+	golden_chip_armed = armed
+	golden_chip_machine = mid if armed else ""
+	if not mid.is_empty():
+		var m := _ensure_machine(mid)
+		m["golden_chip"] = armed
+		machines[mid] = m
+		machine_state_changed.emit(mid, m)
+	state_changed.emit()
+
 func _compute_quota_for_day(day_num: int, carry_excess: int) -> int:
 	var quotas: Array = Config.CAMPAIGN["base_quotas"]
-	var idx: int = clampi(day_num - 1, 0, quotas.size() - 1)
-	var base_q: float = float(quotas[idx])
+	var base_q: float = 0.0
+	if day_num <= quotas.size():
+		base_q = float(quotas[maxi(0, day_num - 1)])
+	else:
+		var last_q := float(quotas[quotas.size() - 1])
+		base_q = last_q * pow(float(Config.CAMPAIGN["endless_growth_mult"]), float(day_num - quotas.size()))
 	var diff_key: String = str(rules.get("difficulty", "normal"))
 	var diff_mult: float = float(Config.DIFFICULTIES.get(diff_key, {"quota_growth_mult": 1.0})["quota_growth_mult"])
 	var carry: float = float(carry_excess) * float(Config.CAMPAIGN["excess_carry_factor"])
 	return int(round(base_q * diff_mult + carry))
 
 func _roll_daily_challenge() -> void:
-	var rng := SeededRNG.new(day_seed).fork("challenge")
+	var rng := SeededRNG.new("%s::challenge::%d" % [day_seed, challenge_rerolls])
 	challenge = rng.pick(Config.CHALLENGES).duplicate(true)
+	challenge["completed"] = false
+
+func _roll_shop_stock() -> void:
+	var rng := SeededRNG.new("%s::shop::%d" % [day_seed, shop_rerolls])
+	shop_stock = ItemRegistry.roll_shop_stock(rng, ItemRegistry.SHOP_SHELF_SLOTS)
 
 func _rebuild_floor_layout_and_machines() -> void:
 	var n: int = maxi(1, players.size())
-	floor_layout = FloorLayout.generate(day_seed, n)
+	floor_layout = FloorLayout.generate(day_seed, n, floor_num)
 	var fc: Dictionary = Config.get_floor_config(floor_num)
 	var min_bet: int = int(fc["min_bet"])
 	machines = {}

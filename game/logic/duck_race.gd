@@ -59,3 +59,7 @@ static func evaluate_progress(profile: Dictionary, t: float) -> float:
 	var env: float = sin(u * PI)
 	var surge: float = sin(u * PI * float(profile["freq"]) + float(profile["phase"])) * float(profile["amp"]) * env
 	return clampf(u + surge, 0.0, 0.998)
+
+static func resolve(wager: int, choice: Variant, rng: SeededRNG) -> Dictionary:
+	var lane: int = clampi(int(choice) if choice != null else 0, 0, 3)
+	return resolve_race(wager, lane, rng)

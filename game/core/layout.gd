@@ -10,14 +10,16 @@ const FLOOR1_GAMES := [
 	"street_craps",
 ]
 
-## Generates a deterministic back-to-back paired layout for Floor 1.
+## Generates a deterministic back-to-back paired layout for Floors 1-4.
 ## Copies per game = max(2, ceil(player_count / 2.0)), total >= max(12, 2 * player_count + 4).
 ## Walkways between pods are >= 3.5 m wide.
-static func generate(day_seed: String, player_count: int = 1) -> Dictionary:
+static func generate(day_seed: String, player_count: int = 1, floor_num: int = 1) -> Dictionary:
 	var n: int = clampi(player_count, 1, 6)
+	var fl: int = FloorThemes.clamp_floor(floor_num)
 	var copies_per_game: int = maxi(2, int(ceil(float(n) / 2.0)))
-	var rng := SeededRNG.new(day_seed).fork("floor_layout_1")
-	var ordered_games: Array = rng.shuffle(FLOOR1_GAMES.duplicate())
+	var min_total: int = maxi(12, 2 * n + 4)
+	var needed_games: int = maxi(6, int(ceil(float(min_total) / float(copies_per_game))))
+	var ordered_games: Array[String] = FloorThemes.select_floor_games(fl, day_seed, needed_games)
 
 	# Build pairs of identical games placed back-to-back
 	var pairs: Array = []
@@ -40,7 +42,6 @@ static func generate(day_seed: String, player_count: int = 1) -> Dictionary:
 			pairs.append({"game": g, "a": id_a, "b": id_b})
 
 	# Ensure total machines >= max(12, 2 * n + 4)
-	var min_total: int = maxi(12, 2 * n + 4)
 	var extra_idx := 0
 	while pairs.size() * 2 < min_total:
 		var g: String = ordered_games[extra_idx % ordered_games.size()]
@@ -51,12 +52,12 @@ static func generate(day_seed: String, player_count: int = 1) -> Dictionary:
 		pairs.append({"game": g, "a": id_a, "b": id_b})
 		extra_idx += 1
 
-	# Lay out back-to-back pods in 2 columns of pairs with generous >= 3.5 m walkways
+	# Lay out back-to-back pods in 3 columns of pairs with generous >= 3.5 m walkways
 	var cols: int = 3
 	var rows: int = int(ceil(float(pairs.size()) / float(cols)))
-	var pod_spacing_x: float = 9.5
-	var pod_spacing_z: float = 10.5
-	var back_offset_z: float = 2.05
+	var pod_spacing_x: float = 9.8
+	var pod_spacing_z: float = 10.8
+	var back_offset_z: float = 2.10
 
 	var machines: Array = []
 	var start_x: float = -float(cols - 1) * pod_spacing_x * 0.5
@@ -87,10 +88,10 @@ static func generate(day_seed: String, player_count: int = 1) -> Dictionary:
 			"rot_y": PI,
 		})
 
-	var room_w: float = maxf(36.0, float(cols) * pod_spacing_x + 12.0)
-	var room_d: float = maxf(34.0, float(rows) * pod_spacing_z + 14.0)
+	var room_w: float = maxf(38.0, float(cols) * pod_spacing_x + 12.0)
+	var room_d: float = maxf(36.0, float(rows) * pod_spacing_z + 14.0)
 	return {
-		"floor": 1,
+		"floor": fl,
 		"player_count": n,
 		"room_width": room_w,
 		"room_depth": room_d,

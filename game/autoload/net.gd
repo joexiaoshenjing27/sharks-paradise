@@ -8,6 +8,7 @@ signal round_started(machine_id: String, outcome: Dictionary)
 signal round_stepped(machine_id: String, step_data: Dictionary)
 signal round_ended(machine_id: String, player_name: String, net_delta: int, outcome: Dictionary)
 signal bet_rejected(machine_id: String, reason_key: String)
+signal item_effect_applied(item_id: String, result: Dictionary)
 signal host_left
 
 var ping_ms: int = 0
@@ -79,7 +80,14 @@ func host_room(player_name: String) -> void:
 	GameState.local_player_name = player_name
 	GameState.room_code = _generate_room_code()
 	GameState.players = {
-		1: {"id": 1, "name": player_name, "color": GameState.local_color_hex, "hat": GameState.local_hat, "phase": "lobby", "is_host": true}
+		1: {
+			"id": 1, "name": player_name,
+			"color": GameState.local_color_hex, "hat": GameState.local_hat,
+			"outfit": GameState.local_outfit, "accessory": GameState.local_accessory,
+			"neck_accessory": GameState.local_neck_accessory,
+			"body_parts": GameState.body_effects.to_dict() if GameState.body_effects != null else {"eye": true, "mouth": true, "body": true},
+			"phase": "lobby", "is_host": true,
+		}
 	}
 	GameState.start_new_run(player_name)
 
@@ -429,11 +437,25 @@ func request_press_bet(machine_id: String) -> void:
 	else:
 		req_press_bet.rpc_id(1, machine_id)
 
-func request_round_action(machine_id: String, action: String) -> void:
+func request_round_action(machine_id: String, action: Variant) -> void:
 	if GameState.is_authority():
 		_auth_round_action(GameState.local_peer_id, machine_id, action)
 	else:
 		req_round_action.rpc_id(1, machine_id, action)
+
+func request_use_item(item_id: String, ctx: Dictionary = {}) -> Dictionary:
+	if GameState.is_authority():
+		return _auth_use_item(GameState.local_peer_id, item_id, ctx)
+	else:
+		req_use_item.rpc_id(1, item_id, ctx)
+		return {"ok": true, "pending": true}
+
+func request_shredder_action(action: String, part_id: String) -> Dictionary:
+	if GameState.is_authority():
+		return _auth_shredder_action(GameState.local_peer_id, action, part_id)
+	else:
+		req_shredder.rpc_id(1, action, part_id)
+		return {"ok": true, "pending": true}
 
 func request_lobby_action(action: String) -> void:
 	if GameState.is_authority():
@@ -448,14 +470,16 @@ func request_travel_ready(zone: String) -> void:
 		req_ready.rpc_id(1, zone)
 
 func send_appearance_update() -> void:
+	var app := GameState.get_local_appearance()
+	GameState.appearance_changed.emit()
 	if GameState.network_role == "host":
 		if GameState.players.has(1):
-			GameState.players[1]["color"] = GameState.local_color_hex
-			GameState.players[1]["hat"] = GameState.local_hat
+			for k in app.keys():
+				GameState.players[1][k] = app[k]
 			cl_player_joined.rpc(1, GameState.players[1])
 			players_changed.emit()
 	elif GameState.network_role == "guest":
-		req_appearance.rpc_id(1, GameState.local_color_hex, GameState.local_hat)
+		req_appearance_full.rpc_id(1, app)
 
 func send_local_pose(pos: Vector3, rot_y: float) -> void:
 	if GameState.network_role == "solo":
@@ -498,6 +522,29 @@ func _game_type_for_machine(machine_id: String) -> String:
 	parts.resize(maxi(1, parts.size() - 1))
 	return "_".join(parts)
 
+func _is_choice_valid_for_game(game_type: String, choice: Variant) -> bool:
+	match game_type:
+		"roulette":
+			if typeof(choice) == TYPE_STRING:
+				return not str(choice).is_empty()
+			if typeof(choice) == TYPE_ARRAY:
+				return not (choice as Array).is_empty()
+			if typeof(choice) == TYPE_DICTIONARY:
+				return not (choice as Dictionary).is_empty()
+			return false
+		"duck_race":
+			return choice != null and int(choice) >= 0 and int(choice) <= 3
+		"street_craps":
+			return choice != null and str(choice) in ["pass", "dont_pass", "field", "seven"]
+		"keno":
+			return not KenoLogic.normalize_picks(choice).is_empty()
+		"money_wheel":
+			return choice != null and str(choice) in ["green", "blue", "purple", "gold"]
+		"baccarat":
+			return BaccaratLogic.is_valid_choice(choice)
+		_:
+			return true
+
 func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 	if not GameState.assert_authority("press_bet"):
 		return
@@ -505,138 +552,243 @@ func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 	if str(mstate.get("round_state", "IDLE")) != "IDLE":
 		return
 	var game_type := _game_type_for_machine(machine_id)
-	var wager := int(mstate.get("saved_bet", 50))
+	var wager := int(mstate.get("saved_bet", int(Config.get_floor_config(GameState.floor_num)["min_bet"])))
 	var choice: Variant = mstate.get("choice", null)
 
-	if game_type in ["roulette", "duck_race", "street_craps"] and choice == null:
+	if not _is_choice_valid_for_game(game_type, choice):
 		_emit_reject(sender_id, machine_id, "keypad.pick_choice")
 		return
-	if GameState.bank < wager:
+
+	var golden_free: bool = GameState.item_manager != null and GameState.item_manager.is_golden_chip_armed_for(machine_id)
+	var actual_deduct: int = 0 if golden_free else wager
+	if not golden_free and GameState.bank < wager:
 		_emit_reject(sender_id, machine_id, "keypad.not_enough_money")
 		return
 
 	var pname := _player_name_for(sender_id)
-	GameState.add_balance(-wager, "bet_" + game_type, pname)
-	GameState.record_player_bet(str(sender_id), pname, wager)
+	if actual_deduct > 0:
+		GameState.add_balance(-actual_deduct, "bet_" + game_type, pname)
+	GameState.record_player_bet(str(sender_id), pname, actual_deduct)
 	GameState.set_machine_round_state(machine_id, "PLAYING")
-	_broadcast_bank(-wager, "bet_" + game_type, pname)
+	_broadcast_bank(-actual_deduct, "bet_" + game_type, pname)
 
 	_round_counter += 1
 	var rng := SeededRNG.new("%s::%s::%d" % [GameState.day_seed, machine_id, _round_counter])
 
-	if game_type == "blackjack":
-		var shoe := BlackjackLogic.create_shuffled_shoe(rng, 6)
-		var p_cards := [shoe.pop_back(), shoe.pop_back()]
-		var d_cards := [shoe.pop_back(), shoe.pop_back()]
+	# Multi-step interactive games (7)
+	if game_type in ["blackjack", "street_craps", "penguin_cross", "crash", "dragon_tower", "poker_1p", "mine_sweeper"]:
+		var start_res: Dictionary = {}
+		match game_type:
+			"blackjack":
+				start_res = BlackjackLogic.start_round(wager, choice, rng)
+			"street_craps":
+				start_res = StreetCrapsLogic.start_round(wager, choice, rng)
+			"penguin_cross":
+				start_res = PenguinCrossLogic.start_round(wager, choice, rng)
+			"crash":
+				start_res = CrashLogic.start_round(wager, choice, rng)
+			"dragon_tower":
+				start_res = DragonTowerLogic.start_round(wager, choice, rng)
+			"poker_1p":
+				start_res = Poker1PLogic.start_round(wager, choice, rng)
+			"mine_sweeper":
+				start_res = MineSweeperLogic.start_round(wager, choice, rng)
+
+		var pub_init: Dictionary = start_res.get("public_init", {})
 		_active_rounds[machine_id] = {
-			"game": "blackjack", "sender_id": sender_id, "player_name": pname,
-			"wager": wager, "shoe": shoe, "player_cards": p_cards, "dealer_cards": d_cards,
+			"game": game_type,
+			"sender_id": sender_id,
+			"player_name": pname,
+			"wager": wager,
+			"actual_deduct": actual_deduct,
+			"state": start_res.get("state", {}),
+			"rng": rng,
 		}
-		var init_data := {"player_cards": p_cards, "dealer_cards": d_cards, "hide_hole": true}
-		_broadcast_round_start(machine_id, init_data)
-		var pe := BlackjackLogic.evaluate_hand(p_cards)
-		if pe["is_blackjack"]:
-			_finish_blackjack_round(machine_id)
+		_broadcast_round_start(machine_id, pub_init)
+		if bool(start_res.get("auto_settle", false)):
+			var auto_out: Dictionary = start_res.get("outcome", {})
+			_active_rounds.erase(machine_id)
+			var auto_dur := 1.05 if game_type == "street_craps" else 0.90
+			get_tree().create_timer(auto_dur).timeout.connect(func():
+				_settle_machine_round(machine_id, game_type, sender_id, pname, wager, actual_deduct, int(auto_out.get("payout", 0)), auto_out)
+			)
 		return
 
+	# Single-shot games (9)
 	var outcome: Dictionary = {}
-	var anim_dur := 1.25
+	var anim_dur := 1.55
 	match game_type:
 		"roulette":
-			outcome = RouletteLogic.resolve_spin({str(choice): wager}, rng)
-			anim_dur = 1.45
+			outcome = RouletteLogic.resolve(wager, choice, rng)
+			anim_dur = 3.25
 		"wheel_of_fortune":
-			outcome = WheelOfFortuneLogic.resolve_spin(wager, rng)
-			anim_dur = 1.55
+			outcome = WheelOfFortuneLogic.resolve(wager, choice, rng)
+			anim_dur = 3.30
 		"duck_race":
-			outcome = DuckRaceLogic.resolve_race(wager, int(choice), rng)
-			anim_dur = 1.55
+			outcome = DuckRaceLogic.resolve(wager, choice, rng)
+			anim_dur = 4.25
 		"slots":
-			outcome = SlotsLogic.resolve_spin(wager, rng)
+			outcome = SlotsLogic.resolve(wager, choice, rng)
+			anim_dur = 2.85 if bool(outcome.get("has_suspense", false)) else 2.25
+		"hilo":
+			outcome = HiLoLogic.resolve(wager, choice, rng)
 			anim_dur = 1.55
-		"street_craps":
-			var pt: Variant = null
-			var rolls := 0
-			while rolls < 40:
-				outcome = StreetCrapsLogic.resolve_roll(str(choice), wager, pt, rng)
-				pt = outcome["next_point"]
-				rolls += 1
-				if str(outcome["status"]) != "POINT":
-					break
-			anim_dur = 0.95
+		"keno":
+			outcome = KenoLogic.resolve(wager, choice, rng)
+			anim_dur = 2.20
+		"plinko":
+			outcome = PlinkoLogic.resolve(wager, choice, rng)
+			anim_dur = 2.10
+		"money_wheel":
+			outcome = MoneyWheelLogic.resolve(wager, choice, rng)
+			anim_dur = 3.30
+		"baccarat":
+			outcome = BaccaratLogic.resolve(wager, choice, rng)
+			anim_dur = 2.20
 
 	_broadcast_round_start(machine_id, outcome)
 	var payout := int(outcome.get("payout", 0))
 	get_tree().create_timer(anim_dur).timeout.connect(func():
-		_settle_machine_round(machine_id, sender_id, pname, wager, payout, outcome)
+		_settle_machine_round(machine_id, game_type, sender_id, pname, wager, actual_deduct, payout, outcome)
 	)
 
-func _auth_round_action(sender_id: int, machine_id: String, action: String) -> void:
+func _auth_round_action(sender_id: int, machine_id: String, action_var: Variant) -> void:
 	if not GameState.assert_authority("round_action"):
 		return
 	if not _active_rounds.has(machine_id):
 		return
 	var r: Dictionary = _active_rounds[machine_id]
-	if str(r.get("game", "")) != "blackjack":
-		return
-	var shoe: Array = r["shoe"]
-	var p_cards: Array = r["player_cards"]
-	var d_cards: Array = r["dealer_cards"]
+	var game_type := str(r.get("game", ""))
+	var act_name := ""
+	var payload: Dictionary = {}
+	if typeof(action_var) == TYPE_DICTIONARY:
+		payload = (action_var as Dictionary).duplicate(true)
+		act_name = str(payload.get("action", "")).to_lower()
+	else:
+		act_name = str(action_var).to_lower()
 
-	if action == "double":
+	# Pre-validate Blackjack double down funds
+	if game_type == "blackjack" and act_name == "double":
 		var orig_wager := int(r["wager"])
 		if GameState.bank < orig_wager:
 			_emit_reject(sender_id, machine_id, "keypad.not_enough_money")
 			return
+
+	var step_res: Dictionary = {}
+	var st: Dictionary = r["state"]
+	var rng: SeededRNG = r["rng"]
+	match game_type:
+		"blackjack":
+			step_res = BlackjackLogic.step_round(st, act_name, payload, rng)
+		"street_craps":
+			step_res = StreetCrapsLogic.step_round(st, act_name, payload, rng)
+		"penguin_cross":
+			step_res = PenguinCrossLogic.step_round(st, act_name, payload, rng)
+		"crash":
+			step_res = CrashLogic.step_round(st, act_name, payload, rng)
+		"dragon_tower":
+			step_res = DragonTowerLogic.step_round(st, act_name, payload, rng)
+		"poker_1p":
+			step_res = Poker1PLogic.step_round(st, act_name, payload, rng)
+		"mine_sweeper":
+			step_res = MineSweeperLogic.step_round(st, act_name, payload, rng)
+		_:
+			return
+
+	var extra_wager := int(step_res.get("extra_wager", 0))
+	if extra_wager > 0:
 		var orig_pid := int(r["sender_id"])
 		var orig_name := str(r["player_name"])
-		GameState.add_balance(-orig_wager, "bj_double", orig_name)
-		GameState.record_player_bet(str(orig_pid), orig_name, orig_wager)
-		r["wager"] = orig_wager * 2
-		_broadcast_bank(-orig_wager, "bj_double", orig_name)
-		p_cards.append(shoe.pop_back())
-		_finish_blackjack_round(machine_id)
-	elif action == "hit":
-		p_cards.append(shoe.pop_back())
-		var pe := BlackjackLogic.evaluate_hand(p_cards)
-		var step := {"player_cards": p_cards, "dealer_cards": d_cards, "hide_hole": not pe["is_bust"]}
-		_broadcast_round_step(machine_id, step)
-		if pe["is_bust"] or int(pe["total"]) == 21:
-			_finish_blackjack_round(machine_id)
-	elif action == "stand":
-		_finish_blackjack_round(machine_id)
+		GameState.add_balance(-extra_wager, game_type + "_extra", orig_name)
+		GameState.record_player_bet(str(orig_pid), orig_name, extra_wager)
+		r["wager"] = int(r["wager"]) + extra_wager
+		r["actual_deduct"] = int(r["actual_deduct"]) + extra_wager
+		_broadcast_bank(-extra_wager, game_type + "_extra", orig_name)
 
-func _finish_blackjack_round(machine_id: String) -> void:
-	if not _active_rounds.has(machine_id):
-		return
-	var r: Dictionary = _active_rounds[machine_id]
-	_active_rounds.erase(machine_id)
-	var shoe: Array = r["shoe"]
-	var p_cards: Array = r["player_cards"]
-	var d_cards: Array = r["dealer_cards"]
-	var pe := BlackjackLogic.evaluate_hand(p_cards)
-	if not pe["is_bust"] and not pe["is_blackjack"]:
-		while int(BlackjackLogic.evaluate_hand(d_cards)["total"]) < 17:
-			d_cards.append(shoe.pop_back())
-	var wager := int(r["wager"])
-	var out := BlackjackLogic.settle_outcome(p_cards, d_cards, wager)
-	out["player_cards"] = p_cards
-	out["dealer_cards"] = d_cards
-	out["hide_hole"] = false
-	_settle_machine_round(machine_id, int(r["sender_id"]), str(r["player_name"]), wager, int(out["payout"]), out)
+	r["state"] = step_res.get("state", st)
+	_active_rounds[machine_id] = r
 
-func _settle_machine_round(machine_id: String, owner_id: int, pname: String, wager: int, payout: int, outcome: Dictionary) -> void:
+	var sdata: Dictionary = step_res.get("step_data", {})
+	if not sdata.is_empty():
+		_broadcast_round_step(machine_id, sdata)
+
+	if bool(step_res.get("finished", false)):
+		_active_rounds.erase(machine_id)
+		var out: Dictionary = step_res.get("outcome", {})
+		var settle_delay := 0.95 if game_type in ["street_craps", "blackjack", "poker_1p"] else 0.35
+		var final_wager := int(r["wager"])
+		var final_deduct := int(r["actual_deduct"])
+		var oid := int(r["sender_id"])
+		var oname := str(r["player_name"])
+		get_tree().create_timer(settle_delay).timeout.connect(func():
+			_settle_machine_round(machine_id, game_type, oid, oname, final_wager, final_deduct, int(out.get("payout", 0)), out)
+		)
+
+func _settle_machine_round(machine_id: String, game_type: String, owner_id: int, pname: String, wager: int, actual_deduct: int, raw_payout: int, outcome: Dictionary) -> void:
 	if not GameState.is_authority():
 		return
-	if payout > 0:
-		GameState.add_balance(payout, "payout", pname)
-	GameState.record_player_payout(str(owner_id), pname, payout)
+	var final_payout := raw_payout
+	if GameState.item_manager != null:
+		var ppos := Vector3.ZERO
+		var cur := get_tree().current_scene
+		if cur != null and cur.get("player") != null:
+			ppos = (cur.get("player") as Node3D).global_position
+		var mod := GameState.item_manager.apply_bet_modifiers(wager, raw_payout, raw_payout > wager, ppos, machine_id)
+		final_payout = int(mod.get("final_payout", raw_payout))
+		# If bet was free via Golden Chip, don't double-refund wager on a loss
+		if actual_deduct == 0 and raw_payout < wager:
+			final_payout = 0
+		var t_drops := int(mod.get("ticket_drops", 0))
+		if t_drops > 0:
+			GameState.add_tickets(t_drops, "bonus_draw", pname)
+
+	if final_payout > 0:
+		GameState.add_balance(final_payout, "payout", pname)
+	GameState.record_player_payout(str(owner_id), pname, final_payout)
+	GameState.check_daily_challenge_progress(game_type, wager, final_payout)
 	GameState.set_machine_round_state(machine_id, "IDLE")
-	_broadcast_bank(payout, "payout", pname)
-	var net_delta := payout - wager
+	_broadcast_bank(final_payout, "payout", pname)
+	var net_delta := final_payout - actual_deduct
 	if GameState.network_role == "host":
 		cl_round_end.rpc(machine_id, pname, net_delta, outcome, GameState.to_snapshot())
 	round_ended.emit(machine_id, pname, net_delta, outcome)
+
+func _auth_use_item(sender_id: int, item_id: String, ctx: Dictionary) -> Dictionary:
+	if not GameState.assert_authority("use_item") or GameState.item_manager == null:
+		return {"ok": false}
+	var full_ctx := ctx.duplicate(true)
+	full_ctx["bank"] = GameState.bank
+	full_ctx["quota"] = GameState.quota
+	full_ctx["in_casino"] = (GameState.phase == "casino")
+	full_ctx["player_name"] = _player_name_for(sender_id)
+	var res := GameState.item_manager.use_item(item_id, full_ctx)
+	if bool(res.get("ok", false)):
+		var bdelta := int(res.get("bank_delta", 0))
+		if bdelta != 0:
+			GameState.add_balance(bdelta, "item_" + item_id, _player_name_for(sender_id))
+			_broadcast_bank(bdelta, "item_" + item_id, _player_name_for(sender_id))
+		if item_id == "time_machine" and res.has("snapshot"):
+			GameState.apply_time_machine_rewind(res["snapshot"])
+		if GameState.network_role == "host":
+			cl_snapshot.rpc(GameState.to_snapshot())
+	item_effect_applied.emit(item_id, res)
+	return res
+
+func _auth_shredder_action(sender_id: int, action: String, part_id: String) -> Dictionary:
+	if not GameState.assert_authority("shredder_action") or GameState.body_effects == null:
+		return {"ok": false}
+	var res: Dictionary = {}
+	if action == "sell":
+		res = GameState.body_effects.sell_part(part_id, GameState.tickets)
+	elif action == "buyback":
+		res = GameState.body_effects.buyback_part(part_id, GameState.tickets)
+	if bool(res.get("ok", false)):
+		var td := int(res.get("ticket_delta", 0))
+		if td != 0:
+			GameState.add_tickets(td, "shredder_" + action, _player_name_for(sender_id))
+			_broadcast_bank(0, "shredder_" + action, _player_name_for(sender_id))
+		send_appearance_update()
+	return res
 
 func _auth_lobby_action(_sender_id: int, action: String) -> void:
 	if not GameState.assert_authority("lobby_action"):
@@ -646,12 +798,19 @@ func _auth_lobby_action(_sender_id: int, action: String) -> void:
 			GameState.answer_phone()
 			if GameState.network_role == "host":
 				cl_snapshot.rpc(GameState.to_snapshot())
+		"reroll_challenge":
+			GameState.reroll_challenge()
+			if GameState.network_role == "host":
+				cl_snapshot.rpc(GameState.to_snapshot())
 		"early_exit":
 			GameState.settle_day("early_exit")
 			if GameState.network_role == "host":
 				cl_phase.rpc(GameState.phase, GameState.to_snapshot())
 		"next_day":
 			GameState.advance_next_day()
+			_switch_phase_for_all(GameState.phase)
+		"restart_run":
+			GameState.start_new_run(GameState.local_player_name, GameState.rules)
 			_switch_phase_for_all("lobby")
 
 func _auth_ready(sender_id: int, zone: String) -> void:
@@ -698,6 +857,7 @@ func _load_phase_scene(p: String) -> void:
 		"lobby": "res://scenes/lobby.tscn",
 		"elevator": "res://scenes/elevator.tscn",
 		"casino": "res://scenes/casino_floor.tscn",
+		"day13": "res://scenes/day13_penthouse.tscn",
 	}
 	if map.has(p):
 		get_tree().change_scene_to_file(map[p])
@@ -775,7 +935,26 @@ func req_press_bet(machine_id: String) -> void:
 	_auth_press_bet(multiplayer.get_remote_sender_id(), machine_id)
 
 @rpc("any_peer", "reliable")
-func req_round_action(machine_id: String, action: String) -> void:
+func req_appearance_full(app: Dictionary) -> void:
+	if not GameState.is_authority(): return
+	var sid := multiplayer.get_remote_sender_id()
+	if GameState.players.has(sid):
+		for k in ["color", "hat", "outfit", "accessory", "neck_accessory", "body_parts"]:
+			if app.has(k):
+				GameState.players[sid][k] = app[k]
+		cl_player_joined.rpc(sid, GameState.players[sid])
+		players_changed.emit()
+
+@rpc("any_peer", "reliable")
+func req_use_item(item_id: String, ctx: Dictionary) -> void:
+	_auth_use_item(multiplayer.get_remote_sender_id(), item_id, ctx)
+
+@rpc("any_peer", "reliable")
+func req_shredder(action: String, part_id: String) -> void:
+	_auth_shredder_action(multiplayer.get_remote_sender_id(), action, part_id)
+
+@rpc("any_peer", "reliable")
+func req_round_action(machine_id: String, action: Variant) -> void:
 	_auth_round_action(multiplayer.get_remote_sender_id(), machine_id, action)
 
 @rpc("any_peer", "reliable")
@@ -826,7 +1005,7 @@ func cl_player_left(pid: int) -> void:
 func cl_phase(new_phase: String, snap: Dictionary) -> void:
 	last_snapshot_age_sec = 0.0
 	GameState.apply_snapshot(snap)
-	if new_phase in ["lobby", "elevator", "casino"]:
+	if new_phase in ["lobby", "elevator", "casino", "day13"]:
 		_load_phase_scene(new_phase)
 
 @rpc("authority", "reliable")
@@ -873,7 +1052,7 @@ func cl_timer(rem: float) -> void:
 func cl_snapshot(snap: Dictionary) -> void:
 	last_snapshot_age_sec = 0.0
 	var need_scene := GameState.apply_snapshot(snap)
-	if need_scene and GameState.phase in ["lobby", "elevator", "casino"]:
+	if need_scene and GameState.phase in ["lobby", "elevator", "casino", "day13"]:
 		_load_phase_scene(GameState.phase)
 
 @rpc("authority", "unreliable")
@@ -887,7 +1066,9 @@ func cl_checksum(host_cs: Dictionary) -> void:
 		for k in lf.keys():
 			if str(lf[k]) != str(hf.get(k, "")):
 				diffs.append("%s(local=%s,host=%s)" % [k, str(lf[k]), str(hf.get(k, ""))])
-		push_warning("[Desync] Checksum mismatch: " + ", ".join(diffs))
+		var only_timer_jitter: bool = diffs.size() == 1 and diffs[0].begins_with("timer(") and absi(int(lf.get("timer", 0)) - int(hf.get("timer", 0))) <= 2
+		if not only_timer_jitter:
+			push_warning("[Desync] Checksum mismatch: " + ", ".join(diffs))
 		req_resync.rpc_id(1)
 
 @rpc("any_peer", "unreliable_ordered")

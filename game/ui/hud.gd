@@ -20,6 +20,8 @@ var _hover_key: Label
 var _conn_lbl: Label
 var _footer_lbl: Label
 var _gear_btn: Button
+var _hotbar_box: HBoxContainer
+var _punishment_overlay: PunishmentOverlay
 
 var _modals: Dictionary = {}
 var _active_modal: String = ""
@@ -56,6 +58,7 @@ func _ready() -> void:
 	_build_modals()
 	_build_scoreboard()
 	_build_debug_overlay()
+	_build_punishment_overlay()
 
 	GameState.state_changed.connect(_refresh_all)
 	GameState.phase_changed.connect(_on_phase_changed)
@@ -291,7 +294,7 @@ func _build_hud_corners() -> void:
 	_root.add_child(bl)
 
 	var mic := Label.new()
-	mic.text = "●"
+	mic.text = "O"
 	mic.add_theme_font_size_override("font_size", 18)
 	mic.add_theme_color_override("font_color", ThemeBuilder.COL_GREEN)
 	bl.add_child(mic)
@@ -318,12 +321,23 @@ func _build_hud_corners() -> void:
 	br.add_child(hint_lbl)
 
 	_gear_btn = Button.new()
-	_gear_btn.text = "⚙"
+	_gear_btn.text = "="
 	_gear_btn.custom_minimum_size = Vector2(38, 38)
 	_gear_btn.pressed.connect(func(): open_modal("settings"))
 	br.add_child(_gear_btn)
 
-	# BOTTOM-CENTER: tiny footer
+	# BOTTOM-CENTER: active items hotbar + tiny footer
+	_hotbar_box = HBoxContainer.new()
+	_hotbar_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hotbar_box.offset_left = -300
+	_hotbar_box.offset_top = -84
+	_hotbar_box.offset_right = 300
+	_hotbar_box.offset_bottom = -42
+	_hotbar_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hotbar_box.add_theme_constant_override("separation", 8)
+	_hotbar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hotbar_box)
+
 	_footer_lbl = Label.new()
 	_footer_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_footer_lbl.offset_left = -260
@@ -497,34 +511,76 @@ func _build_modals() -> void:
 	var c_close := Button.new(); c_close.text = tr("settings.close"); c_close.pressed.connect(func(): close_modal()); c.add_child(c_close)
 
 	# 4. Phone Modal
-	var ph := _make_centered_modal("phone", Vector2(420, 260))
+	var ph := _make_centered_modal("phone", Vector2(440, 300))
 	var pht := Label.new(); pht.text = tr("phone.title"); pht.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; pht.add_theme_font_size_override("font_size", 28); ph.add_child(pht)
 	_phone_title_lbl = Label.new(); _phone_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _phone_title_lbl.add_theme_color_override("font_color", ThemeBuilder.COL_YELLOW); ph.add_child(_phone_title_lbl)
 	_phone_desc_lbl = Label.new(); _phone_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _phone_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; ph.add_child(_phone_desc_lbl)
 	_phone_accept_btn = Button.new(); _phone_accept_btn.text = tr("phone.accept")
 	_phone_accept_btn.pressed.connect(func(): Net.request_lobby_action("answer_phone"); close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED))
 	ph.add_child(_phone_accept_btn)
+	var ph_reroll := Button.new(); ph_reroll.text = tr("phone.reroll")
+	ph_reroll.pressed.connect(func():
+		Net.request_lobby_action("reroll_challenge")
+		_refresh_modal_contents("phone")
+	)
+	ph.add_child(ph_reroll)
 	var ph_close := Button.new(); ph_close.text = tr("settings.close"); ph_close.pressed.connect(func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)); ph.add_child(ph_close)
 
-	# 5. Wardrobe Modal
-	var w := _make_centered_modal("wardrobe", Vector2(420, 300))
+	# 5. Wardrobe Modal (10 colors, 11 hats, 7 outfits, 8 accessories)
+	var w := _make_centered_modal("wardrobe", Vector2(640, 500))
 	var wt := Label.new(); wt.text = tr("wardrobe.title"); wt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; wt.add_theme_font_size_override("font_size", 28); w.add_child(wt)
+
 	var wcl := Label.new(); wcl.text = tr("wardrobe.color"); w.add_child(wcl)
-	var crow := HBoxContainer.new(); crow.add_theme_constant_override("separation", 8); w.add_child(crow)
-	for chex in ["#EFA3B4", "#4CC9F0", "#FFD23F", "#3EE06B", "#FF6B6B", "#A855F7"]:
+	var crow := HBoxContainer.new(); crow.add_theme_constant_override("separation", 6); w.add_child(crow)
+	for cdef in Config.COSMETIC_COLORS:
+		var chex: String = str(cdef["hex"])
+		var cname: String = str(cdef["name_key"])
 		var cb := Button.new()
-		cb.custom_minimum_size = Vector2(48, 36)
+		cb.custom_minimum_size = Vector2(46, 34)
 		cb.add_theme_stylebox_override("normal", ThemeBuilder.make_box(Color(chex), Color.WHITE, 2, 8, 4))
-		cb.pressed.connect(func(): GameState.local_color_hex = chex; Net.send_appearance_update(); show_toast(tr("wardrobe.color")))
+		cb.pressed.connect(func():
+			GameState.local_color_hex = chex
+			Net.send_appearance_update()
+			show_toast(tr(cname))
+		)
 		crow.add_child(cb)
-	var whl := Label.new(); whl.text = tr("wardrobe.hat"); w.add_child(whl)
-	var hrow := HBoxContainer.new(); hrow.add_theme_constant_override("separation", 8); w.add_child(hrow)
-	for hpair in [["none", "wardrobe.hat_none"], ["top_hat", "wardrobe.hat_top_hat"], ["cap", "wardrobe.hat_cap"], ["beanie", "wardrobe.hat_beanie"]]:
-		var hb := Button.new()
-		hb.text = tr(hpair[1])
-		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.pressed.connect(func(): GameState.local_hat = hpair[0]; Net.send_appearance_update(); show_toast(tr(hpair[1])))
-		hrow.add_child(hb)
+
+	var wtabs := TabContainer.new()
+	wtabs.custom_minimum_size = Vector2(600, 250)
+	w.add_child(wtabs)
+
+	var t_hats := GridContainer.new(); t_hats.name = tr("wardrobe.hat"); t_hats.columns = 3; t_hats.add_theme_constant_override("h_separation", 8); t_hats.add_theme_constant_override("v_separation", 8); wtabs.add_child(t_hats)
+	for hdef in Config.COSMETIC_HATS:
+		var hid: String = str(hdef["id"])
+		var hkey: String = str(hdef["name_key"])
+		var hb := Button.new(); hb.text = tr(hkey); hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.pressed.connect(func(): GameState.local_hat = hid; Net.send_appearance_update(); show_toast(tr(hkey)))
+		t_hats.add_child(hb)
+
+	var t_out := GridContainer.new(); t_out.name = tr("wardrobe.outfit"); t_out.columns = 2; t_out.add_theme_constant_override("h_separation", 8); t_out.add_theme_constant_override("v_separation", 8); wtabs.add_child(t_out)
+	for odef in Config.COSMETIC_OUTFITS:
+		var oid: String = str(odef["id"])
+		var okey: String = str(odef["name_key"])
+		var ob := Button.new(); ob.text = tr(okey); ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.pressed.connect(func(): GameState.local_outfit = oid; Net.send_appearance_update(); show_toast(tr(okey)))
+		t_out.add_child(ob)
+
+	var t_acc := GridContainer.new(); t_acc.name = tr("wardrobe.accessory"); t_acc.columns = 3; t_acc.add_theme_constant_override("h_separation", 8); t_acc.add_theme_constant_override("v_separation", 8); wtabs.add_child(t_acc)
+	for adef in Config.COSMETIC_ACCESSORIES:
+		var aid: String = str(adef["id"])
+		var akey: String = str(adef["name_key"])
+		var aslot: String = str(adef.get("slot", "face"))
+		var ab := Button.new(); ab.text = tr(akey); ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.pressed.connect(func():
+			if aslot == "neck":
+				GameState.local_neck_accessory = aid
+			else:
+				GameState.local_accessory = aid
+			Net.send_appearance_update()
+			show_toast(tr(akey))
+		)
+		t_acc.add_child(ab)
+
 	var w_close := Button.new(); w_close.text = tr("settings.close"); w_close.pressed.connect(func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)); w.add_child(w_close)
 
 	# 6. Summary / Punishment Modal
@@ -578,13 +634,26 @@ func _build_debug_overlay() -> void:
 	_debug_lbl.add_theme_font_size_override("font_size", 14)
 	_debug_panel.add_child(_debug_lbl)
 
+func _build_punishment_overlay() -> void:
+	_punishment_overlay = PunishmentOverlay.new()
+	_punishment_overlay.name = "PunishmentOverlay"
+	add_child(_punishment_overlay)
+	_punishment_overlay.retry_requested.connect(func():
+		Net.request_lobby_action("restart_run")
+	)
+	_punishment_overlay.main_menu_requested.connect(func():
+		Net.leave_room()
+		GameState.phase = "main_menu"
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	)
+
 func _save_player_ctrl(sens: float, inv_y: bool) -> void:
 	var p := get_tree().current_scene.find_child("Player", true, false) if get_tree().current_scene else null
 	if p != null and p.has_method("save_controls"):
 		p.call("save_controls", sens, inv_y)
 
 func _refresh_all() -> void:
-	_tickets_lbl.text = "%d 🎫" % GameState.tickets
+	_tickets_lbl.text = "%d TKT" % GameState.tickets
 	_challenge_btn.text = tr("hud.challenges")
 	if GameState.phone_answered and GameState.challenge.has("title_key"):
 		_challenge_detail.text = "%s: %s" % [tr(str(GameState.challenge["title_key"])), tr(str(GameState.challenge["desc_key"]))]
@@ -593,11 +662,38 @@ func _refresh_all() -> void:
 		_challenge_detail.visible = false
 	var upg := _root.find_child("UpgradesLbl", true, false) as Label
 	if upg != null:
-		upg.text = tr("hud.upgrades")
+		var upg_txt := tr("hud.upgrades")
+		if GameState.item_manager != null:
+			var pcounts: Dictionary = GameState.item_manager.get_passive_counts()
+			if not pcounts.is_empty():
+				var parts: Array[String] = []
+				for pid in pcounts.keys():
+					var def := ItemRegistry.get_item(str(pid))
+					parts.append("%s ×%d" % [tr(str(def.get("name_key", pid))), int(pcounts[pid])])
+				upg_txt += ": " + ", ".join(parts)
+		upg.text = upg_txt
 
-	_day_lbl.text = "%s %d" % [tr("hud.day"), GameState.day]
+	var fc := Config.get_floor_config(GameState.floor_num)
+	_day_lbl.text = "%s %d  ·  %s %d (%s)" % [tr("hud.day"), GameState.day, tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]
 	_bank_lbl.text = MoneyFmt.format_compact(GameState.bank)
 	_quota_lbl.text = "/ %s" % MoneyFmt.format_compact(GameState.quota)
+
+	# Refresh active item hotbar (keys 1-5)
+	if _hotbar_box != null:
+		for c in _hotbar_box.get_children():
+			c.queue_free()
+		if GameState.item_manager != null:
+			var actives := GameState.item_manager.get_active_items()
+			for i in range(mini(5, actives.size())):
+				var it: Dictionary = actives[i]
+				var def := ItemRegistry.get_item(str(it["id"]))
+				var pill := PanelContainer.new()
+				pill.add_theme_stylebox_override("panel", ThemeBuilder.make_box(Color(0.08, 0.06, 0.14, 0.82), Color(str(def.get("color_hex", "#FFD23F"))), 2, 8, 6))
+				var il := Label.new()
+				il.text = "[%d] %s" % [i + 1, tr(str(def.get("name_key", it["id"])))]
+				il.add_theme_font_size_override("font_size", 14)
+				pill.add_child(il)
+				_hotbar_box.add_child(pill)
 
 	# Player cards in top-right
 	for c in _players_box.get_children():
@@ -705,8 +801,14 @@ func _refresh_debug() -> void:
 
 func _on_phase_changed(new_phase: String) -> void:
 	_refresh_all()
-	if new_phase == "summary" or new_phase == "punishment":
+	if new_phase == "summary":
 		open_modal("summary")
+	elif new_phase == "punishment":
+		if _punishment_overlay != null:
+			close_modal()
+			_punishment_overlay.show_punishment(GameState.last_summary)
+		else:
+			open_modal("summary")
 
 func _on_locale_changed(_loc: String) -> void:
 	_refresh_all()

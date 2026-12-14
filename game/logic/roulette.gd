@@ -99,3 +99,35 @@ static func pocket_index_from_visual_angles(wheel_rot_y: float, ball_angle: floa
 	var local_angle: float = fposmod(ball_angle + wheel_rot_y, TAU)
 	var step: float = TAU / float(ROULETTE_WHEEL.size())
 	return int(round(local_angle / step)) % ROULETTE_WHEEL.size()
+
+static func normalize_choice_to_bets(wager: int, choice: Variant) -> Dictionary:
+	var bets: Dictionary = {}
+	if typeof(choice) == TYPE_STRING:
+		var s: String = str(choice)
+		if not s.is_empty():
+			bets[s] = wager
+	elif typeof(choice) == TYPE_ARRAY:
+		var spots: Array[String] = []
+		var seen: Dictionary = {}
+		for v in choice:
+			var sp: String = str(v)
+			if not sp.is_empty() and not seen.has(sp):
+				seen[sp] = true
+				spots.append(sp)
+		if not spots.is_empty():
+			var base_amt: int = maxi(1, int(floor(float(wager) / float(spots.size()))))
+			var rem: int = maxi(0, wager - base_amt * spots.size())
+			for i in range(spots.size()):
+				bets[spots[i]] = base_amt + (rem if i == 0 else 0)
+	elif typeof(choice) == TYPE_DICTIONARY:
+		for k in choice.keys():
+			var amt: int = int(choice[k])
+			if amt > 0:
+				bets[str(k)] = amt
+	return bets
+
+static func resolve(wager: int, choice: Variant, rng: SeededRNG) -> Dictionary:
+	var bets: Dictionary = normalize_choice_to_bets(wager, choice)
+	if bets.is_empty():
+		bets["red"] = wager
+	return resolve_spin(bets, rng)

@@ -50,3 +50,7 @@ static func segment_index_from_wheel_z(rot_z: float) -> int:
 	var step: float = TAU / float(WOF_SEGMENTS.size())
 	var rel: float = fposmod(rot_z - PI * 0.5, TAU)
 	return int(floor(rel / step)) % WOF_SEGMENTS.size()
+
+static func resolve(wager: int, _choice: Variant, rng: SeededRNG) -> Dictionary:
+	# Direct multiplier wheel: NO pre-pick selection!
+	return resolve_spin(wager, rng)

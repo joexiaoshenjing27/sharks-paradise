@@ -219,6 +219,14 @@ func set_saved_bet(amount: int, clamp_note: String = "") -> void:
 		show_message(tr("keypad.set_max"), false, 2.0)
 	_refresh_screen()
 
+func set_modifiers(effective_max: int, taser_active: bool, golden_chip_active: bool) -> void:
+	max_bet = maxi(min_bet, effective_max)
+	if golden_chip_active:
+		show_message(tr("keypad.golden_chip"), false, 6.0)
+	elif taser_active:
+		show_message(tr("keypad.taser_boost"), false, 4.0)
+	_refresh_screen()
+
 func show_message(msg: String, is_err: bool = false, dur: float = 2.2) -> void:
 	_status_msg = msg
 	_status_is_err = is_err

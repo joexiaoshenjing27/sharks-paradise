@@ -13,12 +13,17 @@ A 1–6 player first-person co-op 3D casino game rebuilt in **Godot 4.8 (GL Comp
 
 ---
 
-## Phase 1 Playable Slice / 第一阶段可玩内容
+## Features / 核心玩法与完整内容
 
-- **Stylized Cartoon Art & UI**: Faceted pink puppet first-person hands, customizable bean-puppet avatars with hats (Top Hat, Cap, Beanie), clean four-corner HUD, Esc pause menu (strictly blocks gameplay inputs), Tab scoreboard, F3 network & performance overlay, and unified 4×3 + 4×1 betting keypad terminals.
-- **Core Loop**: 3D Orbiting Main Menu → Neighborhood Lobby (Loan Shark Phone, Wardrobe, Basketball & Bat, Shark Fountain, Jeff's Stretch Limo, plus Item Trailer & Body Shredder placeholders) → Elevator (Sketchy Guy + animated doors) → **Floor 1 Casino (Neon Boardwalk)** with back-to-back paired machines scaled by player count (`≥ max(12, 2N + 4)`).
-- **6 Playable Floor 1 Machines**: Roulette (`roulette`), Wheel of Fortune (`wheel_of_fortune`, direct multiplier incl. 0.1×/0.5×), Duck Race (`duck_race`), Blackjack (`blackjack`, with physical Hit/Stand/Double buttons), Pharaoh Slots (`slots`), and Street Craps (`street_craps`).
-- **Host-Authoritative WebRTC Multiplayer**: 6-character room codes, `WebRTCMultiplayerPeer` + `ntfy.sh` public signaling with batched ICE candidates, shared bank & per-player daily/run P&L tracking, group travel ready system, 2s FNV-1a checksum desync detection, and 5s snapshot resync.
+- **Authentic Legless Puppet Avatars & Cosmetics / 原汁原味无腿布偶角色与装扮**: Flat-shaded faceted legless floating puppet avatars with expressive 4-fingered first-person hands, 10 puppet colors, 11 hats, 7 outfits, and 8 accessories in the Lobby Wardrobe.
+- **All 16 Playable Casino Machines Across 4 Themed Floors / 四层主题赌场与 16 台完整可玩机台**:
+  - **Floor 1 — Neon Boardwalk (Days 1–3)**: Roulette, Wheel of Fortune, Duck Race, Blackjack (Hit/Stand/Double), Pharaoh Slots, Street Craps.
+  - **Floor 2 — Frostbite Lounge (Days 4–6)**: Penguin Cross, Crash, Hi-Lo (draggable 3D slider), Keno, Plinko, Money Wheel.
+  - **Floor 3 — Imperial Vault (Days 7–9)**: Dragon Tower, 1P Video Poker, Mine Sweeper, Baccarat.
+  - **Floor 4 — Apex Penthouse (Days 10–12)**: High-stakes curated mix of all 16 machines with scaled betting limits.
+- **15 Physical Items, Lobby Item Trailer & Body Shredder / 15 种实体道具、道具商店与身体粉碎机**: Physical Item Trailer shop (buy/reroll with Tickets, delivered by Sketchy Guy in the Elevator) featuring 11 active items (Taser 5× MAX, Golden Chip, Drink, Time Machine rewind, Holy Statue, Angel's/Devil's Reel, Mystery Box, Camera, Microphone, etc.) and 4 passives (Stake Holder, Insurance, Gambler's Confidence, Bonus Draw), plus the Body Shredder (trade Eye, Ears, Hands, or Body for extra Tickets with real visual/gameplay handicaps and buyback).
+- **Day 13 Penthouse Finale / 第 13 天顶层豪宅大结局**: Confront the final $14,000,000 debt at the Emerald & Gold Debt ATM or risk everything on the Giant Double-or-Nothing Gold Coin Flip.
+- **Host-Authoritative WebRTC Multiplayer / 主机权威 WebRTC 联机**: 6-character room codes, `WebRTCMultiplayerPeer` + `ntfy.sh` public signaling with batched ICE candidates, shared bank & per-player daily/run P&L tracking, group travel ready system, 2s FNV-1a checksum desync detection, and 5s snapshot resync.
 
 ---
 

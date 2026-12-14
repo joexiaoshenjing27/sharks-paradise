@@ -5,26 +5,10 @@ var hud: GameHUD
 var machines_by_id: Dictionary = {}
 var _remote_avatars: Dictionary = {}
 var _hall_root: Node3D
+var _world_env: WorldEnvironment
+var _sun: DirectionalLight3D
 var _built_seed: String = ""
-
-const CARPET_SHADER := """
-shader_type spatial;
-render_mode specular_schlick_ggx;
-void fragment() {
-	vec2 uv = UV * 24.0;
-	vec2 cell = fract(uv) - 0.5;
-	float d = abs(cell.x) + abs(cell.y);
-	vec3 base_col = vec3(0.14, 0.08, 0.24);
-	vec3 diamond = vec3(0.26, 0.12, 0.42);
-	vec3 gold = vec3(0.85, 0.65, 0.18);
-	vec3 col = mix(base_col, diamond, smoothstep(0.36, 0.32, d));
-	float ring = smoothstep(0.03, 0.0, abs(d - 0.35));
-	col = mix(col, gold, ring * 0.55);
-	ALBEDO = col;
-	ROUGHNESS = 0.90;
-	SPECULAR = 0.20;
-}
-"""
+var _built_floor: int = -1
 
 func _ready() -> void:
 	GameState.phase = "casino"
@@ -48,42 +32,51 @@ func _ready() -> void:
 	_sync_remote_avatars()
 
 func _build_environment() -> void:
-	var we := WorldEnvironment.new()
+	_world_env = WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#120D1F")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#463566")
-	env.ambient_light_energy = 0.72
-	env.fog_enabled = true
-	env.fog_light_color = Color("#1D1430")
-	env.fog_density = 0.008
-	we.environment = env
-	add_child(we)
+	FloorThemes.apply_environment_theme(env, GameState.floor_num)
+	_world_env.environment = env
+	add_child(_world_env)
 
-	var sun := DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.light_color = Color("#FFE6C8")
-	sun.light_energy = 0.95
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 16.0
-	sun.rotation_degrees = Vector3(-65.0, 22.0, 0.0)
-	add_child(sun)
+	var t := FloorThemes.get_theme(GameState.floor_num)
+	_sun = DirectionalLight3D.new()
+	_sun.name = "Sun"
+	_sun.light_color = t["sun_color"]
+	_sun.light_energy = float(t["sun_energy"])
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 16.0
+	_sun.rotation_degrees = Vector3(-65.0, 22.0, 0.0)
+	add_child(_sun)
 
 func rebuild_floor() -> void:
 	for c in _hall_root.get_children():
 		c.queue_free()
 	machines_by_id.clear()
 
-	if GameState.floor_layout.is_empty():
-		GameState.floor_layout = FloorLayout.generate(GameState.day_seed if not GameState.day_seed.is_empty() else "D1-LOCAL", maxi(1, GameState.players.size()))
+	if GameState.floor_layout.is_empty() or int(GameState.floor_layout.get("floor", 1)) != GameState.floor_num:
+		GameState.floor_layout = FloorLayout.generate(
+			GameState.day_seed if not GameState.day_seed.is_empty() else "D1-LOCAL",
+			maxi(1, GameState.players.size()),
+			GameState.floor_num
+		)
 	_built_seed = GameState.day_seed
+	_built_floor = GameState.floor_num
+
+	var t := FloorThemes.get_theme(GameState.floor_num)
+	if _world_env != null and _world_env.environment != null:
+		FloorThemes.apply_environment_theme(_world_env.environment, GameState.floor_num)
+	if _sun != null:
+		_sun.light_color = t["sun_color"]
+		_sun.light_energy = float(t["sun_energy"])
+
+	if GameState.item_manager != null:
+		GameState.item_manager.configure(GameState.day_seed, GameState.body_effects, _hall_root)
 
 	var rw: float = float(GameState.floor_layout.get("room_width", 42.0))
 	var rd: float = float(GameState.floor_layout.get("room_depth", 42.0))
 	var rh: float = 7.2
 
-	# Carpeted floor with lightweight procedural shader
+	# Carpeted floor using FloorThemes per-floor shader
 	var floor_sb := StaticBody3D.new()
 	var fcs := CollisionShape3D.new()
 	var fbs := BoxShape3D.new(); fbs.size = Vector3(rw + 2.0, 0.4, rd + 2.0)
@@ -92,32 +85,37 @@ func rebuild_floor() -> void:
 	var fmi := MeshInstance3D.new()
 	var fpm := PlaneMesh.new(); fpm.size = Vector2(rw, rd)
 	fmi.mesh = fpm
-	var sh := Shader.new(); sh.code = CARPET_SHADER
-	var smat := ShaderMaterial.new(); smat.shader = sh
-	fmi.material_override = smat
+	fmi.material_override = FloorThemes.build_carpet_material(GameState.floor_num)
 	floor_sb.add_child(fmi)
 	_hall_root.add_child(floor_sb)
 
 	# Ceiling + 4 Perimeter Walls
 	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color("#241938")
+	wall_mat.albedo_color = t["wall_color"]
 	wall_mat.roughness = 0.85
 	wall_mat.metallic_specular = 0.25
+	var ceil_mat := StandardMaterial3D.new()
+	ceil_mat.albedo_color = t["ceiling_color"]
+	ceil_mat.roughness = 0.90
+
 	var walls_sb := StaticBody3D.new()
-	for wspec in [
-		[Vector3(0, rh, 0), Vector3(rw, 0.3, rd)],
-		[Vector3(0, rh * 0.5, -rd * 0.5), Vector3(rw, rh, 0.4)],
-		[Vector3(0, rh * 0.5, rd * 0.5), Vector3(rw, rh, 0.4)],
-		[Vector3(-rw * 0.5, rh * 0.5, 0), Vector3(0.4, rh, rd)],
-		[Vector3(rw * 0.5, rh * 0.5, 0), Vector3(0.4, rh, rd)],
-	]:
+	var wall_specs := [
+		[Vector3(0, rh, 0), Vector3(rw, 0.3, rd), true],
+		[Vector3(0, rh * 0.5, -rd * 0.5), Vector3(rw, rh, 0.4), false],
+		[Vector3(0, rh * 0.5, rd * 0.5), Vector3(rw, rh, 0.4), false],
+		[Vector3(-rw * 0.5, rh * 0.5, 0), Vector3(0.4, rh, rd), false],
+		[Vector3(rw * 0.5, rh * 0.5, 0), Vector3(0.4, rh, rd), false],
+	]
+	for wspec in wall_specs:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new(); bs.size = wspec[1]
 		cs.shape = bs; cs.position = wspec[0]
 		walls_sb.add_child(cs)
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = wspec[1]
-		mi.mesh = bm; mi.position = wspec[0]; mi.material_override = wall_mat
+		mi.mesh = bm; mi.position = wspec[0]
+		mi.material_override = ceil_mat if bool(wspec[2]) else wall_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		walls_sb.add_child(mi)
 	_hall_root.add_child(walls_sb)
 
@@ -125,7 +123,11 @@ func rebuild_floor() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var bmesh := SphereMesh.new(); bmesh.radius = 0.26; bmesh.height = 0.52; bmesh.radial_segments = 8; bmesh.rings = 4
-	var bmat := StandardMaterial3D.new(); bmat.albedo_color = Color("#FFE082"); bmat.emission_enabled = true; bmat.emission = Color("#FFD23F"); bmat.emission_energy_multiplier = 1.6
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = t["accent_color"]
+	bmat.emission_enabled = true
+	bmat.emission = t["accent_color"]
+	bmat.emission_energy_multiplier = 1.6
 	bmesh.material = bmat
 	mm.mesh = bmesh
 	var lamp_pts: Array[Vector3] = []
@@ -134,8 +136,8 @@ func rebuild_floor() -> void:
 			lamp_pts.append(Vector3(gx, rh - 0.55, gz))
 			var ol := OmniLight3D.new()
 			ol.position = Vector3(gx, rh - 1.2, gz)
-			ol.light_color = Color("#FFE2B8") if int(abs(gx)) == 0 else Color("#D4A5FF")
-			ol.light_energy = 2.1
+			ol.light_color = t["chandelier_primary"] if int(abs(gx)) == 0 else t["chandelier_secondary"]
+			ol.light_energy = float(t["chandelier_energy"])
 			ol.omni_range = 19.0
 			ol.shadow_enabled = false
 			_hall_root.add_child(ol)
@@ -143,6 +145,7 @@ func rebuild_floor() -> void:
 	for i in range(lamp_pts.size()):
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, lamp_pts[i]))
 	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hall_root.add_child(mmi)
 
 	# Exit door (Cash Out Early) at +Z wall near elevator entrance
@@ -150,6 +153,7 @@ func rebuild_floor() -> void:
 	var edm := BoxMesh.new(); edm.size = Vector3(2.6, 3.2, 0.22)
 	exit_door.mesh = edm
 	exit_door.position = Vector3(0.0, 1.6, rd * 0.5 - 0.35)
+	exit_door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var edmat := StandardMaterial3D.new(); edmat.albedo_color = Color("#3EE06B"); edmat.emission_enabled = true; edmat.emission = Color("#3EE06B"); edmat.emission_energy_multiplier = 0.65
 	exit_door.material_override = edmat
 	var elbl := Label3D.new()
@@ -176,6 +180,19 @@ func rebuild_floor() -> void:
 		_hall_root.add_child(m)
 		machines_by_id[str(spec["id"])] = m
 
+func find_nearest_machine_id(pos: Vector3, max_dist: float = 7.5) -> String:
+	var best_id := ""
+	var best_d := max_dist
+	for mid in machines_by_id.keys():
+		var m := machines_by_id[mid] as Node3D
+		if m == null:
+			continue
+		var d := pos.distance_to(m.global_position)
+		if d < best_d:
+			best_d = d
+			best_id = str(mid)
+	return best_id
+
 func _spawn_player_and_hud() -> void:
 	var rd: float = float(GameState.floor_layout.get("room_depth", 42.0))
 	var p_sc: PackedScene = load("res://player/player.tscn")
@@ -193,7 +210,10 @@ func _spawn_player_and_hud() -> void:
 func _process(delta: float) -> void:
 	if GameState.is_authority():
 		GameState.tick_timer(delta)
-	if _built_seed != GameState.day_seed and not GameState.day_seed.is_empty():
+	if GameState.item_manager != null:
+		var ppos := player.global_position if player != null else Vector3.ZERO
+		GameState.item_manager.tick(delta, true, GameState.to_snapshot, ppos)
+	if (_built_seed != GameState.day_seed and not GameState.day_seed.is_empty()) or _built_floor != GameState.floor_num:
 		rebuild_floor()
 
 func _on_round_started(mid: String, outcome: Dictionary) -> void:
@@ -237,7 +257,16 @@ func _sync_remote_avatars() -> void:
 			add_child(av)
 			_remote_avatars[pid] = av
 		av.set_display_name(str(pinfo.get("name", "Player")))
-		av.apply_appearance(Color(str(pinfo.get("color", "#4CC9F0"))), str(pinfo.get("hat", "none")))
+		av.apply_cosmetics(
+			Color(str(pinfo.get("color", "#6BC5F2"))),
+			str(pinfo.get("hat", "none")),
+			str(pinfo.get("outfit", "none")),
+			str(pinfo.get("accessory", "none")),
+			str(pinfo.get("neck_accessory", "none"))
+		)
+		var bp: Dictionary = pinfo.get("body_parts", {})
+		if not bp.is_empty():
+			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "")) == "casino"
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:

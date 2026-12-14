@@ -141,3 +141,248 @@ summary.biggest_winner,Biggest Winner,最大赢家
 summary.biggest_loser,Biggest Loser,最大输家
 summary.next_day,Next Day,进入下一天
 summary.retry,New Run,重新开始
+wardrobe.outfit,Outfit,服装
+wardrobe.accessory,Accessory,饰品
+wardrobe.neck_accessory,Neckwear,颈饰
+wardrobe.color_pink,Bubblegum Pink,泡泡糖粉
+wardrobe.color_yellow,Butter Yellow,奶油黄
+wardrobe.color_sage,Sage Green,鼠尾草绿
+wardrobe.color_sky,Sky Blue,天空蓝
+wardrobe.color_terracotta,Terracotta Peach,陶土橙
+wardrobe.color_chalk,Chalk White,粉笔白
+wardrobe.color_slate,Slate Grey,板岩灰
+wardrobe.color_orchid,Orchid Purple,兰花紫
+wardrobe.color_coral,Arcade Red,街机红
+wardrobe.color_mint,Mint Teal,薄荷青
+wardrobe.hat_crown,King Crown,国王皇冠
+wardrobe.hat_cowboy_hat,Cowboy Hat,牛仔帽
+wardrobe.hat_fez,Crimson Fez,绯红毯帽
+wardrobe.hat_propeller_cap,Propeller Cap,螺旋桨帽
+wardrobe.hat_banana_peel,Banana Peel,香蕉皮
+wardrobe.hat_bunny_hood,Bunny Hood,兔耳头套
+wardrobe.hat_shark_fin,Shark Fin,鲨鱼鳍
+wardrobe.hat_visor,Casino Visor,荷官遮阳帽
+wardrobe.outfit_none,None,无
+wardrobe.outfit_tux_vest,Tuxedo Vest,礼服马甲
+wardrobe.outfit_star_tunic,Star Tunic,星徽罩袍
+wardrobe.outfit_suit_jacket,Suit Jacket,西装外套
+wardrobe.outfit_pirate_coat,Gambler Coat,绯红大衣
+wardrobe.outfit_cloak_cape,Mint Cloak,薄荷斗篷
+wardrobe.outfit_dealer_suit,Dealer Suit,荷官制服
+wardrobe.outfit_tracksuit,Arcade Tracksuit,运动夹克
+wardrobe.acc_none,None,无
+wardrobe.acc_monocle,Gold Monocle,金色单片镜
+wardrobe.acc_handlebar_mustache,Handlebar Mustache,卷翘胡须
+wardrobe.acc_round_glasses,Round Glasses,圆框眼镜
+wardrobe.acc_shades,Cool Shades,墨镜
+wardrobe.acc_spiky_party_glasses,Party Glasses,狂欢眼镜
+wardrobe.acc_bowtie,Bowtie,红领结
+wardrobe.acc_gold_chain,Gold Chain,大金链子
+wardrobe.acc_eyepatch,Eyepatch,独眼罩
+shredder.eye,Left Eye,左眼
+shredder.mouth,Mouth,嘴巴
+shredder.body,Body,身体
+floor.2.name,Frostbite Lounge,极寒霓虹厅
+machine.penguin_cross,Penguin Cross,企鹅过冰
+machine.crash,Crash,火箭冲刺
+machine.hilo,Hi-Lo,猜大小
+machine.keno,Keno,幸运选号
+machine.plinko,Plinko,弹珠台
+machine.money_wheel,Money Wheel,财富转盘
+btn.draw,DRAW,开奖
+btn.drop,DROP,投放
+btn.hop,HOP,跳跃
+btn.cashout,CASH OUT,立即兑现
+btn.eject,EJECT,紧急弹射
+btn.roll_again,ROLL AGAIN,继续掷骰
+roulette.dozen1,1st 12,第一组
+roulette.dozen2,2nd 12,第二组
+roulette.dozen3,3rd 12,第三组
+roulette.col1,Col 1,第一列
+roulette.col2,Col 2,第二列
+roulette.col3,Col 3,第三列
+wof.direct_hint,Spin for Direct Multiplier,旋转直出倍率
+bj.dealer,Dealer,庄家
+bj.player,Player,玩家
+bj.bust,BUST,爆牌
+bj.blackjack,BJ,黑杰克
+crash.ready,Ready for Launch,准备发射
+crash.flying,Climbing...,正在爬升……
+crash.crashed,CRASHED!,火箭坠毁！
+crash.ejected,EJECTED!,成功弹射！
+hilo.low,LOW,买小
+hilo.high,HIGH,买大
+hilo.drag_disc,Slide / Reset 50:50,拖动或重置五五开
+hilo.nudge_down,-5%,减百分之五
+hilo.nudge_up,+5%,加百分之五
+keno.pick_hint,Pick 1-5 Numbers,请选择一至五个号码
+keno.picks,Picks,已选
+plinko.low,LOW,低风险
+plinko.med,MED,中风险
+plinko.high,HIGH,高风险
+mw.green,GREEN,绿色
+mw.blue,BLUE,蓝色
+mw.purple,PURPLE,紫色
+mw.gold,GOLD,金色
+floor.3.name,Imperial Vault,皇家金库层
+floor.4.name,Apex Penthouse,巅峰云顶层
+machine.dragon_tower,Dragon Tower,龙塔寻宝
+machine.poker_1p,1P Poker,单人扑克
+machine.mine_sweeper,Mine Sweeper,扫雷寻宝
+machine.baccarat,Baccarat,百家乐
+dt.diff.easy,EASY,简单
+dt.diff.medium,MEDIUM,中等
+dt.diff.hard,HARD,困难
+dt.tile_pick,Open Tile,翻开石砖
+dt.cash_out,CASH OUT,立即兑现
+dt.ladder_title,TOWER MULT,龙塔倍率
+dt.current_mult,MULT,当前倍率
+dt.busted,DRAGON TRAP!,触发龙焰陷阱！
+dt.cashed_out,CASHED OUT,已兑现
+dt.ready_hint,PICK DIFFICULTY & START,选择难度后开始
+dt.icon.egg,EGG,龙蛋
+dt.icon.bomb,FIRE,龙焰
+poker.hold,HOLD,保留
+poker.toggle_hold,Toggle Hold,切换保留
+poker.draw,DRAW,换牌
+poker.paytable_title,JACKS OR BETTER,杰克或以上赔率表
+poker.hand.royal_flush,Royal Flush,皇家同花顺
+poker.hand.straight_flush,Straight Flush,同花顺
+poker.hand.four_kind,Four of a Kind,四条
+poker.hand.full_house,Full House,葫芦
+poker.hand.flush,Flush,同花
+poker.hand.straight,Straight,顺子
+poker.hand.three_kind,Three of a Kind,三条
+poker.hand.two_pair,Two Pair,两对
+poker.hand.jacks_better,Jacks or Better,杰克或以上对子
+poker.hand.high_card,No Win,无奖励牌型
+ms.pick_tile,Reveal Tile,翻开地砖
+ms.mines_opt,Select Mines,选择地雷数
+ms.mines_short,MINES,雷
+ms.cash_out,CASH OUT,立即兑现
+ms.icon.gem,GEM,宝石
+ms.icon.mine,BOOM,地雷
+ms.hud.mines,MINES,地雷
+ms.hud.gems,GEMS,宝石
+ms.hud.mult,MULT,倍率
+ms.hud.next,NEXT,下格
+ms.status.ready,PICK MINES & START,选雷数后开始
+ms.status.playing,PICK SAFE TILES,翻开安全宝石格
+ms.status.boom,MINE DETONATED!,触发地雷爆炸！
+ms.status.cashed,CASHED OUT!,成功兑现离场！
+baccarat.player,PLAYER 2x,闲家 2倍
+baccarat.tie,TIE 9x,和局 9倍
+baccarat.banker,BANKER 1.95x,庄家 1.95倍
+baccarat.plaque.player,PLAYER,闲家
+baccarat.plaque.banker,BANKER,庄家
+baccarat.road.title,BEAD ROAD,珠盘路
+baccarat.road.p,P,闲
+baccarat.road.b,B,庄
+baccarat.road.t,T,和
+item.angels_reel.name,Angel's Reel,天使转轮
+item.angels_reel.desc,Spin for a chance to fully refund your last loss.,旋转以有概率全额退还上一笔亏损。
+item.devils_reel.name,Devil's Reel,恶魔转轮
+item.devils_reel.desc,Spin to triple your last win or lose it all.,旋转以将上一笔盈利翻三倍或全部输光。
+item.taser.name,Taser,电击枪
+item.taser.desc,Use near a machine keypad to boost its max bet by 5x.,在机台键盘旁使用，将其最大下注提升至五倍。
+item.mystery_box.name,Mystery Box,神秘礼盒
+item.mystery_box.desc,Opens immediately into one random item.,立即开启并获得一件随机道具。
+item.golden_chip.name,Golden Chip,黄金筹码
+item.golden_chip.desc,Arms one free bet with loss protection on a machine.,在机台上装填一次免费且免损下注。
+item.quota_gun.name,Quota Gun,指标手枪
+item.quota_gun.desc,Sacrifices one body part to pay 33% of quota instantly.,牺牲一个身体部位，立即获得百分之三十三指标现金。
+item.drink.name,Drink,烈酒
+item.drink.desc,Doubles win profit for 30s with drunk screen wobble.,三十秒内获胜利润翻倍，但视角会醉酒摇晃。
+item.time_machine.name,Time Machine,时光机
+item.time_machine.desc,Rewinds balance and timer back up to 60 seconds.,将余额与倒计时回溯最多六十秒。
+item.camera.name,Camera,照相机
+item.camera.desc,Snap within 20s of a win to earn bonus cash.,获胜后二十秒内拍照即可赢取额外奖金。
+item.microphone.name,Microphone,麦克风
+item.microphone.desc,Creates an aura that boosts nearby win profits when singing.,开启光环并在发声时提升附近机台获胜利润。
+item.holy_statue.name,Holy Statue,神圣雕像
+item.holy_statue.desc,Deploys a golden aura that blocks loss deductions.,部署金色光环，抵挡范围内的下注亏损扣除。
+item.stake_holder.name,Stake Holder,持股人
+item.stake_holder.desc,Passive: boosts all other item power by 20% per stack.,被动：每层使所有其他道具效果提升百分之二十。
+item.insurance.name,Insurance,保险单
+item.insurance.desc,Passive: reduces every bet loss by 25% per stack.,被动：每层减少百分之二十五的下注亏损。
+item.gamblers_confidence.name,Gambler's Confidence,赌徒自信
+item.gamblers_confidence.desc,Passive: increases every winning profit by 50% per stack.,被动：每层提升百分之五十的获胜利润。
+item.bonus_draw.name,Bonus Draw,额外抽奖
+item.bonus_draw.desc,Passive: profitable bets can drop +1 bonus Ticket.,被动：盈利下注有概率额外掉落一张奖券。
+item.err.not_active,This item is passive.,该道具为被动生效。
+item.err.not_owned,You do not own this item.,你未持有该道具。
+item.err.no_loss,No recent loss to refund yet.,暂无可退还的近期亏损。
+item.err.no_win,Win a bet first before using Devil's Reel.,请先赢下一局再使用恶魔转轮。
+item.err.casino_only,Use this item inside the casino floor.,请在赌场楼层内使用该道具。
+item.err.need_machine,Stand closer to a casino machine keypad.,请靠近赌场机台键盘后再使用。
+item.err.no_body_parts,No body parts left to sacrifice.,已没有可牺牲的身体部位。
+item.err.no_snapshot,No time snapshot recorded yet.,尚未记录可回溯的时间快照。
+item.err.camera_expired,Win a bet within the last 20 seconds to snap a photo.,请在获胜后二十秒内按下快门。
+item.err.need_mouth,You need your Mouth to use the Microphone.,需要拥有嘴巴才能使用麦克风。
+item.err.unknown,Unknown item.,未知道具。
+shredder.title,Body Shredder,身体粉碎机
+shredder.tickets,Team Tickets,团队奖券
+shredder.sell,Sell,出售
+shredder.buyback,Buy Back,赎回
+shredder.part.eye,Eye,眼睛
+shredder.desc.eye,Blacks out half of your screen vision.,遮蔽一半屏幕视野。
+shredder.part.mouth,Mouth,嘴巴
+shredder.desc.mouth,Mutes voice and disables the Microphone item.,静音且无法使用麦克风道具。
+shredder.part.body,Body,身体
+shredder.desc.body,Switches you to low rolling-head movement.,失去躯干并切换为贴地滚动模式。
+shredder.muted_badge,MUTED (NO MOUTH),已静音（缺少嘴巴）
+shredder.err_invalid,Invalid body part.,无效的身体部位。
+shredder.err_already_sold,You already sold that body part.,该身体部位已经出售。
+shredder.err_already_owned,You already own that body part.,你已经拥有该身体部位。
+shredder.err_no_tickets,Not enough Tickets.,奖券不足。
+shop.checkout_box,Checkout Box,结账箱
+shop.buy_btn,BUY ITEMS,购买道具
+shop.reroll_btn,REROLL (2 Tickets),刷新货架（两张奖券）
+shop.picked_item,Picked up item. Drop in Checkout Box or press Q to return.,已拿起道具，放入结账箱或按回退键放回。
+shop.placed_in_box,Item placed in Checkout Box! Press BUY to confirm.,道具已放入结账箱，按下购买按钮结账。
+shop.bought_ok,Purchased! Collect your items from Sketchy Guy in the Elevator.,购买成功！请在电梯里找可疑家伙领取。
+shop.rerolled,Shop shelf rerolled!,货架已刷新！
+shop.err_invalid_slot,Invalid shop slot.,无效货架栏位。
+shop.err_sold,Already sold.,该道具已售出。
+shop.err_nothing_held,Pick up an item from the shelf first.,请先从货架上拿起一件道具。
+shop.err_empty_box,Place at least one item in the Checkout Box first.,请先将至少一件道具放入结账箱。
+shop.err_no_tickets,Not enough Tickets for this purchase.,奖券不足，无法完成购买。
+elevator.sketchy_delivered,Sketchy Guy handed over your goods!,可疑家伙把货交给你了！
+elevator.sketchy_done,Sketchy Guy already gave you today's goods.,可疑家伙已经把今天的货给你了。
+elevator.sketchy_empty,No purchased items waiting in the elevator.,电梯里没有待领取的已购道具。
+lobby.ball_return,Return Basketball,归还篮球
+lobby.ball_returned,Basketball returned to the court.,篮球已归还至球场。
+lobby.hoop_swish,SWISH!,空心入网！
+lobby.test_buddy,Whack Test Buddy,挥击测试假人
+lobby.buddy_whack,HOMERUN!,全垒打！
+day13.banner_title,DAY 13 — THE FINAL CHOICE,第十三天 — 终极抉择
+day13.banner_sub,PAY THE DEBT OR DOUBLE OR NOTHING,还清债务 或 孤注一掷
+day13.atm_title,PAY OFF DEBT TERMINAL,还债提款终端
+day13.atm_interact,Pay Off $14,000
+day13.atm_not_enough,You need $14,000
+day13.coin_title,DOUBLE OR NOTHING,双倍或归零
+day13.coin_interact,Flip the Giant Coin (50/50),抛起巨型硬币（五五开）
+day13.coin_flipping,Flipping the Giant Coin...,正在抛起巨型硬币……
+day13.final_bank,Final Balance,最终余额
+day13.btn_new_run,Return to Lobby / New Run,返回大厅 / 开始新局
+day13.ending_debt_paid_title,DEBT PAID — FREEDOM!,债清身轻 — 平安通关！
+day13.ending_debt_paid_desc,You wired $14,000
+day13.ending_jackpot_title,DOUBLE OR NOTHING — JACKPOT!,孤注一掷 — 终极头奖！
+day13.ending_jackpot_desc,Heads! You doubled your fortune and became the new ruler of Shark's Paradise!,正面朝上！你的财富翻倍，成为了鲨鱼天堂的新主人！
+day13.ending_defeat_title,SHARK BAIT — DEFEAT!,喂了鲨鱼 — 功亏一篑！
+day13.ending_defeat_desc,Tails! The penthouse trapdoor opens straight into the shark tank.,反面朝上！顶层暗门打开，你直坠鲨鱼池。
+punishment.title,PUNISHMENT TIME,惩罚时刻
+punishment.collector_line,The Loan Shark's debt collectors have arrived. You missed the quota!,高利贷讨债人已到门口，你没能完成今日指标！
+punishment.bankrupt_line,Zero dollars left in the vault. Straight to the shark tank!,金库一文不剩，直接送进鲨鱼池！
+punishment.quota,Quota,指标
+punishment.bank,Bank,余额
+punishment.shortfall,Shortfall,差额
+punishment.btn_retry,Start New Run,开启新局
+wardrobe.none,None,无
+phone.reroll,Reroll Challenge (1 Ticket),刷新挑战（1 票券）
+hud.items_hotbar,Items,道具
+hud.use_item,Use Item,使用道具
+hud.drop_item,Drop Item,放下道具
+hud.floor,Floor,楼层
+keypad.taser_boost,TASER 5x MAX!,电击五倍上限！
+keypad.golden_chip,FREE GOLDEN BET!,黄金筹码免费下注！

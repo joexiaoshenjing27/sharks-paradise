@@ -7,11 +7,16 @@ if SCRIPT_DIR not in sys.path:
 
 import m_hands
 import m_puppet
+import m_cosmetics
 import m_keypad
 import m_roulette
 import m_limo
 import m_machines_f1
+import m_machines_f2
+import m_machines_f3
+import m_items
 import m_lobby_props
+import m_day13
 
 
 def parse_out_dir():
@@ -30,11 +35,16 @@ def main():
     print(f"=== Building Blender GLB assets into: {out_dir} ===")
     m_hands.build(out_dir)
     m_puppet.build(out_dir)
+    m_cosmetics.build(out_dir)
     m_keypad.build(out_dir)
     m_roulette.build(out_dir)
     m_limo.build(out_dir)
     m_machines_f1.build(out_dir)
+    m_machines_f2.build(out_dir)
+    m_machines_f3.build(out_dir)
+    m_items.build(out_dir)
     m_lobby_props.build(out_dir)
+    m_day13.build(out_dir)
     print("=== All GLB assets built successfully ===")
 
 
