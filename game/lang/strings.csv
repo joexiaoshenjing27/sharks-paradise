@@ -1,0 +1,143 @@
+key,en,zh_CN
+app.title,Shark's Paradise,鲨鱼天堂
+menu.solo,Solo Play,单人游戏
+menu.host,Host Room,创建房间
+menu.join,Join Room,加入房间
+menu.settings,Settings,设置
+menu.language,Language,语言
+menu.player_name,Player Name,玩家名称
+menu.room_code,Room Code,房间码
+menu.resume,Resume,继续游戏
+menu.coop,Co-op,联机大厅
+menu.back_to_menu,Main Menu,返回主菜单
+menu.quit,Quit,退出
+hud.day,Day,天数
+hud.challenges,Challenges,挑战
+hud.upgrades,Upgrades,升级
+hud.interact,Interact,交互
+hud.ping_loc,Ping Location,标记位置
+hud.emote_wheel,Emote Wheel,动作轮盘
+hud.hold,Hold,长按
+hud.lobby_suffix,'s Lobby,的大厅
+hud.waiting_players,Waiting for players,等待玩家
+hud.coming_soon,Coming soon,即将开放
+hud.empty_hands,Empty Hands,空手
+hud.role_host,Host,主机
+hud.role_guest,Guest,客机
+hud.role_solo,Solo,单人
+settings.title,Settings,设置
+settings.tab_video,Graphics,画面
+settings.tab_audio,Audio,声音
+settings.tab_controls,Controls,操作
+settings.tab_language,Language,语言
+settings.quality,Quality Preset,画质预设
+settings.quality_low,Low,低
+settings.quality_medium,Medium,中
+settings.quality_high,High,高
+settings.volume,Master Volume,主音量
+settings.sensitivity,Mouse Sensitivity,鼠标灵敏度
+settings.invert_y,Invert Y Axis,反转垂直视角
+settings.close,Close,关闭
+coop.title,Co-op Room,联机房间
+coop.create,Create Room,创建房间
+coop.join,Join Room,加入房间
+coop.copy_code,Copy Code,复制房间码
+coop.copied,Copied!,已复制！
+coop.leave,Leave Room,离开房间
+coop.web_only,Available on Web build only,仅网页版可用
+coop.status_connecting_server,Connecting to server...,正在连接服务器……
+coop.status_looking_room,Looking for room...,正在查找房间……
+coop.status_connecting_host,Connecting to host...,正在连接主机……
+coop.status_syncing,Syncing...,正在同步……
+coop.status_joined,Joined,已加入
+coop.err_not_found,Room not found,未找到房间
+coop.err_full,Room is full,房间已满
+coop.err_unreachable,Host unreachable (try TURN),无法连接主机（建议配置中继服务器）
+coop.err_timeout,Connection timed out,连接超时
+coop.host_left_title,Host Left the Room,主机已离开房间
+coop.continue_solo,Continue Solo from Snapshot,从快照继续单人游戏
+phone.title,Loan Shark Call,高利贷电话
+phone.accept,Accept Challenge,接受挑战
+phone.already_answered,Today's challenge is active.,今日挑战已激活。
+challenge.win_streak.title,Hot Streak,手气火热
+challenge.win_streak.desc,Win 3 rounds in a row on any table.,在任意机台连续赢下 3 局。
+challenge.high_roller.title,High Roller,豪客出手
+challenge.high_roller.desc,Win a round with a bet of $300 or more.,单局下注至少 $300 并获胜。
+challenge.variety.title,Floor Explorer,全场通吃
+challenge.variety.desc,Play at least 3 different games today.,今日游玩至少 3 种不同游戏。
+challenge.fast_clear.title,Beat the Clock,速战速决
+challenge.fast_clear.desc,Reach the daily quota with 2 minutes left.,在剩余 2 分钟以上时达成今日指标。
+floor.1.name,Neon Boardwalk,霓虹海滨大道
+keypad.min,MIN,最小
+keypad.max,MAX,最大
+keypad.quarter,1/4,1/4
+keypad.half,1/2,1/2
+keypad.all_in,ALL IN,全仓
+keypad.new_bet,NEW BET,新下注
+keypad.set_min,Set to minimum,已设为最小下注
+keypad.set_max,Set to maximum,已设为最大下注
+keypad.pick_choice,Pick a choice on the machine first,请先在机器上选择
+keypad.not_enough_money,Not enough money in the bank,银行余额不足
+keypad.ready,Ready,就绪
+keypad.playing,In Play,进行中
+machine.roulette,Roulette,轮盘
+machine.wheel_of_fortune,Wheel of Fortune,幸运转盘
+machine.duck_race,Duck Race,小鸭赛跑
+machine.blackjack,Blackjack,二十一点
+machine.slots,Pharaoh Slots,法老老虎机
+machine.street_craps,Street Craps,街头骰子
+btn.spin,SPIN,旋转
+btn.deal,DEAL,发牌
+btn.start,START,开始
+btn.roll,ROLL,掷骰
+btn.hit,HIT,要牌
+btn.stand,STAND,停牌
+btn.double,DOUBLE,加倍
+roulette.red,Red,红
+roulette.black,Black,黑
+roulette.even,Even,双
+roulette.odd,Odd,单
+roulette.low,1-18,小
+roulette.high,19-36,大
+roulette.zero,0,零
+duck.lane.0,Gold Duck,金牌鸭
+duck.lane.1,Crimson Duck,红莲鸭
+duck.lane.2,Cobalt Duck,蓝电鸭
+duck.lane.3,Emerald Duck,翡翠鸭
+craps.pass,Pass Line,过关线
+craps.dont_pass,Don't Pass,不过关
+craps.field,Field,外场
+craps.seven,Any 7,任意七
+lobby.phone,Loan Shark Phone,高利贷电话
+lobby.limo,Jeff's Limo,豪华加长车
+lobby.trailer,Item Trailer,道具拖车
+lobby.shredder,Body Shredder,身体粉碎机
+lobby.wardrobe,Wardrobe,衣帽间
+lobby.basketball,Basketball,篮球
+lobby.bat,Baseball Bat,棒球棒
+elevator.sketchy,Sketchy Guy,可疑家伙
+elevator.door_btn,Enter Casino,进入赌场
+casino.exit_door,Cash Out Early,提前结算离场
+wardrobe.title,Wardrobe,衣帽间
+wardrobe.color,Puppet Color,布偶颜色
+wardrobe.hat,Hat,帽子
+wardrobe.hat_none,None,无
+wardrobe.hat_top_hat,Top Hat,高礼帽
+wardrobe.hat_cap,Cap,棒球帽
+wardrobe.hat_beanie,Beanie,毛线帽
+scoreboard.title,Scoreboard,战绩榜
+scoreboard.player,Player,玩家
+scoreboard.bets,Bets,下注次数
+scoreboard.net,Net Today,今日盈亏
+summary.title_win,Quota Cleared!,指标达成！
+summary.title_lose,Quota Missed!,未达指标！
+summary.bank_change,Bank Change,余额变化
+summary.tickets_earned,Tickets Earned,获得票券
+summary.wagered,Wagered,总下注
+summary.won,Won,总赢得
+summary.net,Net,净盈亏
+summary.run_net,Run Total,整局累计
+summary.biggest_winner,Biggest Winner,最大赢家
+summary.biggest_loser,Biggest Loser,最大输家
+summary.next_day,Next Day,进入下一天
+summary.retry,New Run,重新开始

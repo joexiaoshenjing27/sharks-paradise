@@ -1,0 +1,9278 @@
+{
+  "rng": {
+    "seq": [
+      0.03296937886625528,
+      0.9699111022055149,
+      0.5276397401466966,
+      0.2806397322565317,
+      0.2304300598334521,
+      0.4309704944025725,
+      0.5128648611716926,
+      0.9978936810512096,
+      0.7520093666389585,
+      0.12695959419943392,
+      0.8059709928929806,
+      0.6638763046357781,
+      0.5572098831180483,
+      0.37199664884246886,
+      0.8295366982929409,
+      0.5659747798927128,
+      0.5234486423432827,
+      0.5955328005366027,
+      0.9067094582132995,
+      0.574284200090915,
+      0.3076994656585157,
+      0.38307109382003546,
+      0.2674787282012403,
+      0.0141122592613101,
+      0.24153520283289254,
+      0.7939019731711596,
+      0.37416026648133993,
+      0.7829313813708723,
+      0.730742548359558,
+      0.9433201160281897,
+      0.980706806993112,
+      0.7186633865348995
+    ],
+    "forkSeq": [
+      265,
+      707,
+      495,
+      163,
+      908,
+      453,
+      388,
+      77,
+      568,
+      491,
+      256,
+      555,
+      653,
+      61,
+      27,
+      228
+    ],
+    "shuffle": [
+      6,
+      3,
+      0,
+      1,
+      7,
+      5,
+      4,
+      2
+    ]
+  },
+  "roulette": [
+    {
+      "spot": "num:0",
+      "wager": 50,
+      "pocketIndex": 5,
+      "number": 21,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 0
+    },
+    {
+      "spot": "num:3",
+      "wager": 50,
+      "pocketIndex": 16,
+      "number": 8,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 10,
+      "number": 6,
+      "payout": 0
+    },
+    {
+      "spot": "num:6",
+      "wager": 50,
+      "pocketIndex": 9,
+      "number": 34,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 5,
+      "number": 21,
+      "payout": 100
+    },
+    {
+      "spot": "num:9",
+      "wager": 50,
+      "pocketIndex": 23,
+      "number": 1,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 13,
+      "number": 36,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 25,
+      "number": 14,
+      "payout": 150
+    },
+    {
+      "spot": "num:12",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 100
+    },
+    {
+      "spot": "num:15",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 5,
+      "number": 21,
+      "payout": 150
+    },
+    {
+      "spot": "num:18",
+      "wager": 50,
+      "pocketIndex": 17,
+      "number": 23,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 21,
+      "number": 16,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 14,
+      "number": 11,
+      "payout": 0
+    },
+    {
+      "spot": "num:21",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 19,
+      "number": 5,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 0,
+      "number": 0,
+      "payout": 0
+    },
+    {
+      "spot": "num:24",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 0
+    },
+    {
+      "spot": "num:27",
+      "wager": 50,
+      "pocketIndex": 36,
+      "number": 26,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 32,
+      "number": 28,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 28,
+      "number": 22,
+      "payout": 150
+    },
+    {
+      "spot": "num:30",
+      "wager": 50,
+      "pocketIndex": 13,
+      "number": 36,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 19,
+      "number": 5,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "num:33",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 27,
+      "number": 9,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 0
+    },
+    {
+      "spot": "num:36",
+      "wager": 50,
+      "pocketIndex": 7,
+      "number": 25,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 100
+    },
+    {
+      "spot": "num:2",
+      "wager": 50,
+      "pocketIndex": 16,
+      "number": 8,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 3,
+      "number": 19,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "num:5",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 28,
+      "number": 22,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "num:8",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 16,
+      "number": 8,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 30,
+      "number": 29,
+      "payout": 0
+    },
+    {
+      "spot": "num:11",
+      "wager": 50,
+      "pocketIndex": 19,
+      "number": 5,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 30,
+      "number": 29,
+      "payout": 0
+    },
+    {
+      "spot": "num:14",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 15,
+      "number": 30,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "num:17",
+      "wager": 50,
+      "pocketIndex": 10,
+      "number": 6,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 25,
+      "number": 14,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 23,
+      "number": 1,
+      "payout": 100
+    },
+    {
+      "spot": "num:20",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 10,
+      "number": 6,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 0
+    },
+    {
+      "spot": "num:23",
+      "wager": 50,
+      "pocketIndex": 9,
+      "number": 34,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 10,
+      "number": 6,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 10,
+      "number": 6,
+      "payout": 0
+    },
+    {
+      "spot": "num:26",
+      "wager": 50,
+      "pocketIndex": 36,
+      "number": 26,
+      "payout": 1800
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 23,
+      "number": 1,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 12,
+      "number": 13,
+      "payout": 150
+    },
+    {
+      "spot": "num:29",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 12,
+      "number": 13,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 17,
+      "number": 23,
+      "payout": 100
+    },
+    {
+      "spot": "num:32",
+      "wager": 50,
+      "pocketIndex": 32,
+      "number": 28,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 0
+    },
+    {
+      "spot": "num:35",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 16,
+      "number": 8,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 100
+    },
+    {
+      "spot": "num:1",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 12,
+      "number": 13,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "num:4",
+      "wager": 50,
+      "pocketIndex": 15,
+      "number": 30,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 20,
+      "number": 24,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 20,
+      "number": 24,
+      "payout": 0
+    },
+    {
+      "spot": "num:7",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 8,
+      "number": 17,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "num:10",
+      "wager": 50,
+      "pocketIndex": 19,
+      "number": 5,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 28,
+      "number": 22,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "num:13",
+      "wager": 50,
+      "pocketIndex": 27,
+      "number": 9,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 12,
+      "number": 13,
+      "payout": 150
+    },
+    {
+      "spot": "num:16",
+      "wager": 50,
+      "pocketIndex": 21,
+      "number": 16,
+      "payout": 1800
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 33,
+      "number": 12,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 100
+    },
+    {
+      "spot": "num:19",
+      "wager": 50,
+      "pocketIndex": 33,
+      "number": 12,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 12,
+      "number": 13,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 5,
+      "number": 21,
+      "payout": 150
+    },
+    {
+      "spot": "num:22",
+      "wager": 50,
+      "pocketIndex": 33,
+      "number": 12,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 100
+    },
+    {
+      "spot": "num:25",
+      "wager": 50,
+      "pocketIndex": 17,
+      "number": 23,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 17,
+      "number": 23,
+      "payout": 150
+    },
+    {
+      "spot": "num:28",
+      "wager": 50,
+      "pocketIndex": 30,
+      "number": 29,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 27,
+      "number": 9,
+      "payout": 100
+    },
+    {
+      "spot": "num:31",
+      "wager": 50,
+      "pocketIndex": 21,
+      "number": 16,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 28,
+      "number": 22,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 27,
+      "number": 9,
+      "payout": 0
+    },
+    {
+      "spot": "num:34",
+      "wager": 50,
+      "pocketIndex": 16,
+      "number": 8,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 32,
+      "number": 28,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 8,
+      "number": 17,
+      "payout": 0
+    },
+    {
+      "spot": "num:0",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 36,
+      "number": 26,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 9,
+      "number": 34,
+      "payout": 0
+    },
+    {
+      "spot": "num:3",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 1800
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 32,
+      "number": 28,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 20,
+      "number": 24,
+      "payout": 0
+    },
+    {
+      "spot": "num:6",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "num:9",
+      "wager": 50,
+      "pocketIndex": 8,
+      "number": 17,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 16,
+      "number": 8,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 9,
+      "number": 34,
+      "payout": 100
+    },
+    {
+      "spot": "num:12",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 36,
+      "number": 26,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 14,
+      "number": 11,
+      "payout": 0
+    },
+    {
+      "spot": "num:15",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 1800
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "num:18",
+      "wager": 50,
+      "pocketIndex": 15,
+      "number": 30,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 7,
+      "number": 25,
+      "payout": 0
+    },
+    {
+      "spot": "num:21",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "num:24",
+      "wager": 50,
+      "pocketIndex": 9,
+      "number": 34,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 29,
+      "number": 18,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 29,
+      "number": 18,
+      "payout": 150
+    },
+    {
+      "spot": "num:27",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 36,
+      "number": 26,
+      "payout": 0
+    },
+    {
+      "spot": "num:30",
+      "wager": 50,
+      "pocketIndex": 3,
+      "number": 19,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 25,
+      "number": 14,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "num:33",
+      "wager": 50,
+      "pocketIndex": 7,
+      "number": 25,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 3,
+      "number": 19,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 0
+    },
+    {
+      "spot": "num:36",
+      "wager": 50,
+      "pocketIndex": 19,
+      "number": 5,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 35,
+      "number": 3,
+      "payout": 0
+    },
+    {
+      "spot": "num:2",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 1800
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 100
+    },
+    {
+      "spot": "num:5",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 14,
+      "number": 11,
+      "payout": 0
+    },
+    {
+      "spot": "num:8",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "num:11",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 2,
+      "number": 15,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 23,
+      "number": 1,
+      "payout": 0
+    },
+    {
+      "spot": "num:14",
+      "wager": 50,
+      "pocketIndex": 7,
+      "number": 25,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "num:17",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "num:20",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 17,
+      "number": 23,
+      "payout": 100
+    },
+    {
+      "spot": "num:23",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 32,
+      "number": 28,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 150
+    },
+    {
+      "spot": "num:26",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 5,
+      "number": 21,
+      "payout": 150
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 34,
+      "number": 35,
+      "payout": 0
+    },
+    {
+      "spot": "num:29",
+      "wager": 50,
+      "pocketIndex": 28,
+      "number": 22,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "num:32",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 11,
+      "number": 27,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "num:35",
+      "wager": 50,
+      "pocketIndex": 22,
+      "number": 33,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 150
+    },
+    {
+      "spot": "num:1",
+      "wager": 50,
+      "pocketIndex": 26,
+      "number": 31,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 32,
+      "number": 28,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 30,
+      "number": 29,
+      "payout": 0
+    },
+    {
+      "spot": "num:4",
+      "wager": 50,
+      "pocketIndex": 3,
+      "number": 19,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 31,
+      "number": 7,
+      "payout": 100
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 4,
+      "number": 4,
+      "payout": 0
+    },
+    {
+      "spot": "num:7",
+      "wager": 50,
+      "pocketIndex": 1,
+      "number": 32,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 30,
+      "number": 29,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 30,
+      "number": 29,
+      "payout": 0
+    },
+    {
+      "spot": "num:10",
+      "wager": 50,
+      "pocketIndex": 6,
+      "number": 2,
+      "payout": 0
+    },
+    {
+      "spot": "red",
+      "wager": 50,
+      "pocketIndex": 18,
+      "number": 10,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 150
+    },
+    {
+      "spot": "num:13",
+      "wager": 50,
+      "pocketIndex": 24,
+      "number": 20,
+      "payout": 0
+    },
+    {
+      "spot": "dozen2",
+      "wager": 50,
+      "pocketIndex": 9,
+      "number": 34,
+      "payout": 0
+    }
+  ],
+  "wheel_of_fortune": [
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 5,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 22,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 1,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 5,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 3,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 14,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 22,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 5,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 7,
+      "mult": 2,
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 22,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 3,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 1,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 7,
+      "mult": 2,
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 1,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 22,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 14,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 19,
+      "mult": 2,
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 5,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 14,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 5,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 3,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 13,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 3,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 6,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 7,
+      "mult": 2,
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 14,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 22,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 5,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 19,
+      "mult": 2,
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 15,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 23,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 19,
+      "mult": 2,
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 2,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 10,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 4,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 1,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 1,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 12,
+      "mult": 4,
+      "payout": 400
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 17,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 14,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 8,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 21,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 11,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 20,
+      "mult": 0.5,
+      "payout": 50
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 18,
+      "mult": 0.1,
+      "payout": 10
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 0,
+      "mult": 8,
+      "payout": 800
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 16,
+      "mult": 1.5,
+      "payout": 150
+    },
+    {
+      "wager": 100,
+      "segmentIndex": 9,
+      "mult": 0,
+      "payout": 0
+    }
+  ],
+  "duck_race": [
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 2,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 1,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 3,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 0,
+      "payout": 0
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 3,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 0,
+      "winnerIndex": 0,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 1,
+      "winnerIndex": 1,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 2,
+      "winnerIndex": 2,
+      "payout": 180
+    },
+    {
+      "wager": 50,
+      "pick": 3,
+      "winnerIndex": 0,
+      "payout": 0
+    }
+  ],
+  "blackjack": [
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 15,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 12,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 25,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 15,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 20,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 13,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 25,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 17,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 8,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 25,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 21,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 15,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 16,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 18,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 19,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 9,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 17,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 14,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 19,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 18,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 14,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 10,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 10,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 16,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 12,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 17,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 14,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 11,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 14,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 6,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 17,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 11,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 10,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 12,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 25,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 18,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 19,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 18,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 10,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 10,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 25,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 20,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 17,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 26,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 25,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 18,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 26,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 20,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 18,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 26,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 20,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 13,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 15,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 18,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 7,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 13,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 11,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 13,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 17,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 20,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 19,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 19,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 20,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 19,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 24,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 19,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 18,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 12,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 9,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 14,
+      "result": "BLACKJACK",
+      "payout": 250
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 20,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 17,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 12,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 18,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 19,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 16,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 19,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 22,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 25,
+      "dealerTotal": 17,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 10,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 22,
+      "dealerTotal": 5,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 21,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 11,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 21,
+      "result": "DEALER_BJ",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 23,
+      "dealerTotal": 17,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 26,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 19,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 24,
+      "dealerTotal": 19,
+      "result": "BUST",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 17,
+      "result": "PUSH",
+      "payout": 100
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 18,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 21,
+      "dealerTotal": 17,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 16,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 17,
+      "dealerTotal": 23,
+      "result": "WIN",
+      "payout": 200
+    },
+    {
+      "wager": 100,
+      "playerTotal": 19,
+      "dealerTotal": 20,
+      "result": "LOSE",
+      "payout": 0
+    },
+    {
+      "wager": 100,
+      "playerTotal": 20,
+      "dealerTotal": 18,
+      "result": "WIN",
+      "payout": 200
+    }
+  ],
+  "slots": [
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        3,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        1,
+        0
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        6,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        6,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        5,
+        4
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        5,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        5,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        1,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        7,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        0,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        0,
+        6
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        4,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        3,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        4,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        4,
+        0
+      ],
+      "mult": 15,
+      "payout": 750,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        4,
+        4
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        4,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        6,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        7,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        2,
+        4
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        4,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        4,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        2,
+        5
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        4,
+        7
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        3,
+        1
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        5,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        6,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        2,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        5,
+        6
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        3,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        4,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        0,
+        6
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        0,
+        2
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        0,
+        1
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        7,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        6,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        5,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        3,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        6,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        0,
+        0
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        2,
+        2
+      ],
+      "mult": 5,
+      "payout": 250,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        1,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        5,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        3,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        6,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        6,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        1,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        0,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        1,
+        4
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        4,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        0,
+        3
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        1,
+        5
+      ],
+      "mult": 8,
+      "payout": 400,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        3,
+        7
+      ],
+      "mult": 3,
+      "payout": 150,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        4,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        0,
+        6
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        5,
+        4
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        4,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        4,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        6,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        1,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        2,
+        5
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        2,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        6,
+        0
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        6,
+        0
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        3,
+        6
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        0,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        6,
+        6
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        7,
+        5
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        6,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        7,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        4,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        0,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        6,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        5,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        4,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        4,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        6,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        6,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        3,
+        2
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        3,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        1,
+        3
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        2,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        0,
+        5
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        5,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        7,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        1,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        2,
+        6
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        4,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        5,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        3,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        4,
+        5
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        7,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        0,
+        6
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        2,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        4,
+        0
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        7,
+        0
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        5,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        3,
+        7
+      ],
+      "mult": 3,
+      "payout": 150,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        3,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        5,
+        3
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        1,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        7,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        6,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        4,
+        4
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        2,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        0,
+        6
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        1,
+        7
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        1,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        4,
+        3
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        2,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        6,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        2,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        3,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        2,
+        1
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        0,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        7,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        2,
+        6
+      ],
+      "mult": 5,
+      "payout": 250,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        5,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        3,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        2,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        7,
+        1
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        6,
+        6
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        5,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        5,
+        5
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        4,
+        2
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        0,
+        4
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        3,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        2,
+        6
+      ],
+      "mult": 5,
+      "payout": 250,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        5,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        1,
+        3
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        6,
+        4
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        3,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        4,
+        7
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        6,
+        2
+      ],
+      "mult": 5,
+      "payout": 250,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        2,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        0,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        5,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        6,
+        6
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        2,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        1,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        1,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        3,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        3,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        7,
+        4
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        2,
+        0
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        0,
+        4
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        0,
+        0
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        5,
+        0
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        6,
+        4
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        4,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        7,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        6,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        5,
+        3
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        6,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        3,
+        1
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        7,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        1,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        1,
+        2
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        2,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        5,
+        5,
+        0
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        6,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        5,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        1,
+        7
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        7,
+        6
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        5,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        2,
+        2
+      ],
+      "mult": 5,
+      "payout": 250,
+      "matchType": "triple"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        2,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        7,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        4,
+        6,
+        2
+      ],
+      "mult": 1.2,
+      "payout": 60,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        7,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        4,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        3,
+        1
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        5,
+        6
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        6,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        1,
+        5
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        2,
+        3,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        4,
+        1
+      ],
+      "mult": 1.5,
+      "payout": 75,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        0,
+        7
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        0,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        0,
+        4,
+        2
+      ],
+      "mult": 2,
+      "payout": 100,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        3,
+        0,
+        7
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        1,
+        2,
+        4
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        7,
+        0
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        4,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        7,
+        6
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        0,
+        5
+      ],
+      "mult": 0,
+      "payout": 0,
+      "matchType": "none"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        7,
+        1
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        6,
+        3,
+        3
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    },
+    {
+      "wager": 50,
+      "stops": [
+        7,
+        3,
+        0
+      ],
+      "mult": 1,
+      "payout": 50,
+      "matchType": "pair"
+    }
+  ],
+  "street_craps": [
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "PUSH",
+      "d1": 6,
+      "d2": 6,
+      "payout": 50
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 8,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 12,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 2,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 1,
+      "payout": 150
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 11,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 6,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 7,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 1,
+      "payout": 150
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 6,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 9,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 2,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 8,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 6,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 6,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 6,
+      "payout": 150
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 4,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 8,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 8,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 6,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 7,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 13,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 11,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 5,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 7,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 2,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 6,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 2,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 6,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 2,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 6,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "PUSH",
+      "d1": 6,
+      "d2": 6,
+      "payout": 50
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 4,
+      "d2": 3,
+      "payout": 250
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 3,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 2,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 4,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 5,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 2,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 1,
+      "d2": 5,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 4,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 3,
+      "payout": 0
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 6,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 4,
+      "status": "WIN",
+      "d1": 5,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 4,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 5,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 3,
+      "payout": 100
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 1,
+      "d2": 1,
+      "payout": 100
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 2,
+      "d2": 6,
+      "payout": 0
+    },
+    {
+      "betType": "pass",
+      "wager": 50,
+      "rolls": 17,
+      "status": "LOSE",
+      "d1": 6,
+      "d2": 1,
+      "payout": 0
+    },
+    {
+      "betType": "dont_pass",
+      "wager": 50,
+      "rolls": 1,
+      "status": "PUSH",
+      "d1": 6,
+      "d2": 6,
+      "payout": 50
+    },
+    {
+      "betType": "field",
+      "wager": 50,
+      "rolls": 1,
+      "status": "WIN",
+      "d1": 3,
+      "d2": 6,
+      "payout": 100
+    },
+    {
+      "betType": "seven",
+      "wager": 50,
+      "rolls": 1,
+      "status": "LOSE",
+      "d1": 3,
+      "d2": 6,
+      "payout": 0
+    }
+  ]
+}
