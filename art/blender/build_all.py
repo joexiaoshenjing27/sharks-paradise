@@ -10,6 +10,8 @@ import m_puppet
 import m_keypad
 import m_roulette
 import m_limo
+import m_machines_f1
+import m_lobby_props
 
 
 def parse_out_dir():
@@ -31,7 +33,9 @@ def main():
     m_keypad.build(out_dir)
     m_roulette.build(out_dir)
     m_limo.build(out_dir)
-    print("=== All M3 GLB assets built successfully ===")
+    m_machines_f1.build(out_dir)
+    m_lobby_props.build(out_dir)
+    print("=== All GLB assets built successfully ===")
 
 
 if __name__ == "__main__":

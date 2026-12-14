@@ -1,1 +1,897 @@
 extends Node
+
+signal status_changed(msg: String)
+signal players_changed
+signal ready_state_changed(ready_count: int, total: int, countdown: float)
+signal remote_pose_received(peer_id: int, pos: Vector3, rot_y: float, phase: String)
+signal round_started(machine_id: String, outcome: Dictionary)
+signal round_stepped(machine_id: String, step_data: Dictionary)
+signal round_ended(machine_id: String, player_name: String, net_delta: int, outcome: Dictionary)
+signal bet_rejected(machine_id: String, reason_key: String)
+signal host_left
+
+var ping_ms: int = 0
+var last_snapshot_age_sec: float = 0.0
+var desync_count: int = 0
+
+var _ws: WebSocketPeer = null
+var _ws_open: bool = false
+var _sig_topic: String = ""
+var _my_sig_id: String = ""
+var _target_host_sig_id: String = "host"
+var _out_cand_batches: Dictionary = {} # dst -> Array
+var _cand_flush_timer: float = 0.0
+var _rtc_peer: WebRTCMultiplayerPeer = null
+var _rtc_conns: Dictionary = {} # godot_peer_id -> WebRTCPeerConnection
+var _sig_to_godot: Dictionary = {} # sig_id -> godot_peer_id
+var _godot_to_sig: Dictionary = {} # godot_peer_id -> sig_id
+var _pending_candidates: Dictionary = {} # sig_id -> Array
+
+var _join_timer: float = 0.0
+var _joining: bool = false
+var _reconnecting: bool = false
+var _reconnect_timer: float = 0.0
+var _resync_timer: float = 0.0
+var _checksum_timer: float = 0.0
+var _timer_sync_accum: float = 0.0
+var _ping_timer: float = 0.0
+var _ping_sent_ms: int = 0
+var _last_seen_guest: Dictionary = {} # godot_id -> float (sec)
+var _disconnected_grace: Dictionary = {} # player_name -> {stats, time}
+
+# Group travel ready state (host-owned)
+var _ready_zone: String = ""
+var _ready_peers: Dictionary = {} # godot_id -> true
+var _ready_countdown: float = -1.0
+
+# Active authoritative machine rounds (host-owned)
+var _round_counter: int = 0
+var _active_rounds: Dictionary = {} # machine_id -> Dictionary
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_mp_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_mp_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_mp_connected_to_server)
+	multiplayer.connection_failed.connect(_on_mp_connection_failed)
+	multiplayer.server_disconnected.connect(_on_mp_server_disconnected)
+
+func _generate_room_code() -> String:
+	var alpha: String = str(Config.NET["room_alphabet"])
+	var code := ""
+	for _i in range(int(Config.NET["room_code_len"])):
+		code += alpha[randi() % alpha.length()]
+	return code
+
+func _random_token(n: int = 10) -> String:
+	var alpha := "abcdefghijklmnopqrstuvwxyz0123456789"
+	var out := ""
+	for _i in range(n):
+		out += alpha[randi() % alpha.length()]
+	return out
+
+func host_room(player_name: String) -> void:
+	if not OS.has_feature("web"):
+		status_changed.emit(tr("coop.web_only"))
+		return
+	leave_room()
+	GameState.network_role = "host"
+	GameState.local_peer_id = 1
+	GameState.local_player_name = player_name
+	GameState.room_code = _generate_room_code()
+	GameState.players = {
+		1: {"id": 1, "name": player_name, "color": GameState.local_color_hex, "hat": GameState.local_hat, "phase": "lobby", "is_host": true}
+	}
+	GameState.start_new_run(player_name)
+
+	_rtc_peer = WebRTCMultiplayerPeer.new()
+	_rtc_peer.create_server()
+	multiplayer.multiplayer_peer = _rtc_peer
+
+	_my_sig_id = "host"
+	_sig_topic = "spg_v3_room_" + GameState.room_code
+	_connect_signaling(_sig_topic)
+	status_changed.emit(tr("coop.status_connecting_server"))
+	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+
+func join_room(room_code: String, player_name: String) -> void:
+	if not OS.has_feature("web"):
+		status_changed.emit(tr("coop.web_only"))
+		return
+	leave_room()
+	GameState.network_role = "guest"
+	GameState.local_player_name = player_name
+	GameState.room_code = room_code.to_upper()
+	var gid := randi_range(2, 2147483000)
+	GameState.local_peer_id = gid
+
+	_rtc_peer = WebRTCMultiplayerPeer.new()
+	_rtc_peer.create_client(gid)
+	multiplayer.multiplayer_peer = _rtc_peer
+
+	_my_sig_id = "g_" + _random_token(8)
+	_target_host_sig_id = "host"
+	_sig_topic = "spg_v3_room_" + GameState.room_code
+	_joining = true
+	_join_timer = float(Config.NET["join_timeout_sec"])
+	_connect_signaling(_sig_topic)
+	status_changed.emit(tr("coop.status_connecting_server"))
+
+func leave_room() -> void:
+	_joining = false
+	_reconnecting = false
+	_ready_zone = ""
+	_ready_peers.clear()
+	_ready_countdown = -1.0
+	_active_rounds.clear()
+	_out_cand_batches.clear()
+	if _ws != null:
+		_ws.close()
+		_ws = null
+	_ws_open = false
+	for pc in _rtc_conns.values():
+		if pc is WebRTCPeerConnection:
+			pc.close()
+	_rtc_conns.clear()
+	_sig_to_godot.clear()
+	_godot_to_sig.clear()
+	_pending_candidates.clear()
+	if _rtc_peer != null:
+		_rtc_peer.close()
+		_rtc_peer = null
+	multiplayer.multiplayer_peer = null
+	GameState.network_role = "solo"
+	GameState.local_peer_id = 1
+	GameState.room_code = ""
+	GameState.players.clear()
+
+func continue_solo_from_snapshot() -> void:
+	var saved_snap := GameState.to_snapshot()
+	var saved_name := GameState.local_player_name
+	leave_room()
+	GameState.network_role = "solo"
+	GameState.local_peer_id = 1
+	GameState.local_player_name = saved_name
+	GameState.apply_snapshot(saved_snap)
+	status_changed.emit("")
+
+func _connect_signaling(topic: String) -> void:
+	_ws = WebSocketPeer.new()
+	var url := "%s/%s/ws" % [str(Config.NET["signal_ws_base"]), topic]
+	_ws.connect_to_url(url)
+	_ws_open = false
+
+func _sig_post(mtype: String, dst: String, payload: Variant) -> void:
+	if _sig_topic.is_empty():
+		return
+	var env := {"type": mtype, "src": _my_sig_id, "dst": dst, "payload": payload}
+	var req := HTTPRequest.new()
+	add_child(req)
+	req.request_completed.connect(func(_r, _code, _h, _b): req.queue_free())
+	var url := "%s/%s" % [str(Config.NET["signal_http_base"]), _sig_topic]
+	req.request(url, PackedStringArray(["Content-Type: text/plain"]), HTTPClient.METHOD_POST, JSON.stringify(env))
+
+func _queue_ice_candidate(dst: String, media: String, index: int, cand_name: String) -> void:
+	if not _out_cand_batches.has(dst):
+		_out_cand_batches[dst] = []
+	(_out_cand_batches[dst] as Array).append({"media": media, "index": index, "name": cand_name})
+
+func _flush_ice_candidates() -> void:
+	if _out_cand_batches.is_empty():
+		return
+	for dst in _out_cand_batches.keys():
+		var batch: Array = _out_cand_batches[dst]
+		if not batch.is_empty():
+			_sig_post("CANDIDATES", str(dst), batch)
+	_out_cand_batches.clear()
+
+func _process(delta: float) -> void:
+	last_snapshot_age_sec += delta
+
+	# Poll ntfy.sh WebSocket signaling
+	if _ws != null:
+		_ws.poll()
+		var st := _ws.get_ready_state()
+		if st == WebSocketPeer.STATE_OPEN:
+			while _ws.get_available_packet_count() > 0:
+				var txt := _ws.get_packet().get_string_from_utf8()
+				var parsed = JSON.parse_string(txt)
+				if typeof(parsed) == TYPE_DICTIONARY:
+					_handle_ntfy_event(parsed)
+		elif st == WebSocketPeer.STATE_CLOSED and _ws_open:
+			_ws_open = false
+
+	# Flush batched ICE candidates every 0.25s
+	if not _out_cand_batches.is_empty():
+		_cand_flush_timer += delta
+		if _cand_flush_timer >= 0.25:
+			_cand_flush_timer = 0.0
+			_flush_ice_candidates()
+
+	# Poll all WebRTC peer connections
+	for pc in _rtc_conns.values():
+		if pc is WebRTCPeerConnection:
+			pc.poll()
+
+	# Join timeout
+	if _joining:
+		_join_timer -= delta
+		if _join_timer <= 0.0:
+			_joining = false
+			status_changed.emit(tr("coop.err_timeout"))
+			leave_room()
+
+	# Guest reconnect window after host disconnect
+	if _reconnecting:
+		_reconnect_timer -= delta
+		if _reconnect_timer <= 0.0:
+			_reconnecting = false
+			host_left.emit()
+
+	# Host periodic authority syncs
+	if GameState.network_role == "host":
+		_resync_timer += delta
+		if _resync_timer >= float(Config.NET["resync_sec"]):
+			_resync_timer = 0.0
+			if GameState.players.size() > 1:
+				cl_snapshot.rpc(GameState.to_snapshot())
+		_checksum_timer += delta
+		if _checksum_timer >= float(Config.NET["checksum_sec"]):
+			_checksum_timer = 0.0
+			if GameState.players.size() > 1:
+				cl_checksum.rpc(GameState.compute_checksum())
+		if GameState.phase == "casino":
+			_timer_sync_accum += delta
+			if _timer_sync_accum >= 1.0:
+				_timer_sync_accum = 0.0
+				if GameState.players.size() > 1:
+					cl_timer.rpc(GameState.timer_remaining)
+		if _ready_countdown > 0.0:
+			_ready_countdown -= delta
+			var total := maxi(1, GameState.players.size())
+			_broadcast_ready_state(_ready_peers.size(), total, maxf(0.0, _ready_countdown))
+			if _ready_countdown <= 0.0:
+				_execute_group_travel()
+		# Check 10s guest heartbeat timeout
+		var now_s := Time.get_ticks_msec() / 1000.0
+		for gid in _last_seen_guest.keys():
+			if now_s - float(_last_seen_guest[gid]) > float(Config.NET["guest_timeout_sec"]):
+				_remove_guest(int(gid))
+	elif GameState.network_role == "guest":
+		# Guest local timer interpolation + 2s heartbeat/ping
+		if GameState.phase == "casino" and GameState.timer_running:
+			GameState.timer_remaining = maxf(0.0, GameState.timer_remaining - delta)
+		_ping_timer += delta
+		if _ping_timer >= float(Config.NET["heartbeat_sec"]):
+			_ping_timer = 0.0
+			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(1):
+				_ping_sent_ms = Time.get_ticks_msec()
+				req_ping.rpc_id(1, _ping_sent_ms)
+
+func _handle_ntfy_event(ev: Dictionary) -> void:
+	var ev_type := str(ev.get("event", ""))
+	if ev_type == "open":
+		_ws_open = true
+		if GameState.network_role == "host":
+			status_changed.emit(tr("coop.status_joined"))
+		elif GameState.network_role == "guest":
+			status_changed.emit(tr("coop.status_looking_room"))
+			_guest_start_webrtc_offer()
+	elif ev_type == "message":
+		var raw := str(ev.get("message", ""))
+		var parsed = JSON.parse_string(raw)
+		if typeof(parsed) != TYPE_DICTIONARY:
+			return
+		var src := str(parsed.get("src", ""))
+		var dst := str(parsed.get("dst", ""))
+		if src == _my_sig_id:
+			return
+		if not dst.is_empty() and dst != _my_sig_id:
+			return
+		var mtype := str(parsed.get("type", ""))
+		match mtype:
+			"OFFER":
+				if GameState.network_role == "host":
+					_host_handle_offer(src, parsed.get("payload", {}))
+			"ANSWER":
+				if GameState.network_role == "guest":
+					_guest_handle_answer(parsed.get("payload", {}))
+			"CANDIDATES":
+				var arr = parsed.get("payload", [])
+				if typeof(arr) == TYPE_ARRAY:
+					for c in arr:
+						if typeof(c) == TYPE_DICTIONARY:
+							_handle_ice_candidate(src, c)
+
+func _guest_start_webrtc_offer() -> void:
+	status_changed.emit(tr("coop.status_connecting_host"))
+	var pc := WebRTCPeerConnection.new()
+	pc.initialize({"iceServers": Config.ICE_SERVERS.duplicate(true)})
+	pc.session_description_created.connect(func(sdp_type: String, sdp: String):
+		pc.set_local_description(sdp_type, sdp)
+		_sig_post("OFFER", _target_host_sig_id, {"sdp": sdp, "godot_id": GameState.local_peer_id, "name": GameState.local_player_name})
+	)
+	pc.ice_candidate_created.connect(func(media: String, index: int, cand_name: String):
+		_queue_ice_candidate(_target_host_sig_id, media, index, cand_name)
+	)
+	_rtc_conns[1] = pc
+	_sig_to_godot[_target_host_sig_id] = 1
+	_godot_to_sig[1] = _target_host_sig_id
+	_rtc_peer.add_peer(pc, 1)
+	pc.create_offer()
+
+func _host_handle_offer(src_id: String, payload: Dictionary) -> void:
+	if GameState.players.size() >= int(Config.NET["max_players"]):
+		_sig_post("ANSWER", src_id, {"reject": "full"})
+		return
+	var gid := int(payload.get("godot_id", 0))
+	var sdp := str(payload.get("sdp", ""))
+	if gid <= 1 or sdp.is_empty():
+		return
+	var pc := WebRTCPeerConnection.new()
+	pc.initialize({"iceServers": Config.ICE_SERVERS.duplicate(true)})
+	pc.session_description_created.connect(func(sdp_type: String, ans_sdp: String):
+		pc.set_local_description(sdp_type, ans_sdp)
+		_sig_post("ANSWER", src_id, {"sdp": ans_sdp})
+	)
+	pc.ice_candidate_created.connect(func(media: String, index: int, cand_name: String):
+		_queue_ice_candidate(src_id, media, index, cand_name)
+	)
+	_rtc_conns[gid] = pc
+	_sig_to_godot[src_id] = gid
+	_godot_to_sig[gid] = src_id
+	_rtc_peer.add_peer(pc, gid)
+	pc.set_remote_description("offer", sdp)
+	if _pending_candidates.has(src_id):
+		for c in _pending_candidates[src_id]:
+			pc.add_ice_candidate(str(c["media"]), int(c["index"]), str(c["name"]))
+		_pending_candidates.erase(src_id)
+
+func _guest_handle_answer(payload: Dictionary) -> void:
+	if str(payload.get("reject", "")) == "full":
+		_joining = false
+		status_changed.emit(tr("coop.err_full"))
+		leave_room()
+		return
+	var sdp := str(payload.get("sdp", ""))
+	var pc: WebRTCPeerConnection = _rtc_conns.get(1, null)
+	if pc != null and not sdp.is_empty():
+		pc.set_remote_description("answer", sdp)
+		status_changed.emit(tr("coop.status_syncing"))
+
+func _handle_ice_candidate(src_id: String, payload: Dictionary) -> void:
+	var gid := int(_sig_to_godot.get(src_id, 0))
+	var pc: WebRTCPeerConnection = _rtc_conns.get(gid, null)
+	if pc != null:
+		pc.add_ice_candidate(str(payload.get("media", "")), int(payload.get("index", 0)), str(payload.get("name", "")))
+	else:
+		if not _pending_candidates.has(src_id):
+			_pending_candidates[src_id] = []
+		_pending_candidates[src_id].append(payload)
+
+func _on_mp_peer_connected(id: int) -> void:
+	if GameState.network_role == "host":
+		_last_seen_guest[id] = Time.get_ticks_msec() / 1000.0
+
+func _on_mp_peer_disconnected(id: int) -> void:
+	if GameState.network_role == "host":
+		_remove_guest(id)
+
+func _on_mp_connected_to_server() -> void:
+	_joining = false
+	_reconnecting = false
+	status_changed.emit(tr("coop.status_syncing"))
+	req_hello.rpc_id(1, GameState.local_player_name, GameState.local_color_hex, GameState.local_hat)
+
+func _on_mp_connection_failed() -> void:
+	if _joining:
+		_joining = false
+		status_changed.emit(tr("coop.err_unreachable"))
+		leave_room()
+
+func _on_mp_server_disconnected() -> void:
+	if GameState.network_role == "guest":
+		_reconnecting = true
+		_reconnect_timer = float(Config.NET["host_reconnect_sec"])
+		status_changed.emit(tr("coop.status_connecting_host"))
+
+func _remove_guest(gid: int) -> void:
+	_last_seen_guest.erase(gid)
+	_ready_peers.erase(gid)
+	if GameState.players.has(gid):
+		var pname := str(GameState.players[gid].get("name", ""))
+		if GameState.player_stats.has(str(gid)):
+			_disconnected_grace[pname] = {"stats": GameState.player_stats[str(gid)].duplicate(true), "time": Time.get_ticks_msec() / 1000.0}
+		GameState.players.erase(gid)
+		if _rtc_conns.has(gid):
+			(_rtc_conns[gid] as WebRTCPeerConnection).close()
+			_rtc_conns.erase(gid)
+		cl_player_left.rpc(gid)
+		players_changed.emit()
+
+# ==============================================================================
+# PUBLIC REQUEST API (Solo / Host execute directly; Guest sends RPC to Host)
+# ==============================================================================
+func request_set_bet(machine_id: String, amount: int) -> void:
+	if GameState.is_authority():
+		_auth_set_bet(GameState.local_peer_id, machine_id, amount)
+	else:
+		req_set_bet.rpc_id(1, machine_id, amount)
+
+func request_set_choice(machine_id: String, choice: Variant) -> void:
+	if GameState.is_authority():
+		_auth_set_choice(GameState.local_peer_id, machine_id, choice)
+	else:
+		req_set_choice.rpc_id(1, machine_id, choice)
+
+func request_press_bet(machine_id: String) -> void:
+	if GameState.is_authority():
+		_auth_press_bet(GameState.local_peer_id, machine_id)
+	else:
+		req_press_bet.rpc_id(1, machine_id)
+
+func request_round_action(machine_id: String, action: String) -> void:
+	if GameState.is_authority():
+		_auth_round_action(GameState.local_peer_id, machine_id, action)
+	else:
+		req_round_action.rpc_id(1, machine_id, action)
+
+func request_lobby_action(action: String) -> void:
+	if GameState.is_authority():
+		_auth_lobby_action(GameState.local_peer_id, action)
+	else:
+		req_lobby.rpc_id(1, action)
+
+func request_travel_ready(zone: String) -> void:
+	if GameState.is_authority():
+		_auth_ready(GameState.local_peer_id, zone)
+	else:
+		req_ready.rpc_id(1, zone)
+
+func send_appearance_update() -> void:
+	if GameState.network_role == "host":
+		if GameState.players.has(1):
+			GameState.players[1]["color"] = GameState.local_color_hex
+			GameState.players[1]["hat"] = GameState.local_hat
+			cl_player_joined.rpc(1, GameState.players[1])
+			players_changed.emit()
+	elif GameState.network_role == "guest":
+		req_appearance.rpc_id(1, GameState.local_color_hex, GameState.local_hat)
+
+func send_local_pose(pos: Vector3, rot_y: float) -> void:
+	if GameState.network_role == "solo":
+		return
+	if multiplayer.multiplayer_peer != null and not multiplayer.get_peers().is_empty():
+		rpc_pose.rpc(GameState.local_peer_id, pos, rot_y, GameState.phase)
+
+# ==============================================================================
+# AUTHORITATIVE HOST HANDLERS (Single Source of Truth)
+# ==============================================================================
+func _player_name_for(pid: int) -> String:
+	if GameState.players.has(pid):
+		return str(GameState.players[pid].get("name", "Player"))
+	return GameState.local_player_name
+
+func _auth_set_bet(_sender_id: int, machine_id: String, amount: int) -> void:
+	if not GameState.assert_authority("set_bet"):
+		return
+	var res := GameState.set_machine_saved_bet(machine_id, amount)
+	var mstate: Dictionary = GameState.machines.get(machine_id, {}).duplicate(true)
+	mstate["clamped"] = str(res.get("clamped", ""))
+	if GameState.network_role == "host":
+		cl_machine_state.rpc(machine_id, mstate)
+	GameState.machine_state_changed.emit(machine_id, mstate)
+
+func _auth_set_choice(_sender_id: int, machine_id: String, choice: Variant) -> void:
+	if not GameState.assert_authority("set_choice"):
+		return
+	GameState.set_machine_choice(machine_id, choice)
+	var mstate: Dictionary = GameState.machines.get(machine_id, {}).duplicate(true)
+	if GameState.network_role == "host":
+		cl_machine_state.rpc(machine_id, mstate)
+
+func _game_type_for_machine(machine_id: String) -> String:
+	for m in GameState.floor_layout.get("machines", []):
+		if str(m["id"]) == machine_id:
+			return str(m["game"])
+	# Fallback parse from prefix (e.g. wheel_of_fortune_1)
+	var parts := machine_id.split("_")
+	parts.resize(maxi(1, parts.size() - 1))
+	return "_".join(parts)
+
+func _auth_press_bet(sender_id: int, machine_id: String) -> void:
+	if not GameState.assert_authority("press_bet"):
+		return
+	var mstate: Dictionary = GameState.machines.get(machine_id, {})
+	if str(mstate.get("round_state", "IDLE")) != "IDLE":
+		return
+	var game_type := _game_type_for_machine(machine_id)
+	var wager := int(mstate.get("saved_bet", 50))
+	var choice: Variant = mstate.get("choice", null)
+
+	if game_type in ["roulette", "duck_race", "street_craps"] and choice == null:
+		_emit_reject(sender_id, machine_id, "keypad.pick_choice")
+		return
+	if GameState.bank < wager:
+		_emit_reject(sender_id, machine_id, "keypad.not_enough_money")
+		return
+
+	var pname := _player_name_for(sender_id)
+	GameState.add_balance(-wager, "bet_" + game_type, pname)
+	GameState.record_player_bet(str(sender_id), pname, wager)
+	GameState.set_machine_round_state(machine_id, "PLAYING")
+	_broadcast_bank(-wager, "bet_" + game_type, pname)
+
+	_round_counter += 1
+	var rng := SeededRNG.new("%s::%s::%d" % [GameState.day_seed, machine_id, _round_counter])
+
+	if game_type == "blackjack":
+		var shoe := BlackjackLogic.create_shuffled_shoe(rng, 6)
+		var p_cards := [shoe.pop_back(), shoe.pop_back()]
+		var d_cards := [shoe.pop_back(), shoe.pop_back()]
+		_active_rounds[machine_id] = {
+			"game": "blackjack", "sender_id": sender_id, "player_name": pname,
+			"wager": wager, "shoe": shoe, "player_cards": p_cards, "dealer_cards": d_cards,
+		}
+		var init_data := {"player_cards": p_cards, "dealer_cards": d_cards, "hide_hole": true}
+		_broadcast_round_start(machine_id, init_data)
+		var pe := BlackjackLogic.evaluate_hand(p_cards)
+		if pe["is_blackjack"]:
+			_finish_blackjack_round(machine_id)
+		return
+
+	var outcome: Dictionary = {}
+	var anim_dur := 1.25
+	match game_type:
+		"roulette":
+			outcome = RouletteLogic.resolve_spin({str(choice): wager}, rng)
+			anim_dur = 1.45
+		"wheel_of_fortune":
+			outcome = WheelOfFortuneLogic.resolve_spin(wager, rng)
+			anim_dur = 1.55
+		"duck_race":
+			outcome = DuckRaceLogic.resolve_race(wager, int(choice), rng)
+			anim_dur = 1.55
+		"slots":
+			outcome = SlotsLogic.resolve_spin(wager, rng)
+			anim_dur = 1.55
+		"street_craps":
+			var pt: Variant = null
+			var rolls := 0
+			while rolls < 40:
+				outcome = StreetCrapsLogic.resolve_roll(str(choice), wager, pt, rng)
+				pt = outcome["next_point"]
+				rolls += 1
+				if str(outcome["status"]) != "POINT":
+					break
+			anim_dur = 0.95
+
+	_broadcast_round_start(machine_id, outcome)
+	var payout := int(outcome.get("payout", 0))
+	get_tree().create_timer(anim_dur).timeout.connect(func():
+		_settle_machine_round(machine_id, sender_id, pname, wager, payout, outcome)
+	)
+
+func _auth_round_action(sender_id: int, machine_id: String, action: String) -> void:
+	if not GameState.assert_authority("round_action"):
+		return
+	if not _active_rounds.has(machine_id):
+		return
+	var r: Dictionary = _active_rounds[machine_id]
+	if str(r.get("game", "")) != "blackjack":
+		return
+	var shoe: Array = r["shoe"]
+	var p_cards: Array = r["player_cards"]
+	var d_cards: Array = r["dealer_cards"]
+
+	if action == "double":
+		var orig_wager := int(r["wager"])
+		if GameState.bank < orig_wager:
+			_emit_reject(sender_id, machine_id, "keypad.not_enough_money")
+			return
+		var orig_pid := int(r["sender_id"])
+		var orig_name := str(r["player_name"])
+		GameState.add_balance(-orig_wager, "bj_double", orig_name)
+		GameState.record_player_bet(str(orig_pid), orig_name, orig_wager)
+		r["wager"] = orig_wager * 2
+		_broadcast_bank(-orig_wager, "bj_double", orig_name)
+		p_cards.append(shoe.pop_back())
+		_finish_blackjack_round(machine_id)
+	elif action == "hit":
+		p_cards.append(shoe.pop_back())
+		var pe := BlackjackLogic.evaluate_hand(p_cards)
+		var step := {"player_cards": p_cards, "dealer_cards": d_cards, "hide_hole": not pe["is_bust"]}
+		_broadcast_round_step(machine_id, step)
+		if pe["is_bust"] or int(pe["total"]) == 21:
+			_finish_blackjack_round(machine_id)
+	elif action == "stand":
+		_finish_blackjack_round(machine_id)
+
+func _finish_blackjack_round(machine_id: String) -> void:
+	if not _active_rounds.has(machine_id):
+		return
+	var r: Dictionary = _active_rounds[machine_id]
+	_active_rounds.erase(machine_id)
+	var shoe: Array = r["shoe"]
+	var p_cards: Array = r["player_cards"]
+	var d_cards: Array = r["dealer_cards"]
+	var pe := BlackjackLogic.evaluate_hand(p_cards)
+	if not pe["is_bust"] and not pe["is_blackjack"]:
+		while int(BlackjackLogic.evaluate_hand(d_cards)["total"]) < 17:
+			d_cards.append(shoe.pop_back())
+	var wager := int(r["wager"])
+	var out := BlackjackLogic.settle_outcome(p_cards, d_cards, wager)
+	out["player_cards"] = p_cards
+	out["dealer_cards"] = d_cards
+	out["hide_hole"] = false
+	_settle_machine_round(machine_id, int(r["sender_id"]), str(r["player_name"]), wager, int(out["payout"]), out)
+
+func _settle_machine_round(machine_id: String, owner_id: int, pname: String, wager: int, payout: int, outcome: Dictionary) -> void:
+	if not GameState.is_authority():
+		return
+	if payout > 0:
+		GameState.add_balance(payout, "payout", pname)
+	GameState.record_player_payout(str(owner_id), pname, payout)
+	GameState.set_machine_round_state(machine_id, "IDLE")
+	_broadcast_bank(payout, "payout", pname)
+	var net_delta := payout - wager
+	if GameState.network_role == "host":
+		cl_round_end.rpc(machine_id, pname, net_delta, outcome, GameState.to_snapshot())
+	round_ended.emit(machine_id, pname, net_delta, outcome)
+
+func _auth_lobby_action(_sender_id: int, action: String) -> void:
+	if not GameState.assert_authority("lobby_action"):
+		return
+	match action:
+		"answer_phone":
+			GameState.answer_phone()
+			if GameState.network_role == "host":
+				cl_snapshot.rpc(GameState.to_snapshot())
+		"early_exit":
+			GameState.settle_day("early_exit")
+			if GameState.network_role == "host":
+				cl_phase.rpc(GameState.phase, GameState.to_snapshot())
+		"next_day":
+			GameState.advance_next_day()
+			_switch_phase_for_all("lobby")
+
+func _auth_ready(sender_id: int, zone: String) -> void:
+	if not GameState.assert_authority("ready"):
+		return
+	if _ready_zone != zone:
+		_ready_zone = zone
+		_ready_peers.clear()
+		_ready_countdown = -1.0
+	_ready_peers[sender_id] = true
+	var total := maxi(1, GameState.players.size())
+	var count := _ready_peers.size()
+	if count >= total:
+		_execute_group_travel()
+	elif float(count) > float(total) * 0.5:
+		if _ready_countdown < 0.0:
+			_ready_countdown = float(Config.NET["ready_countdown_sec"])
+		_broadcast_ready_state(count, total, _ready_countdown)
+	else:
+		_broadcast_ready_state(count, total, -1.0)
+
+func _execute_group_travel() -> void:
+	var z := _ready_zone
+	_ready_zone = ""
+	_ready_peers.clear()
+	_ready_countdown = -1.0
+	_broadcast_ready_state(0, maxi(1, GameState.players.size()), -1.0)
+	if z == "lobby_limo":
+		GameState.enter_elevator()
+		_switch_phase_for_all("elevator")
+	elif z == "elevator_exit":
+		GameState.enter_casino()
+		_switch_phase_for_all("casino")
+
+func _switch_phase_for_all(new_phase: String) -> void:
+	for pid in GameState.players.keys():
+		GameState.players[pid]["phase"] = new_phase
+	if GameState.network_role == "host":
+		cl_phase.rpc(new_phase, GameState.to_snapshot())
+	_load_phase_scene(new_phase)
+
+func _load_phase_scene(p: String) -> void:
+	var map := {
+		"lobby": "res://scenes/lobby.tscn",
+		"elevator": "res://scenes/elevator.tscn",
+		"casino": "res://scenes/casino_floor.tscn",
+	}
+	if map.has(p):
+		get_tree().change_scene_to_file(map[p])
+
+func _emit_reject(sender_id: int, machine_id: String, reason_key: String) -> void:
+	if sender_id == GameState.local_peer_id:
+		bet_rejected.emit(machine_id, reason_key)
+	elif GameState.network_role == "host":
+		cl_bet_rejected.rpc_id(sender_id, machine_id, reason_key)
+
+func _broadcast_bank(delta: int, reason: String, by_player: String) -> void:
+	if GameState.network_role == "host":
+		cl_bank.rpc(GameState.bank, GameState.tickets, delta, reason, by_player, GameState.player_stats)
+
+func _broadcast_round_start(machine_id: String, outcome: Dictionary) -> void:
+	if GameState.network_role == "host":
+		cl_round_start.rpc(machine_id, outcome)
+	round_started.emit(machine_id, outcome)
+
+func _broadcast_round_step(machine_id: String, step: Dictionary) -> void:
+	if GameState.network_role == "host":
+		cl_round_step.rpc(machine_id, step)
+	round_stepped.emit(machine_id, step)
+
+func _broadcast_ready_state(count: int, total: int, cd: float) -> void:
+	if GameState.network_role == "host":
+		cl_ready_state.rpc(count, total, cd)
+	ready_state_changed.emit(count, total, cd)
+
+# ==============================================================================
+# RPC DEFINITIONS
+# ==============================================================================
+@rpc("any_peer", "reliable")
+func req_hello(player_name: String, color_hex: String, hat: String) -> void:
+	if not GameState.is_authority():
+		return
+	var sid := multiplayer.get_remote_sender_id()
+	_last_seen_guest[sid] = Time.get_ticks_msec() / 1000.0
+	var pinfo := {"id": sid, "name": player_name, "color": color_hex, "hat": hat, "phase": GameState.phase, "is_host": false}
+	GameState.players[sid] = pinfo
+	# Rejoin grace: restore stats if same name reconnected within 2 minutes
+	if _disconnected_grace.has(player_name):
+		var rec: Dictionary = _disconnected_grace[player_name]
+		if (Time.get_ticks_msec() / 1000.0) - float(rec["time"]) <= float(Config.NET["rejoin_grace_sec"]):
+			var st: Dictionary = rec["stats"].duplicate(true)
+			st["id"] = str(sid)
+			GameState.player_stats[str(sid)] = st
+		_disconnected_grace.erase(player_name)
+	else:
+		GameState._ensure_player_stats(str(sid), player_name)
+	cl_welcome.rpc_id(sid, sid, GameState.players, GameState.to_snapshot())
+	cl_player_joined.rpc(sid, pinfo)
+	players_changed.emit()
+
+@rpc("any_peer", "reliable")
+func req_appearance(color_hex: String, hat: String) -> void:
+	if not GameState.is_authority(): return
+	var sid := multiplayer.get_remote_sender_id()
+	if GameState.players.has(sid):
+		GameState.players[sid]["color"] = color_hex
+		GameState.players[sid]["hat"] = hat
+		cl_player_joined.rpc(sid, GameState.players[sid])
+		players_changed.emit()
+
+@rpc("any_peer", "reliable")
+func req_set_bet(machine_id: String, amount: int) -> void:
+	_auth_set_bet(multiplayer.get_remote_sender_id(), machine_id, amount)
+
+@rpc("any_peer", "reliable")
+func req_set_choice(machine_id: String, choice: Variant) -> void:
+	_auth_set_choice(multiplayer.get_remote_sender_id(), machine_id, choice)
+
+@rpc("any_peer", "reliable")
+func req_press_bet(machine_id: String) -> void:
+	_auth_press_bet(multiplayer.get_remote_sender_id(), machine_id)
+
+@rpc("any_peer", "reliable")
+func req_round_action(machine_id: String, action: String) -> void:
+	_auth_round_action(multiplayer.get_remote_sender_id(), machine_id, action)
+
+@rpc("any_peer", "reliable")
+func req_lobby(action: String) -> void:
+	_auth_lobby_action(multiplayer.get_remote_sender_id(), action)
+
+@rpc("any_peer", "reliable")
+func req_ready(zone: String) -> void:
+	_auth_ready(multiplayer.get_remote_sender_id(), zone)
+
+@rpc("any_peer", "reliable")
+func req_resync() -> void:
+	if not GameState.is_authority(): return
+	cl_snapshot.rpc_id(multiplayer.get_remote_sender_id(), GameState.to_snapshot())
+
+@rpc("any_peer", "unreliable")
+func req_ping(sent_ms: int) -> void:
+	if not GameState.is_authority(): return
+	var sid := multiplayer.get_remote_sender_id()
+	_last_seen_guest[sid] = Time.get_ticks_msec() / 1000.0
+	cl_pong.rpc_id(sid, sent_ms)
+
+@rpc("authority", "unreliable")
+func cl_pong(sent_ms: int) -> void:
+	ping_ms = maxi(0, Time.get_ticks_msec() - sent_ms)
+
+@rpc("authority", "reliable")
+func cl_welcome(your_id: int, all_players: Dictionary, snap: Dictionary) -> void:
+	GameState.local_peer_id = your_id
+	GameState.players = all_players.duplicate(true)
+	last_snapshot_age_sec = 0.0
+	GameState.apply_snapshot(snap)
+	status_changed.emit(tr("coop.status_joined"))
+	players_changed.emit()
+	_load_phase_scene(GameState.phase)
+
+@rpc("authority", "reliable")
+func cl_player_joined(pid: int, pinfo: Dictionary) -> void:
+	GameState.players[pid] = pinfo
+	players_changed.emit()
+
+@rpc("authority", "reliable")
+func cl_player_left(pid: int) -> void:
+	GameState.players.erase(pid)
+	players_changed.emit()
+
+@rpc("authority", "reliable")
+func cl_phase(new_phase: String, snap: Dictionary) -> void:
+	last_snapshot_age_sec = 0.0
+	GameState.apply_snapshot(snap)
+	if new_phase in ["lobby", "elevator", "casino"]:
+		_load_phase_scene(new_phase)
+
+@rpc("authority", "reliable")
+func cl_bank(new_bank: int, new_tickets: int, delta: int, reason: String, by_player: String, pstats: Dictionary) -> void:
+	GameState.bank = new_bank
+	GameState.tickets = new_tickets
+	GameState.player_stats = pstats.duplicate(true)
+	GameState.bank_changed.emit(new_bank, new_tickets, delta, reason, by_player)
+	GameState.state_changed.emit()
+
+@rpc("authority", "reliable")
+func cl_machine_state(machine_id: String, mstate: Dictionary) -> void:
+	GameState.machines[machine_id] = mstate.duplicate(true)
+	GameState.machine_state_changed.emit(machine_id, mstate)
+	GameState.state_changed.emit()
+
+@rpc("authority", "reliable")
+func cl_round_start(machine_id: String, outcome: Dictionary) -> void:
+	round_started.emit(machine_id, outcome)
+
+@rpc("authority", "reliable")
+func cl_round_step(machine_id: String, step_data: Dictionary) -> void:
+	round_stepped.emit(machine_id, step_data)
+
+@rpc("authority", "reliable")
+func cl_round_end(machine_id: String, pname: String, net_delta: int, outcome: Dictionary, snap: Dictionary) -> void:
+	last_snapshot_age_sec = 0.0
+	GameState.apply_snapshot(snap)
+	round_ended.emit(machine_id, pname, net_delta, outcome)
+
+@rpc("authority", "reliable")
+func cl_bet_rejected(machine_id: String, reason_key: String) -> void:
+	bet_rejected.emit(machine_id, reason_key)
+
+@rpc("authority", "reliable")
+func cl_ready_state(count: int, total: int, cd: float) -> void:
+	ready_state_changed.emit(count, total, cd)
+
+@rpc("authority", "unreliable_ordered")
+func cl_timer(rem: float) -> void:
+	GameState.timer_remaining = rem
+
+@rpc("authority", "reliable")
+func cl_snapshot(snap: Dictionary) -> void:
+	last_snapshot_age_sec = 0.0
+	var need_scene := GameState.apply_snapshot(snap)
+	if need_scene and GameState.phase in ["lobby", "elevator", "casino"]:
+		_load_phase_scene(GameState.phase)
+
+@rpc("authority", "unreliable")
+func cl_checksum(host_cs: Dictionary) -> void:
+	var local_cs := GameState.compute_checksum()
+	if str(local_cs["hash"]) != str(host_cs.get("hash", "")):
+		desync_count += 1
+		var diffs: Array[String] = []
+		var hf: Dictionary = host_cs.get("fields", {})
+		var lf: Dictionary = local_cs["fields"]
+		for k in lf.keys():
+			if str(lf[k]) != str(hf.get(k, "")):
+				diffs.append("%s(local=%s,host=%s)" % [k, str(lf[k]), str(hf.get(k, ""))])
+		push_warning("[Desync] Checksum mismatch: " + ", ".join(diffs))
+		req_resync.rpc_id(1)
+
+@rpc("any_peer", "unreliable_ordered")
+func rpc_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
+	if pid == GameState.local_peer_id:
+		return
+	remote_pose_received.emit(pid, pos, rot_y, p_phase)

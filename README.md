@@ -1,78 +1,69 @@
-# Shark's Paradise — 3D Co-op Casino
+# Shark's Paradise / 鲨鱼天堂 (Godot 4.8 Remake)
 
-Pure front-end 3D first-person casino game built with Three.js, cannon-es, and PeerJS (1–6 players, room-code co-op, no accounts or email login required).
+A 1–6 player first-person co-op 3D casino game rebuilt in **Godot 4.8 (GL Compatibility / WebGL2)** with stylized low-poly faceted cartoon models inspired by *Gamble With Your Friends*, room-code WebRTC multiplayer (no accounts or login), and full real-time English / Simplified Chinese (`en` / `zh_CN`) support.
 
----
-
-## Cross-Network Multiplayer Setup (Free TURN Credentials)
-
-PeerJS uses WebRTC. Players on the same Wi-Fi/LAN or friendly NATs connect directly via Google's public STUN servers. If two players are on strict NATs (mobile hotspots, university/corporate networks, or different ISPs), you should add a **TURN relay server** in `js/config.js`.
-
-### English: How to Get Free TURN Credentials & Where to Paste Them
-1. Create a free account at **Metered.ca** (`https://www.metered.ca/tools/openrelay/`) or **Twilio / Cloudflare Calls**. (Metered Open Relay offers a free 50 GB/month TURN tier with no credit card required.)
-2. In your Metered dashboard, open **TURN Server → Credentials / API** and copy one `turn:...` entry containing:
-   - `urls` (for example `turn:global.relay.metered.ca:80` or `turns:global.relay.metered.ca:443?transport=tcp`)
-   - `username`
-   - `credential`
-3. Open `js/config.js` and find `CONFIG.NET.ICE_SERVERS` (around line 405).
-4. Uncomment the TURN block and paste your values:
-```js
-ICE_SERVERS: [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  {
-    urls: 'turn:global.relay.metered.ca:80',
-    username: 'YOUR_TURN_USERNAME',
-    credential: 'YOUR_TURN_PASSWORD',
-  },
-],
-```
-5. Save `js/config.js` (or re-bundle if using the standalone HTML).
-
-### 中文：如何获取免费 TURN 中继凭证及填写位置
-1. 前往 **Metered.ca**（`https://www.metered.ca/tools/openrelay/`）注册一个免费账号（免费版每月提供 50 GB 流量，无需信用卡）。
-2. 登录后进入控制台的 **TURN Server → Credentials** 页面，复制以下三个字段：
-   - `urls`（例如 `turn:global.relay.metered.ca:80` 或 `turns:global.relay.metered.ca:443?transport=tcp`）
-   - `username`（用户名）
-   - `credential`（密码/凭证）
-3. 用文本编辑器打开 `js/config.js`，找到 `CONFIG.NET.ICE_SERVERS`（约第 405 行）。
-4. 取消注释 TURN 示例块，并将你的 `urls`、`username` 和 `credential` 粘贴进去：
-```js
-ICE_SERVERS: [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' },
-  {
-    urls: 'turn:global.relay.metered.ca:80',
-    username: '你的_TURN_用户名',
-    credential: '你的_TURN_密码',
-  },
-],
-```
-5. 保存 `js/config.js`（若使用单文件 HTML，则重新打包即可）。
+一款基于 **Godot 4.8（Compatibility / WebGL2）** 重制的 1–6 人第一人称 3D 联机合作赌场游戏：还原《Gamble With Your Friends》风格的低多边形倒角卡通美学、粉色布偶手与豆子布偶角色、房间码主机权威 WebRTC 联机（免账号免登录）、以及实时中英双语切换。
 
 ---
 
-## 2-Window Browser Test Guide (Normal + Incognito — 7 Scenarios)
+## Play Online / 在线游玩
 
-Open `index.html` (or `http://localhost:<port>/dev.html`) in **two browser windows on one computer**: Window A (Normal = **Host**) and Window B (Incognito = **Guest**). Press **`F3`** in both windows to open the Network Debug Overlay (`Role`, `Phase`, `Day`, `Seed`, `Bank`, `Tickets`, `Timer`, `Last Snap Age`, `Ping`, `Desyncs`, `Checksum`, `Machines`).
+- **Godot 4.8 Web Version (Latest / 最新版)**: https://joexiaoshenjing27.github.io/sharks-paradise/
+- **Legacy Three.js Version (旧版归档)**: https://joexiaoshenjing27.github.io/sharks-paradise/legacy/
 
-1. **Guest joins in the lobby:**
-   - Window A clicks **Co-op (M) → Create Room** and copies the 6-character code. Window B sets a name, pastes the code, and clicks **Join Room**.
-   - **Expected:** Both windows see each other's 3D plush avatar, identical `Bank`, identical `Tickets`, identical Item Trailer `shopStock`, identical `Challenge`, and matching `Checksum` in `F3`.
-2. **Guest enters the limo first (group travel):**
-   - Answer the Loan Shark Phone. Window B boards the Limo first.
-   - **Expected:** Window B waits and does **not** travel alone; `"Waiting for players 1/2"` appears on the 3D Limo sign and top HUD banner. When Window A boards, both transition together into the Elevator, and pressing the Elevator button moves both together onto the Casino Floor.
-3. **Same casino floor, layout, and timer:**
-   - **Expected:** Both arrive at the elevator exit of the same 46×48 Casino Floor with **≥ 12 machines** (`≥ 2` copies per game), identical machine placement (`daySeed` + `floorLayout`), and matching `Timer` (within 1 second via `PING`/`PONG` clock offset).
-4. **Guest wins on a machine:**
-   - Window B selects a choice on any machine (e.g. `Roulette #1` or `Baccarat #1`), types an amount on the 4×3 physical `BetKeypad`, and presses `CONFIRM`.
-   - **Expected:** Both Host and Guest play the exact same physical animation/cards/spin and immediately show the same updated `Bank` and win banner (with matching `Checksum`).
-5. **Both bet on the same machine:**
-   - Window B types a digit on a machine's 4×3 keypad (`"Now betting: <Guest>"` appears on both windows). Window A tries to press a key or choice on the same machine.
-   - **Expected:** Window A is rejected and sees `"In use by <Guest>"` in red on the keypad display. Walking > 4 m away or waiting 20 s without input releases the reservation.
-6. **Timer ends (host-authoritative settlement):**
-   - Let the timer expire (or click **Set Timer 10s** in Host's `F2` Debug modal).
-   - **Expected:** Both Host and Guest open the exact same End-of-Day Summary (or Punishment) modal at the same time; when Host clicks **Next Day**, both return to the Lobby together.
-7. **Guest closes tab and reopens (rejoin) / Host leaves:**
-   - Close Window B, reopen it within 2 minutes, use the same display name and room code, and join again.
-   - **Expected:** Guest rejoins the exact active room, scene, floor machines, and timer with their spot restored. Closing Window A (Host) shows **"Host left the room"** on Window B with **"Continue Solo from Snapshot"**.
+---
+
+## Phase 1 Playable Slice / 第一阶段可玩内容
+
+- **Stylized Cartoon Art & UI**: Faceted pink puppet first-person hands, customizable bean-puppet avatars with hats (Top Hat, Cap, Beanie), clean four-corner HUD, Esc pause menu (strictly blocks gameplay inputs), Tab scoreboard, F3 network & performance overlay, and unified 4×3 + 4×1 betting keypad terminals.
+- **Core Loop**: 3D Orbiting Main Menu → Neighborhood Lobby (Loan Shark Phone, Wardrobe, Basketball & Bat, Shark Fountain, Jeff's Stretch Limo, plus Item Trailer & Body Shredder placeholders) → Elevator (Sketchy Guy + animated doors) → **Floor 1 Casino (Neon Boardwalk)** with back-to-back paired machines scaled by player count (`≥ max(12, 2N + 4)`).
+- **6 Playable Floor 1 Machines**: Roulette (`roulette`), Wheel of Fortune (`wheel_of_fortune`, direct multiplier incl. 0.1×/0.5×), Duck Race (`duck_race`), Blackjack (`blackjack`, with physical Hit/Stand/Double buttons), Pharaoh Slots (`slots`), and Street Craps (`street_craps`).
+- **Host-Authoritative WebRTC Multiplayer**: 6-character room codes, `WebRTCMultiplayerPeer` + `ntfy.sh` public signaling with batched ICE candidates, shared bank & per-player daily/run P&L tracking, group travel ready system, 2s FNV-1a checksum desync detection, and 5s snapshot resync.
+
+---
+
+## Optional TURN Relay Configuration / 可选 TURN 中继配置
+
+Default STUN servers work on most home networks. For strict corporate/symmetric NAT networks, add free TURN credentials (e.g. from [Metered.ca](https://www.metered.ca/tools/openrelay/) or [Cloudflare Realtime TURN](https://developers.cloudflare.com/realtime/turn/)) into `ICE_SERVERS` in `game/autoload/config.gd`:
+
+默认 STUN 服务器适用于绝大多数家庭网络；如果遇到跨运营商/严格 NAT 无法直连，可在 `game/autoload/config.gd` 的 `ICE_SERVERS` 数组中取消注释并填入免费 TURN 凭证（如 Metered.ca 或 Cloudflare Realtime TURN）：
+
+```gdscript
+const ICE_SERVERS := [
+	{"urls": ["stun:stun.l.google.com:19302"]},
+	{"urls": ["stun:stun1.l.google.com:19302"]},
+	{
+		"urls": ["turn:YOUR_TURN_HOST:3478"],
+		"username": "YOUR_TURN_USERNAME",
+		"credential": "YOUR_TURN_PASSWORD",
+	},
+]
+```
+
+---
+
+## Local Development & Build / 本地开发与构建
+
+### Prerequisites / 环境要求
+- **Godot 4.8-stable** (with `web_nothreads` export templates)
+- **Blender 4.5 LTS** (for regenerating `.glb` assets)
+- **Python 3.10+** (`fonttools`, `brotli` for font subsetting; stdlib only for SFX)
+
+### Commands / 常用命令
+
+```powershell
+# 1. Regenerate all 25 low-poly cartoon GLB models
+blender -b --factory-startup -P art/blender/build_all.py -- --out game/assets/models
+
+# 2. Regenerate procedural WAV SFX & subset fonts (optional)
+python art/tools/make_sfx.py
+python art/tools/subset_fonts.py
+
+# 3. Import assets & run headless Godot unit + i18n tests
+godot --headless --path game --import
+godot --headless --path game --script res://tests/run_tests.gd
+
+# 4. Export Web build & serve locally (WebRTC requires HTTP, not file://)
+godot --headless --path game --export-release "Web" ../build/web/index.html
+python -m http.server 8080 -d build/web
+```

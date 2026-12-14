@@ -1,0 +1,288 @@
+extends Node3D
+
+var player: PlayerController
+var hud: GameHUD
+var _limo_sign: Label3D
+var _remote_avatars: Dictionary = {}
+var _ring_timer: float = 0.0
+
+func _ready() -> void:
+	GameState.phase = "lobby"
+	_build_environment()
+	_build_ground_and_scenery()
+	_build_interactables()
+	_spawn_player_and_hud()
+	if Net.has_signal("ready_state_changed"):
+		Net.ready_state_changed.connect(_on_ready_state)
+	if Net.has_signal("remote_pose_received"):
+		Net.remote_pose_received.connect(_on_remote_pose)
+	if Net.has_signal("players_changed"):
+		Net.players_changed.connect(_sync_remote_avatars)
+	_sync_remote_avatars()
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("#3A6EA5")
+	sm.sky_horizon_color = Color("#F5B882")
+	sm.ground_bottom_color = Color("#2FA84F")
+	sm.ground_horizon_color = Color("#58B96A")
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.78
+	env.fog_enabled = true
+	env.fog_light_color = Color("#D9A589")
+	env.fog_density = 0.005
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = Color("#FFF0D4")
+	sun.light_energy = 1.35
+	sun.shadow_enabled = true
+	sun.rotation_degrees = Vector3(-42.0, 32.0, 0.0)
+	add_child(sun)
+
+func _build_ground_and_scenery() -> void:
+	# Ground plane + physics floor
+	var ground := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new(); bs.size = Vector3(80, 0.5, 80)
+	cs.shape = bs; cs.position = Vector3(0, -0.25, 0)
+	ground.add_child(cs)
+	var gm := MeshInstance3D.new()
+	var pm := PlaneMesh.new(); pm.size = Vector2(80, 80)
+	gm.mesh = pm
+	var gmat := StandardMaterial3D.new(); gmat.albedo_color = Color("#34A853"); gmat.roughness = 0.90; gmat.metallic_specular = 0.25
+	gm.material_override = gmat
+	ground.add_child(gm)
+	add_child(ground)
+
+	# Asphalt road strip
+	var road := MeshInstance3D.new()
+	var rm := BoxMesh.new(); rm.size = Vector3(44, 0.04, 6.2)
+	road.mesh = rm; road.position = Vector3(0, 0.02, -9.0)
+	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color("#343340"); rmat.roughness = 0.92
+	road.material_override = rmat
+	add_child(road)
+
+	# 3 Houses with distinct cartoon colors
+	var h_sc: PackedScene = load("res://assets/models/house.glb")
+	if h_sc != null:
+		var specs := [
+			[Vector3(-16, 0, -17), 0.0, Color("#F5D0A9")],
+			[Vector3(0, 0, -18), 0.0, Color("#AED9E0")],
+			[Vector3(16, 0, -17), 0.0, Color("#F9C6C9")],
+		]
+		for sp in specs:
+			var h := h_sc.instantiate()
+			h.position = sp[0]
+			h.rotation.y = sp[1]
+			add_child(h)
+
+	# Trees around perimeter
+	var t_sc: PackedScene = load("res://assets/models/tree.glb")
+	if t_sc != null:
+		for pos in [
+			Vector3(-18, 0, -4), Vector3(-18, 0, 6), Vector3(-15, 0, 14),
+			Vector3(18, 0, -4), Vector3(18, 0, 6), Vector3(15, 0, 14),
+			Vector3(-6, 0, 16), Vector3(6, 0, 16),
+		]:
+			var tr_n := t_sc.instantiate()
+			tr_n.position = pos
+			add_child(tr_n)
+
+	# Batched perimeter fence posts via MultiMeshInstance3D (1 draw call!)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var post_mesh := BoxMesh.new(); post_mesh.size = Vector3(0.24, 1.35, 0.24)
+	var pmat := StandardMaterial3D.new(); pmat.albedo_color = Color("#E8DFD1"); pmat.roughness = 0.84
+	post_mesh.material = pmat
+	mm.mesh = post_mesh
+	var posts: Array[Vector3] = []
+	for x in range(-20, 21, 4):
+		posts.append(Vector3(float(x), 0.675, 19.0))
+	for z in range(-14, 19, 4):
+		posts.append(Vector3(-21.0, 0.675, float(z)))
+		posts.append(Vector3(21.0, 0.675, float(z)))
+	mm.instance_count = posts.size()
+	for i in range(posts.size()):
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, posts[i]))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	add_child(mmi)
+
+	# Centerpiece Shark Fountain
+	var sf_sc: PackedScene = load("res://assets/models/shark_fountain.glb")
+	if sf_sc != null:
+		var sf := sf_sc.instantiate()
+		sf.position = Vector3(0, 0, 2.0)
+		add_child(sf)
+
+func _build_interactables() -> void:
+	# 1. Loan Shark Phone Booth
+	var pb_sc: PackedScene = load("res://assets/models/phone_booth.glb")
+	if pb_sc != null:
+		var pb := pb_sc.instantiate()
+		pb.position = Vector3(-5.2, 0, 1.2)
+		pb.rotation.y = 0.45
+		add_child(pb)
+		InteractProxy.attach(pb, Vector3(1.3, 2.4, 1.3), "lobby.phone", func(_p):
+			Audio.play_sfx("btn_press")
+			if hud != null: hud.open_modal("phone")
+		)
+
+	# 2. Item Trailer ("Coming soon")
+	var it_sc: PackedScene = load("res://assets/models/item_trailer.glb")
+	if it_sc != null:
+		var it := it_sc.instantiate()
+		it.position = Vector3(-10.5, 0, 7.5)
+		it.rotation.y = 0.5
+		add_child(it)
+		InteractProxy.attach(it, Vector3(5.6, 2.5, 2.8), "lobby.trailer", func(_p):
+			Audio.play_sfx("key_click")
+			if hud != null: hud.show_toast("%s — %s" % [tr("lobby.trailer"), tr("hud.coming_soon")])
+		)
+
+	# 3. Body Shredder ("Coming soon")
+	var bs_sc: PackedScene = load("res://assets/models/body_shredder.glb")
+	if bs_sc != null:
+		var bs := bs_sc.instantiate()
+		bs.position = Vector3(9.5, 0, 2.0)
+		bs.rotation.y = -0.6
+		add_child(bs)
+		InteractProxy.attach(bs, Vector3(2.1, 2.0, 1.7), "lobby.shredder", func(_p):
+			Audio.play_sfx("key_click")
+			if hud != null: hud.show_toast("%s — %s" % [tr("lobby.shredder"), tr("hud.coming_soon")])
+		)
+
+	# 4. Wardrobe
+	var wd_sc: PackedScene = load("res://assets/models/wardrobe.glb")
+	if wd_sc != null:
+		var wd := wd_sc.instantiate()
+		wd.position = Vector3(7.5, 0, 8.8)
+		wd.rotation.y = -2.4
+		add_child(wd)
+		InteractProxy.attach(wd, Vector3(2.3, 2.5, 1.3), "lobby.wardrobe", func(_p):
+			Audio.play_sfx("btn_press")
+			if hud != null: hud.open_modal("wardrobe")
+		)
+
+	# 5. Basketball Hoop + Basketball + Baseball Bat
+	var hoop_sc: PackedScene = load("res://assets/models/hoop.glb")
+	if hoop_sc != null:
+		var hoop := hoop_sc.instantiate()
+		hoop.position = Vector3(-1.5, 0, 13.5)
+		hoop.rotation.y = PI
+		add_child(hoop)
+	spawn_dropped_item("basketball", Vector3(-1.5, 0.4, 9.5), Vector3.ZERO)
+	spawn_dropped_item("bat", Vector3(2.8, 0.5, 7.5), Vector3.ZERO)
+
+	# 6. Jeff's Limo (group departure!)
+	var limo_sc: PackedScene = load("res://assets/models/limo.glb")
+	if limo_sc != null:
+		var limo := limo_sc.instantiate()
+		limo.position = Vector3(0.0, 0.04, -8.5)
+		add_child(limo)
+		InteractProxy.attach(limo, Vector3(7.0, 2.2, 2.4), "lobby.limo", func(_p):
+			Audio.play_sfx("door")
+			Net.request_travel_ready("lobby_limo")
+		)
+		var sa := limo.find_child("SignAnchor", true, false) as Node3D
+		if sa != null:
+			_limo_sign = Label3D.new()
+			_limo_sign.font = UiFonts.main_font()
+			_limo_sign.font_size = 54
+			_limo_sign.pixel_size = 0.004
+			_limo_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_limo_sign.modulate = Color("#FFD23F")
+			_limo_sign.outline_size = 8
+			_limo_sign.outline_modulate = Color("#0F0C18")
+			_limo_sign.text = tr("lobby.limo")
+			sa.add_child(_limo_sign)
+
+func spawn_dropped_item(item_type: String, pos: Vector3, impulse: Vector3) -> void:
+	var model_path := "res://assets/models/basketball.glb" if item_type == "basketball" else "res://assets/models/bat.glb"
+	var lkey := "lobby.basketball" if item_type == "basketball" else "lobby.bat"
+	var rb := RigidBody3D.new()
+	rb.position = pos
+	rb.mass = 0.8
+	var cs := CollisionShape3D.new()
+	var sp := SphereShape3D.new(); sp.radius = 0.20
+	cs.shape = sp
+	rb.add_child(cs)
+	var sc: PackedScene = load(model_path)
+	if sc != null:
+		rb.add_child(sc.instantiate())
+	InteractProxy.attach(rb, Vector3(0.45, 0.45, 0.45), lkey, func(p):
+		if p != null and p.has_method("pickup_item"):
+			p.call("pickup_item", item_type, model_path)
+			rb.queue_free()
+	)
+	add_child(rb)
+	if impulse.length() > 0.01:
+		rb.apply_central_impulse(impulse)
+
+func _spawn_player_and_hud() -> void:
+	var p_sc: PackedScene = load("res://player/player.tscn")
+	if p_sc != null:
+		player = p_sc.instantiate() as PlayerController
+		player.position = Vector3(0.0, 0.2, 6.2)
+		add_child(player)
+	var h_sc: PackedScene = load("res://ui/hud.tscn")
+	if h_sc != null:
+		hud = h_sc.instantiate() as GameHUD
+		add_child(hud)
+	if player != null and hud != null:
+		player.hover_changed.connect(hud.set_hover)
+
+func _process(delta: float) -> void:
+	if not GameState.phone_answered:
+		_ring_timer += delta
+		if _ring_timer >= 6.0:
+			_ring_timer = 0.0
+			Audio.play_sfx("phone_ring", 0.0)
+
+func _on_ready_state(ready_count: int, total: int, countdown: float) -> void:
+	if _limo_sign != null:
+		if ready_count > 0:
+			var extra := " (%.0fs)" % ceil(countdown) if countdown > 0.0 else ""
+			_limo_sign.text = "%s\n%s %d/%d%s" % [tr("lobby.limo"), tr("hud.waiting_players"), ready_count, total, extra]
+		else:
+			_limo_sign.text = tr("lobby.limo")
+
+func _sync_remote_avatars() -> void:
+	for pid in _remote_avatars.keys():
+		if not GameState.players.has(pid) or pid == GameState.local_peer_id:
+			(_remote_avatars[pid] as Node).queue_free()
+			_remote_avatars.erase(pid)
+	var p_sc: PackedScene = load("res://characters/puppet.tscn")
+	if p_sc == null:
+		return
+	for pid in GameState.players.keys():
+		if int(pid) == GameState.local_peer_id:
+			continue
+		var pinfo: Dictionary = GameState.players[pid]
+		var av: PuppetAvatar = _remote_avatars.get(pid, null)
+		if av == null:
+			av = p_sc.instantiate() as PuppetAvatar
+			av.peer_id = int(pid)
+			add_child(av)
+			_remote_avatars[pid] = av
+		av.set_display_name(str(pinfo.get("name", "Player")))
+		av.apply_appearance(Color(str(pinfo.get("color", "#4CC9F0"))), str(pinfo.get("hat", "none")))
+		av.visible = str(pinfo.get("phase", "lobby")) == "lobby"
+
+func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
+	if pid == GameState.local_peer_id:
+		return
+	var av: PuppetAvatar = _remote_avatars.get(pid, null)
+	if av != null:
+		av.visible = (p_phase == "lobby")
+		if av.visible:
+			av.push_remote_pose(pos, rot_y)

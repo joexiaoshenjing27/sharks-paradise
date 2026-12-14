@@ -12,6 +12,8 @@ var local_player_name: String = "Player"
 var local_color_hex: String = "#EFA3B4"
 var local_hat: String = "none"
 var room_code: String = ""
+var ui_modal_open: bool = false
+var quality_preset: String = "medium" # low | medium | high
 
 # Host-owned shared state
 var phase: String = "main_menu" # main_menu | lobby | elevator | casino | summary | punishment

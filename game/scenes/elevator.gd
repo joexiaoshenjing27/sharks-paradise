@@ -1,0 +1,132 @@
+extends Node3D
+
+var player: PlayerController
+var hud: GameHUD
+var _door_l: Node3D
+var _door_r: Node3D
+var _remote_avatars: Dictionary = {}
+
+func _ready() -> void:
+	GameState.phase = "elevator"
+	_build_environment()
+	_build_cabin()
+	_spawn_player_and_hud()
+	if Net.has_signal("remote_pose_received"):
+		Net.remote_pose_received.connect(_on_remote_pose)
+	if Net.has_signal("players_changed"):
+		Net.players_changed.connect(_sync_remote_avatars)
+	_sync_remote_avatars()
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#120E1E")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#584973")
+	env.ambient_light_energy = 0.85
+	we.environment = env
+	add_child(we)
+
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 2.8, 0)
+	light.light_color = Color("#FFE7BD")
+	light.light_energy = 2.6
+	light.omni_range = 9.0
+	add_child(light)
+
+func _build_cabin() -> void:
+	var sc: PackedScene = load("res://assets/models/elevator.glb")
+	if sc != null:
+		var elev := sc.instantiate()
+		add_child(elev)
+		_door_l = elev.find_child("Door_L", true, false) as Node3D
+		_door_r = elev.find_child("Door_R", true, false) as Node3D
+		var dbtn := elev.find_child("DoorButton", true, false) as Node3D
+		if dbtn != null:
+			InteractProxy.attach(dbtn, Vector3(0.32, 0.32, 0.24), "elevator.door_btn", func(_p):
+				Audio.play_sfx("door")
+				_animate_doors_open()
+				Net.request_travel_ready("elevator_exit")
+			)
+
+	# Physics floor & walls
+	var sb := StaticBody3D.new()
+	for spec in [
+		[Vector3(0, -0.1, 0), Vector3(5.0, 0.2, 5.0)],
+		[Vector3(0, 1.6, -2.3), Vector3(5.0, 3.2, 0.2)],
+		[Vector3(0, 1.6, 2.3), Vector3(5.0, 3.2, 0.2)],
+		[Vector3(-2.3, 1.6, 0), Vector3(0.2, 3.2, 5.0)],
+		[Vector3(2.3, 1.6, 0), Vector3(0.2, 3.2, 5.0)],
+	]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new(); bs.size = spec[1]
+		cs.shape = bs; cs.position = spec[0]
+		sb.add_child(cs)
+	add_child(sb)
+
+	# Sketchy Guy puppet NPC
+	var p_sc: PackedScene = load("res://characters/puppet.tscn")
+	if p_sc != null:
+		var sg := p_sc.instantiate() as PuppetAvatar
+		sg.position = Vector3(-1.35, 0.0, -1.15)
+		sg.rotation.y = 0.65
+		sg.body_color = Color("#7C3AED")
+		sg.hat_id = "beanie"
+		sg.set_display_name(tr("elevator.sketchy"))
+		add_child(sg)
+		InteractProxy.attach(sg, Vector3(0.9, 1.9, 0.9), "elevator.sketchy", func(_p):
+			Audio.play_sfx("key_click")
+			if hud != null: hud.show_toast("%s — %s" % [tr("elevator.sketchy"), tr("hud.coming_soon")])
+		)
+
+func _animate_doors_open() -> void:
+	if _door_l != null and _door_r != null:
+		var tw := create_tween()
+		tw.tween_property(_door_l, "position:x", -1.42, 0.55)
+		tw.parallel().tween_property(_door_r, "position:x", 1.42, 0.55)
+
+func _spawn_player_and_hud() -> void:
+	var p_sc: PackedScene = load("res://player/player.tscn")
+	if p_sc != null:
+		player = p_sc.instantiate() as PlayerController
+		player.position = Vector3(0.2, 0.15, 0.4)
+		player.rotation.y = PI
+		add_child(player)
+	var h_sc: PackedScene = load("res://ui/hud.tscn")
+	if h_sc != null:
+		hud = h_sc.instantiate() as GameHUD
+		add_child(hud)
+	if player != null and hud != null:
+		player.hover_changed.connect(hud.set_hover)
+
+func _sync_remote_avatars() -> void:
+	for pid in _remote_avatars.keys():
+		if not GameState.players.has(pid) or pid == GameState.local_peer_id:
+			(_remote_avatars[pid] as Node).queue_free()
+			_remote_avatars.erase(pid)
+	var p_sc: PackedScene = load("res://characters/puppet.tscn")
+	if p_sc == null:
+		return
+	for pid in GameState.players.keys():
+		if int(pid) == GameState.local_peer_id:
+			continue
+		var pinfo: Dictionary = GameState.players[pid]
+		var av: PuppetAvatar = _remote_avatars.get(pid, null)
+		if av == null:
+			av = p_sc.instantiate() as PuppetAvatar
+			av.peer_id = int(pid)
+			add_child(av)
+			_remote_avatars[pid] = av
+		av.set_display_name(str(pinfo.get("name", "Player")))
+		av.apply_appearance(Color(str(pinfo.get("color", "#4CC9F0"))), str(pinfo.get("hat", "none")))
+		av.visible = str(pinfo.get("phase", "")) == "elevator"
+
+func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
+	if pid == GameState.local_peer_id:
+		return
+	var av: PuppetAvatar = _remote_avatars.get(pid, null)
+	if av != null:
+		av.visible = (p_phase == "elevator")
+		if av.visible:
+			av.push_remote_pose(pos, rot_y)
