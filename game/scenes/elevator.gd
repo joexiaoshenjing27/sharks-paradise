@@ -77,6 +77,7 @@ func _build_cabin() -> void:
 	var sb := StaticBody3D.new()
 	for spec in [
 		[Vector3(0, -0.1, 0), Vector3(5.0, 0.2, 5.0)],
+		[Vector3(0, 3.3, 0), Vector3(5.0, 0.2, 5.0)],
 		[Vector3(0, 1.6, -2.3), Vector3(5.0, 3.2, 0.2)],
 		[Vector3(0, 1.6, 2.3), Vector3(5.0, 3.2, 0.2)],
 		[Vector3(-2.3, 1.6, 0), Vector3(0.2, 3.2, 5.0)],

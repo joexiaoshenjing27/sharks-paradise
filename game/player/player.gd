@@ -27,6 +27,7 @@ var _jumps_left: int = 2
 var _hovered_node: Node = null
 var _dragging_proxy: InteractProxy = null
 var _pose_send_accum: float = 0.0
+var _safe_spawn_pos: Vector3 = Vector3(0.0, 0.5, 0.0)
 
 func _ready() -> void:
 	_load_controls()
@@ -35,6 +36,12 @@ func _ready() -> void:
 	_ray = get_node("Head/Camera3D/InteractRay") as RayCast3D
 	_hands = get_node("Head/Camera3D/ViewmodelHands") as ViewmodelHands
 	_camera.current = true
+	_safe_spawn_pos = global_position
+
+func teleport_to(pos: Vector3) -> void:
+	global_position = pos
+	velocity = Vector3.ZERO
+	_safe_spawn_pos = pos
 
 func _load_controls() -> void:
 	var cfg := ConfigFile.new()
@@ -135,6 +142,11 @@ func _physics_process(delta: float) -> void:
 		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 12.0))
 
 	move_and_slide()
+
+	# Void-fall failsafe: never allow player to fall forever
+	if global_position.y < -5.0:
+		global_position = _safe_spawn_pos
+		velocity = Vector3.ZERO
 
 	var eye_target := CROUCH_EYE_Y if crouching else STAND_EYE_Y
 	if GameState.body_effects != null:

@@ -152,6 +152,70 @@ func _dispatch_debug(args: Array) -> String:
 		"set_locale":
 			I18n.set_locale(str(parsed))
 			return JSON.stringify({"ok": true, "locale": I18n.current_locale})
+		"focus_keypad":
+			var cur := get_tree().current_scene
+			if cur == null:
+				return JSON.stringify({"ok": false, "error": "no scene"})
+			var want_game := str(d.get("game", "blackjack"))
+			var target_m: CasinoMachine = null
+			var all_m: Dictionary = cur.get("machines_by_id") if cur.get("machines_by_id") != null else {}
+			for m in all_m.values():
+				if m is CasinoMachine:
+					if target_m == null or (m as CasinoMachine).game_type == want_game:
+						target_m = m as CasinoMachine
+						if target_m.game_type == want_game:
+							break
+			var pl := cur.get("player") as PlayerController
+			if target_m == null or pl == null or target_m.keypad == null:
+				return JSON.stringify({"ok": false, "error": "machine or player missing"})
+			var kp_head := target_m.keypad.find_child("Head", true, false) as Node3D
+			var kp_pos := kp_head.global_position if kp_head != null else target_m.keypad.global_position + Vector3(0, 1.02, 0)
+			var bb_pos := kp_pos
+			if target_m.bet_button != null:
+				var bb_head := target_m.bet_button.find_child("Head", true, false) as Node3D
+				bb_pos = bb_head.global_position if bb_head != null else target_m.bet_button.global_position + Vector3(0, 0.95, 0)
+			var mid := kp_pos.lerp(bb_pos, 0.42)
+			var fwd := (target_m.keypad.global_transform.basis.z).normalized()
+			var cam_world := mid + fwd * 0.92 + Vector3(0.0, 0.42, 0.0)
+			pl.global_position = Vector3(cam_world.x, 0.0, cam_world.z)
+			pl.velocity = Vector3.ZERO
+			var eye_pos := pl.global_position + Vector3(0.0, 1.62, 0.0)
+			var to_mid := mid - eye_pos
+			var horiz := Vector2(to_mid.x, to_mid.z).length()
+			pl.rotation.y = atan2(-to_mid.x, -to_mid.z)
+			var pitch := atan2(to_mid.y, maxf(0.01, horiz))
+			pl._pitch = clampf(pitch, -1.42, 1.42)
+			if pl._head != null:
+				pl._head.rotation.x = pl._pitch
+			var lbl_count := 0
+			for c in target_m.keypad.find_children("*", "Label3D", true, false):
+				lbl_count += 1
+			var bb_text := ""
+			if target_m.bet_button != null:
+				for c in target_m.bet_button.find_children("*", "Label3D", true, false):
+					bb_text = (c as Label3D).text
+			return JSON.stringify({"ok": true, "machine_id": target_m.machine_id, "game_type": target_m.game_type, "keypad_labels": lbl_count, "bet_button_text": bb_text})
+		"player_pose":
+			var cur := get_tree().current_scene
+			var pl := cur.get("player") as PlayerController if cur != null else null
+			if pl == null:
+				return JSON.stringify({"ok": false, "error": "no player"})
+			if d.has("pos"):
+				var pa: Array = d["pos"]
+				var np := Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+				if bool(d.get("raw", false)):
+					pl.global_position = np
+				else:
+					pl.teleport_to(np)
+			if d.has("yaw"):
+				pl.rotation.y = float(d["yaw"])
+			if d.has("pitch"):
+				pl._pitch = clampf(float(d["pitch"]), -1.42, 1.42)
+				if pl._head != null:
+					pl._head.rotation.x = pl._pitch
+			var gp := pl.global_position
+			var sp := pl._safe_spawn_pos
+			return JSON.stringify({"ok": true, "pos": [gp.x, gp.y, gp.z], "safe_spawn": [sp.x, sp.y, sp.z]})
 		"open_modal":
 			var hud := get_tree().current_scene.find_child("GameHUD", true, false) if get_tree().current_scene else null
 			if hud != null and hud.has_method("open_modal"):

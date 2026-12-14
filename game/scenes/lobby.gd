@@ -99,6 +99,7 @@ func _build_ground_and_scenery() -> void:
 			tr_n.position = pos
 			add_child(tr_n)
 
+	# Perimeter fence posts (all 4 sides around playable yard: x in [-21, 21], z in [-13, 19])
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var post_mesh := BoxMesh.new(); post_mesh.size = Vector3(0.24, 1.35, 0.24)
@@ -106,9 +107,10 @@ func _build_ground_and_scenery() -> void:
 	post_mesh.material = pmat
 	mm.mesh = post_mesh
 	var posts: Array[Vector3] = []
-	for x in range(-20, 21, 4):
+	for x in range(-21, 22, 3):
 		posts.append(Vector3(float(x), 0.675, 19.0))
-	for z in range(-14, 19, 4):
+		posts.append(Vector3(float(x), 0.675, -13.0))
+	for z in range(-10, 19, 3):
 		posts.append(Vector3(-21.0, 0.675, float(z)))
 		posts.append(Vector3(21.0, 0.675, float(z)))
 	mm.instance_count = posts.size()
@@ -117,6 +119,48 @@ func _build_ground_and_scenery() -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	add_child(mmi)
+
+	# Horizontal white fence rails + low cartoon perimeter hedge & road curb
+	var rail_mat := StandardMaterial3D.new(); rail_mat.albedo_color = Color("#F2ECE1"); rail_mat.roughness = 0.82
+	var hedge_mat := StandardMaterial3D.new(); hedge_mat.albedo_color = Color("#247A3C"); hedge_mat.roughness = 0.90
+	var curb_mat := StandardMaterial3D.new(); curb_mat.albedo_color = Color("#C9C4BC"); curb_mat.roughness = 0.88
+	for rspec in [
+		[Vector3(0.0, 0.45, 19.0), Vector3(42.2, 0.14, 0.10), rail_mat],
+		[Vector3(0.0, 1.05, 19.0), Vector3(42.2, 0.14, 0.10), rail_mat],
+		[Vector3(-21.0, 0.45, 3.0), Vector3(0.10, 0.14, 32.2), rail_mat],
+		[Vector3(-21.0, 1.05, 3.0), Vector3(0.10, 0.14, 32.2), rail_mat],
+		[Vector3(21.0, 0.45, 3.0), Vector3(0.10, 0.14, 32.2), rail_mat],
+		[Vector3(21.0, 1.05, 3.0), Vector3(0.10, 0.14, 32.2), rail_mat],
+		[Vector3(0.0, 0.45, -13.0), Vector3(42.2, 0.14, 0.10), rail_mat],
+		[Vector3(0.0, 1.05, -13.0), Vector3(42.2, 0.14, 0.10), rail_mat],
+		[Vector3(0.0, 0.32, 19.45), Vector3(43.2, 0.64, 0.65), hedge_mat],
+		[Vector3(-21.45, 0.32, 3.0), Vector3(0.65, 0.64, 33.2), hedge_mat],
+		[Vector3(21.45, 0.32, 3.0), Vector3(0.65, 0.64, 33.2), hedge_mat],
+		[Vector3(0.0, 0.14, -12.45), Vector3(42.6, 0.28, 0.45), curb_mat],
+	]:
+		var rmi := MeshInstance3D.new()
+		var rbm := BoxMesh.new(); rbm.size = rspec[1]
+		rmi.mesh = rbm
+		rmi.position = rspec[0]
+		rmi.material_override = rspec[2]
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rmi)
+
+	# Airtight invisible perimeter collision walls (height 12m so double-jump cannot escape)
+	var walls_sb := StaticBody3D.new()
+	walls_sb.name = "LobbyPerimeterWalls"
+	for wspec in [
+		[Vector3(0.0, 6.0, 19.4), Vector3(44.0, 12.0, 0.8)],
+		[Vector3(0.0, 6.0, -13.4), Vector3(44.0, 12.0, 0.8)],
+		[Vector3(-21.4, 6.0, 3.0), Vector3(0.8, 12.0, 34.0)],
+		[Vector3(21.4, 6.0, 3.0), Vector3(0.8, 12.0, 34.0)],
+	]:
+		var wcs := CollisionShape3D.new()
+		var wbs := BoxShape3D.new(); wbs.size = wspec[1]
+		wcs.shape = wbs
+		wcs.position = wspec[0]
+		walls_sb.add_child(wcs)
+	add_child(walls_sb)
 
 	var sf_sc: PackedScene = load("res://assets/models/shark_fountain.glb")
 	if sf_sc != null:

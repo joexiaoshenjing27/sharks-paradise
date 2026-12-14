@@ -31,7 +31,9 @@ func _ready() -> void:
 	_configure_perf(model)
 	var fnt := UiFonts.main_font()
 
-	# 4x3 numpad keys
+	# In glTF Y-up space, Head's face normal is +Y and "up" along the tilted panel is -Z.
+	# Rotating Label3D by -90 deg around X aligns its front (+Z) with +Y and its up (+Y) with -Z.
+	# 4x3 numpad keys (key AABB y in [-0.018, +0.018])
 	for lbl in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "000"]:
 		var kn := head.find_child("Key_" + lbl, true, false) as Node3D
 		if kn == null:
@@ -41,19 +43,21 @@ func _ready() -> void:
 		l3d.font = fnt
 		l3d.font_size = 44 if lbl != "000" else 30
 		l3d.pixel_size = 0.0012
-		l3d.modulate = Color.WHITE if lbl == "C" else Color("#16121A")
+		l3d.modulate = Color("#FFFFFF") if lbl == "C" else Color("#1A1412")
 		l3d.outline_size = 0
 		l3d.double_sided = false
-		l3d.visibility_range_end = 5.5
-		l3d.position = Vector3(0, 0, 0.022)
+		l3d.render_priority = 1
+		l3d.visibility_range_end = 8.5
+		l3d.position = Vector3(0.0, 0.026, 0.0)
+		l3d.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		kn.add_child(l3d)
 		if kn is GeometryInstance3D:
-			(kn as GeometryInstance3D).visibility_range_end = 7.0
+			(kn as GeometryInstance3D).visibility_range_end = 12.0
 			(kn as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var key_token: String = str(lbl)
-		InteractProxy.attach(kn, Vector3(0.084, 0.082, 0.045), "", func(_p): _on_num_key(kn, key_token), key_token)
+		InteractProxy.attach(kn, Vector3(0.084, 0.045, 0.082), "", func(_p): _on_num_key(kn, key_token), key_token)
 
-	# 4x1 amber preset keys
+	# 4x1 amber preset keys (key AABB y in [-0.019, +0.019])
 	var presets := [
 		["Preset_MIN", "keypad.min", "min"],
 		["Preset_QTR", "keypad.quarter", "quarter"],
@@ -67,33 +71,37 @@ func _ready() -> void:
 		var l3d := Label3D.new()
 		l3d.text = tr(item[1])
 		l3d.font = fnt
-		l3d.font_size = 34
+		l3d.font_size = 32
 		l3d.pixel_size = 0.0012
-		l3d.modulate = Color("#1A1318")
+		l3d.modulate = Color("#1A1412")
 		l3d.outline_size = 0
 		l3d.double_sided = false
-		l3d.visibility_range_end = 5.5
-		l3d.position = Vector3(0, 0, 0.023)
+		l3d.render_priority = 1
+		l3d.visibility_range_end = 8.5
+		l3d.position = Vector3(0.0, 0.027, 0.0)
+		l3d.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		pn.add_child(l3d)
 		if pn is GeometryInstance3D:
-			(pn as GeometryInstance3D).visibility_range_end = 7.0
+			(pn as GeometryInstance3D).visibility_range_end = 12.0
 			(pn as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_preset_labels[item[1]] = l3d
 		var pkind: String = item[2]
-		InteractProxy.attach(pn, Vector3(0.102, 0.082, 0.048), item[1], func(_p): _on_preset_key(pn, pkind))
+		InteractProxy.attach(pn, Vector3(0.102, 0.048, 0.082), item[1], func(_p): _on_preset_key(pn, pkind))
 
-	# Center CRT screen (only 2 Label3Ds with 9m visibility cull)
+	# Center CRT screen (ScreenAnchor is +0.004m above CasingMesh max Y; +0.006m local Y = +0.010m proud)
 	var sa := head.find_child("ScreenAnchor", true, false) as Node3D
 	if sa != null:
 		_limits_lbl = Label3D.new()
 		_limits_lbl.font = fnt
 		_limits_lbl.font_size = 22
 		_limits_lbl.pixel_size = 0.0011
-		_limits_lbl.modulate = Color("#F5F2F8")
+		_limits_lbl.modulate = Color("#FFFFFF")
 		_limits_lbl.outline_size = 0
 		_limits_lbl.double_sided = false
-		_limits_lbl.visibility_range_end = 9.0
-		_limits_lbl.position = Vector3(0, 0.112, 0.004)
+		_limits_lbl.render_priority = 1
+		_limits_lbl.visibility_range_end = 12.0
+		_limits_lbl.position = Vector3(0.0, 0.006, -0.118)
+		_limits_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		sa.add_child(_limits_lbl)
 
 		_amount_lbl = Label3D.new()
@@ -103,8 +111,10 @@ func _ready() -> void:
 		_amount_lbl.modulate = Color("#FF3B47")
 		_amount_lbl.outline_size = 0
 		_amount_lbl.double_sided = false
-		_amount_lbl.visibility_range_end = 11.0
-		_amount_lbl.position = Vector3(0, 0.015, 0.004)
+		_amount_lbl.render_priority = 1
+		_amount_lbl.visibility_range_end = 12.0
+		_amount_lbl.position = Vector3(0.0, 0.006, -0.012)
+		_amount_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		sa.add_child(_amount_lbl)
 
 		_draft_lbl = Label3D.new()
@@ -114,8 +124,10 @@ func _ready() -> void:
 		_draft_lbl.modulate = Color("#FFD23F")
 		_draft_lbl.outline_size = 0
 		_draft_lbl.double_sided = false
-		_draft_lbl.visibility_range_end = 8.0
-		_draft_lbl.position = Vector3(0, -0.075, 0.004)
+		_draft_lbl.render_priority = 1
+		_draft_lbl.visibility_range_end = 10.0
+		_draft_lbl.position = Vector3(0.0, 0.006, 0.075)
+		_draft_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		sa.add_child(_draft_lbl)
 
 		_status_lbl = Label3D.new()
@@ -124,12 +136,14 @@ func _ready() -> void:
 		_status_lbl.pixel_size = 0.00105
 		_status_lbl.outline_size = 0
 		_status_lbl.double_sided = false
-		_status_lbl.visibility_range_end = 8.0
-		_status_lbl.position = Vector3(0, -0.132, 0.004)
+		_status_lbl.render_priority = 1
+		_status_lbl.visibility_range_end = 10.0
+		_status_lbl.position = Vector3(0.0, 0.006, 0.132)
+		_status_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		sa.add_child(_status_lbl)
 
 		# Clicking the CRT screen confirms typed draft digits
-		InteractProxy.attach(sa, Vector3(0.24, 0.36, 0.03), "keypad.new_bet", func(_p): confirm_draft())
+		InteractProxy.attach(sa, Vector3(0.245, 0.03, 0.365), "keypad.new_bet", func(_p): confirm_draft())
 
 	I18n.locale_changed.connect(func(_l): _retranslate())
 	_refresh_screen()
@@ -158,10 +172,10 @@ func _process(delta: float) -> void:
 
 func _animate_key(node: Node3D) -> void:
 	Audio.play_sfx("key_click")
-	var base_z := node.position.z
+	var base_y := node.position.y
 	var tw := create_tween()
-	tw.tween_property(node, "position:z", base_z - 0.008, 0.045)
-	tw.tween_property(node, "position:z", base_z, 0.075)
+	tw.tween_property(node, "position:y", base_y - 0.008, 0.045)
+	tw.tween_property(node, "position:y", base_y, 0.075)
 
 func _on_num_key(node: Node3D, tok: String) -> void:
 	_animate_key(node)

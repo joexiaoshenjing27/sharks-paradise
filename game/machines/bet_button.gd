@@ -18,18 +18,21 @@ func _ready() -> void:
 	_apply_cull(model)
 	_btn_mesh = model.find_child("Btn_Main", true, false) as MeshInstance3D
 	if _btn_mesh != null:
+		# In glTF Y-up space, Btn_Main top face is +Y (AABB max.y = +0.022), up along face is -Z.
 		_lbl = Label3D.new()
 		_lbl.font = UiFonts.main_font()
 		_lbl.font_size = 34
-		_lbl.pixel_size = 0.0014
-		_lbl.modulate = Color.WHITE
+		_lbl.pixel_size = 0.0013
+		_lbl.modulate = Color("#FFFFFF")
 		_lbl.outline_size = 4
 		_lbl.outline_modulate = Color("#0F0C18")
 		_lbl.double_sided = false
-		_lbl.visibility_range_end = 11.0
-		_lbl.position = Vector3(0, 0, 0.028)
+		_lbl.render_priority = 1
+		_lbl.visibility_range_end = 12.0
+		_lbl.position = Vector3(0.0, 0.030, 0.0)
+		_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		_btn_mesh.add_child(_lbl)
-		InteractProxy.attach(_btn_mesh, Vector3(0.26, 0.16, 0.08), action_key, func(_p): _press())
+		InteractProxy.attach(_btn_mesh, Vector3(0.26, 0.08, 0.16), action_key, func(_p): _press())
 	I18n.locale_changed.connect(func(_l): _refresh())
 	_refresh()
 
@@ -60,10 +63,10 @@ func _press() -> void:
 		return
 	Audio.play_sfx("btn_press")
 	if _btn_mesh != null:
-		var base_z := _btn_mesh.position.z
+		var base_y := _btn_mesh.position.y
 		var tw := create_tween()
-		tw.tween_property(_btn_mesh, "position:z", base_z - 0.012, 0.05)
-		tw.tween_property(_btn_mesh, "position:z", base_z, 0.08)
+		tw.tween_property(_btn_mesh, "position:y", base_y - 0.012, 0.05)
+		tw.tween_property(_btn_mesh, "position:y", base_y, 0.08)
 	if on_pressed.is_valid():
 		on_pressed.call()
 
