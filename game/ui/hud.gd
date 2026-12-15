@@ -753,7 +753,7 @@ func _refresh_modal_contents(mname: String) -> void:
 			var met := bool(s.get("met", false))
 			_summary_title_lbl.text = tr("summary.title_win") if met else tr("summary.title_lose")
 			_summary_title_lbl.add_theme_color_override("font_color", ThemeBuilder.COL_GREEN if met else ThemeBuilder.COL_RED)
-			_summary_meta_lbl.text = "%s: %s   |   %s: +%d 🎫" % [
+			_summary_meta_lbl.text = "%s: %s   |   %s: +%d TKT" % [
 				tr("summary.bank_change"),
 				MoneyFmt.format_signed(int(s.get("bank_delta", 0))),
 				tr("summary.tickets_earned"),
@@ -767,8 +767,8 @@ func _refresh_modal_contents(mname: String) -> void:
 			for pid in pstats.keys():
 				var st: Dictionary = pstats[pid]
 				var badge := ""
-				if pid == bw: badge = " ★ " + tr("summary.biggest_winner")
-				elif pid == bl and pstats.size() > 1: badge = " ▼ " + tr("summary.biggest_loser")
+				if pid == bw: badge = " [+] " + tr("summary.biggest_winner")
+				elif pid == bl and pstats.size() > 1: badge = " [-] " + tr("summary.biggest_loser")
 				var row := Label.new()
 				row.text = "%s%s  |  %s:%d  %s:%s  %s:%s  %s:%s  (%s:%s)" % [
 					str(st.get("name", "Player")), badge,

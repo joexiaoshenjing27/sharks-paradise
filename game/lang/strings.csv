@@ -358,15 +358,15 @@ lobby.buddy_whack,HOMERUN!,全垒打！
 day13.banner_title,DAY 13 — THE FINAL CHOICE,第十三天 — 终极抉择
 day13.banner_sub,PAY THE DEBT OR DOUBLE OR NOTHING,还清债务 或 孤注一掷
 day13.atm_title,PAY OFF DEBT TERMINAL,还债提款终端
-day13.atm_interact,Pay Off $14,000
-day13.atm_not_enough,You need $14,000
+day13.atm_interact,"Pay Off $14,000,000 Debt","还清 $14,000,000 债务"
+day13.atm_not_enough,"You need $14,000,000 to pay off the debt!","你需要 $14,000,000 才能还清债务！"
 day13.coin_title,DOUBLE OR NOTHING,双倍或归零
 day13.coin_interact,Flip the Giant Coin (50/50),抛起巨型硬币（五五开）
 day13.coin_flipping,Flipping the Giant Coin...,正在抛起巨型硬币……
 day13.final_bank,Final Balance,最终余额
 day13.btn_new_run,Return to Lobby / New Run,返回大厅 / 开始新局
 day13.ending_debt_paid_title,DEBT PAID — FREEDOM!,债清身轻 — 平安通关！
-day13.ending_debt_paid_desc,You wired $14,000
+day13.ending_debt_paid_desc,"You wired $14,000,000 to the Loan Shark and walked out free!","你向高利贷还清了 $14,000,000 债务，平安脱身！"
 day13.ending_jackpot_title,DOUBLE OR NOTHING — JACKPOT!,孤注一掷 — 终极头奖！
 day13.ending_jackpot_desc,Heads! You doubled your fortune and became the new ruler of Shark's Paradise!,正面朝上！你的财富翻倍，成为了鲨鱼天堂的新主人！
 day13.ending_defeat_title,SHARK BAIT — DEFEAT!,喂了鲨鱼 — 功亏一篑！

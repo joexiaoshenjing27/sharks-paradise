@@ -141,9 +141,9 @@ func _wire_controls() -> void:
 func _build_paytable() -> void:
 	var anchor := _model.find_child("PaytableAnchor", true, false) as Node3D
 	if anchor != null:
-		_paytable_lbl = _make_label(30, 0.0027, 12.0)
+		_paytable_lbl = _make_label(24, 0.00185, 12.0)
 		_paytable_lbl.modulate = Color("#FEF08A")
-		_paytable_lbl.position = Vector3(0.0, 0.0, 0.03)
+		_paytable_lbl.position = Vector3(0.0, -0.02, 0.03)
 		anchor.add_child(_paytable_lbl)
 
 func _make_label(font_size: int, pixel_size: float, vis_end: float) -> Label3D:

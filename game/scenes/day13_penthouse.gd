@@ -173,7 +173,7 @@ func _build_penthouse_hall() -> void:
 	banner.modulate = Color("#FACC15")
 	banner.outline_size = 10
 	banner.outline_modulate = Color("#090A0D")
-	banner.position = Vector3(0, 5.4, -12.0)
+	banner.position = Vector3(0, 6.85, -12.0)
 	banner.text = "%s\n%s" % [tr("day13.banner_title"), tr("day13.banner_sub")]
 	add_child(banner)
 
@@ -198,7 +198,7 @@ func _build_day13_props() -> void:
 		add_child(atm)
 		InteractProxy.attach(atm, Vector3(2.8, 3.8, 2.0), "day13.atm_interact", func(_p):
 			_on_interact_debt_atm()
-		)
+		, "", Vector3(0.0, 1.9, 0.0))
 		var atm_lbl := Label3D.new()
 		atm_lbl.font = UiFonts.main_font()
 		atm_lbl.font_size = 48
@@ -207,7 +207,7 @@ func _build_day13_props() -> void:
 		atm_lbl.modulate = Color("#34D399")
 		atm_lbl.outline_size = 8
 		atm_lbl.outline_modulate = Color("#090A0D")
-		atm_lbl.position = Vector3(0.0, 4.3, 0.0)
+		atm_lbl.position = Vector3(0.0, 4.15, 0.25)
 		atm_lbl.text = "%s\n$14,000,000" % tr("day13.atm_title")
 		atm.add_child(atm_lbl)
 
@@ -224,7 +224,7 @@ func _build_day13_props() -> void:
 			_coin_base_y = _coin_pivot.position.y
 		InteractProxy.attach(coin_root, Vector3(2.4, 3.5, 2.4), "day13.coin_interact", func(_p):
 			_on_interact_giant_coin()
-		)
+		, "", Vector3(0.0, 1.75, 0.0))
 		var coin_lbl := Label3D.new()
 		coin_lbl.font = UiFonts.main_font()
 		coin_lbl.font_size = 46

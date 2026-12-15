@@ -179,7 +179,7 @@ func _build_interactables() -> void:
 		InteractProxy.attach(pb, Vector3(1.3, 2.4, 1.3), "lobby.phone", func(_p):
 			Audio.play_sfx("btn_press")
 			if hud != null: hud.open_modal("phone")
-		)
+		, "", Vector3(0.0, 1.2, 0.0))
 
 	# 2. Item Trailer (physical shelf -> checkout box -> BUY / REROLL)
 	var it_sc: PackedScene = load("res://assets/models/item_trailer.glb")
@@ -224,7 +224,7 @@ func _build_interactables() -> void:
 		InteractProxy.attach(wd, Vector3(2.3, 2.5, 1.3), "lobby.wardrobe", func(_p):
 			Audio.play_sfx("btn_press")
 			if hud != null: hud.open_modal("wardrobe")
-		)
+		, "", Vector3(0.0, 1.25, 0.0))
 
 	# 5. Basketball Hoop + Basketball + Baseball Bat + Test Buddy
 	var hoop_sc: PackedScene = load("res://assets/models/hoop.glb")
@@ -257,7 +257,7 @@ func _build_interactables() -> void:
 		InteractProxy.attach(limo, Vector3(7.0, 2.2, 2.4), "lobby.limo", func(_p):
 			Audio.play_sfx("door")
 			Net.request_travel_ready("lobby_limo")
-		)
+		, "", Vector3(0.0, 1.1, 0.0))
 		var sa := limo.find_child("SignAnchor", true, false) as Node3D
 		if sa != null:
 			_limo_sign = Label3D.new()

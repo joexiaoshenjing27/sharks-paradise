@@ -194,7 +194,7 @@ func wire_sketchy_guy(sketchy_node: Node3D, item_manager: ItemManager) -> void:
 			_play_sfx("key_click")
 			var k := "elevator.sketchy_done" if bool(res["already_collected"]) else "elevator.sketchy_empty"
 			toast_requested.emit(tr(k))
-	)
+	, "", Vector3(0.0, 0.98, 0.0))
 
 # ── 3D Wiring: Item Trailer ──────────────────────────────────────────────────
 func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Callable, ticket_delta_cb: Callable) -> void:
@@ -319,7 +319,7 @@ func wire_body_shredder(shredder_root: Node3D, body_effects: BodyPartEffects, ti
 	InteractProxy.attach(shredder_root, Vector3(2.1, 2.0, 1.7), "lobby.shredder", func(_p):
 		_play_sfx("btn_press")
 		open_shredder_modal()
-	)
+	, "", Vector3(0.0, 1.0, 0.0))
 
 func open_shredder_modal() -> void:
 	if _shredder_modal == null:
@@ -500,7 +500,7 @@ func wire_test_buddy(buddy_root: Node3D) -> void:
 		if p is Node3D:
 			forward = -(p as Node3D).global_transform.basis.z
 		whack_test_buddy(forward, 14.0)
-	)
+	, "", Vector3(0.0, 0.88, 0.0))
 
 func whack_test_buddy(hit_dir: Vector3, strength: float = 12.0) -> bool:
 	if _bat_cooldown > 0.0:

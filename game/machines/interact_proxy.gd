@@ -12,7 +12,7 @@ var proxy_kind: String = "" # "" | "choice" | "action" | "drag_slider"
 var on_interact: Callable
 var on_drag: Callable
 
-static func attach(target: Node3D, box_size: Vector3, p_label_key: String, p_cb: Callable, p_literal: String = "") -> InteractProxy:
+static func attach(target: Node3D, box_size: Vector3, p_label_key: String, p_cb: Callable, p_literal: String = "", p_offset: Vector3 = Vector3.ZERO) -> InteractProxy:
 	var proxy := InteractProxy.new()
 	proxy.label_key = p_label_key
 	proxy.label_literal = p_literal
@@ -23,6 +23,7 @@ static func attach(target: Node3D, box_size: Vector3, p_label_key: String, p_cb:
 	var shape := BoxShape3D.new()
 	shape.size = box_size
 	cs.shape = shape
+	cs.position = p_offset
 	proxy.add_child(cs)
 	target.add_child(proxy)
 	return proxy
