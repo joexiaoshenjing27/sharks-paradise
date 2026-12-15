@@ -34,6 +34,9 @@ func _ready() -> void:
 	_head = get_node("Head") as Node3D
 	_camera = get_node("Head/Camera3D") as Camera3D
 	_ray = get_node("Head/Camera3D/InteractRay") as RayCast3D
+	if _ray != null:
+		# Layer 1 (world walls for occlusion) | Layer 3 (InteractProxy bitmask 4)
+		_ray.collision_mask = 1 | InteractProxy.INTERACT_COLLISION_LAYER
 	_hands = get_node("Head/Camera3D/ViewmodelHands") as ViewmodelHands
 	_camera.current = true
 	_safe_spawn_pos = global_position
@@ -61,6 +64,23 @@ func save_controls(sens: float, inv_y: bool) -> void:
 func _is_blocked() -> bool:
 	return GameState.get("ui_modal_open") == true
 
+func _is_key_down(kc: Key) -> bool:
+	return Input.is_key_pressed(kc) or Input.is_physical_key_pressed(kc)
+
+func _input(event: InputEvent) -> void:
+	if _is_blocked():
+		_dragging_proxy = null
+		return
+	# Handle captured mouse-look in _input so no HUD Control (e.g. hover prompt) can ever swallow it.
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		rotate_y(-mm.relative.x * mouse_sensitivity)
+		var dy := mm.relative.y * mouse_sensitivity * (1.0 if invert_y else -1.0)
+		_pitch = clampf(_pitch + dy, -1.42, 1.42)
+		_head.rotation.x = _pitch
+		if _hands != null and _hands.has_method("add_look_sway"):
+			_hands.add_look_sway(mm.relative)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_blocked():
 		_dragging_proxy = null
@@ -78,24 +98,19 @@ func _unhandled_input(event: InputEvent) -> void:
 				_dragging_proxy.drag_to_world(_ray.get_collision_point())
 			return
 		_try_interact_or_use()
-	elif event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		var mm := event as InputEventMouseMotion
-		rotate_y(-mm.relative.x * mouse_sensitivity)
-		var dy := mm.relative.y * mouse_sensitivity * (1.0 if invert_y else -1.0)
-		_pitch = clampf(_pitch + dy, -1.42, 1.42)
-		_head.rotation.x = _pitch
-		if _hands != null and _hands.has_method("add_look_sway"):
-			_hands.add_look_sway(mm.relative)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
-		if k.keycode == KEY_E:
+		var kc := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		if k.keycode == KEY_E or kc == KEY_E:
 			_try_interact_or_use()
-		elif k.keycode == KEY_Q:
+		elif k.keycode == KEY_Q or kc == KEY_Q:
 			drop_held_item()
-		elif k.keycode == KEY_F:
+		elif k.keycode == KEY_F or kc == KEY_F:
 			_use_held_active_item()
 		elif k.keycode >= KEY_1 and k.keycode <= KEY_5:
 			_equip_hotbar_slot(k.keycode - KEY_1)
+		elif kc >= KEY_1 and kc <= KEY_5:
+			_equip_hotbar_slot(kc - KEY_1)
 
 func _physics_process(delta: float) -> void:
 	var blocked := _is_blocked()
@@ -104,15 +119,15 @@ func _physics_process(delta: float) -> void:
 	var sprinting := false
 
 	if not blocked:
-		if Input.is_key_pressed(KEY_W): input_dir.y -= 1.0
-		if Input.is_key_pressed(KEY_S): input_dir.y += 1.0
-		if Input.is_key_pressed(KEY_A): input_dir.x -= 1.0
-		if Input.is_key_pressed(KEY_D): input_dir.x += 1.0
+		if _is_key_down(KEY_W): input_dir.y -= 1.0
+		if _is_key_down(KEY_S): input_dir.y += 1.0
+		if _is_key_down(KEY_A): input_dir.x -= 1.0
+		if _is_key_down(KEY_D): input_dir.x += 1.0
 		input_dir = input_dir.normalized()
-		crouching = Input.is_key_pressed(KEY_CTRL)
-		sprinting = Input.is_key_pressed(KEY_SHIFT) and not crouching
+		crouching = _is_key_down(KEY_CTRL)
+		sprinting = _is_key_down(KEY_SHIFT) and not crouching
 		if GameState.item_manager != null:
-			GameState.item_manager.set_mic_hum_boost(Input.is_key_pressed(KEY_V))
+			GameState.item_manager.set_mic_hum_boost(_is_key_down(KEY_V))
 
 	if is_on_floor():
 		_jumps_left = 2
@@ -123,7 +138,10 @@ func _physics_process(delta: float) -> void:
 	if GameState.body_effects != null:
 		can_jump_now = GameState.body_effects.can_jump()
 
-	if not blocked and can_jump_now and Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
+	if not blocked and can_jump_now and (Input.is_action_just_pressed("ui_accept") or _is_key_down(KEY_SPACE)) and _jumps_left > 0 and is_on_floor():
+		velocity.y = JUMP_VEL
+		_jumps_left -= 1
+	elif not blocked and can_jump_now and Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
 		velocity.y = JUMP_VEL
 		_jumps_left -= 1
 

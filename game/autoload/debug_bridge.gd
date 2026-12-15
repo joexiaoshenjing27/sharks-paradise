@@ -175,8 +175,14 @@ func _dispatch_debug(args: Array) -> String:
 				var bb_head := target_m.bet_button.find_child("Head", true, false) as Node3D
 				bb_pos = bb_head.global_position if bb_head != null else target_m.bet_button.global_position + Vector3(0, 0.95, 0)
 			var mid := kp_pos.lerp(bb_pos, 0.42)
+			var aim_key := str(d.get("key", ""))
+			if not aim_key.is_empty():
+				var kn := target_m.keypad.find_child(aim_key, true, false) as Node3D
+				if kn != null:
+					mid = kn.global_position
 			var fwd := (target_m.keypad.global_transform.basis.z).normalized()
-			var cam_world := mid + fwd * 0.92 + Vector3(0.0, 0.42, 0.0)
+			var dist := float(d.get("dist", 0.92))
+			var cam_world := mid + fwd * dist + Vector3(0.0, 0.42, 0.0)
 			pl.global_position = Vector3(cam_world.x, 0.0, cam_world.z)
 			pl.velocity = Vector3.ZERO
 			var eye_pos := pl.global_position + Vector3(0.0, 1.62, 0.0)
@@ -215,7 +221,12 @@ func _dispatch_debug(args: Array) -> String:
 					pl._head.rotation.x = pl._pitch
 			var gp := pl.global_position
 			var sp := pl._safe_spawn_pos
-			return JSON.stringify({"ok": true, "pos": [gp.x, gp.y, gp.z], "safe_spawn": [sp.x, sp.y, sp.z]})
+			var hov_lbl := ""
+			if pl._hovered_node != null and pl._hovered_node.has_method("get_interact_label"):
+				hov_lbl = str(pl._hovered_node.call("get_interact_label"))
+			var hud_n := cur.get("hud") as GameHUD
+			var hov_vis := hud_n._hover_box.visible if (hud_n != null and hud_n._hover_box != null) else false
+			return JSON.stringify({"ok": true, "pos": [gp.x, gp.y, gp.z], "safe_spawn": [sp.x, sp.y, sp.z], "hovered": hov_lbl, "hover_visible": hov_vis})
 		"open_modal":
 			var hud := get_tree().current_scene.find_child("GameHUD", true, false) if get_tree().current_scene else null
 			if hud != null and hud.has_method("open_modal"):

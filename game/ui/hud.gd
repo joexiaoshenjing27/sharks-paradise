@@ -192,6 +192,7 @@ func _build_hud_corners() -> void:
 	var ticket_panel := PanelContainer.new()
 	ticket_panel.add_theme_stylebox_override("panel", ThemeBuilder.make_box(Color(0.08, 0.06, 0.12, 0.70), ThemeBuilder.COL_YELLOW, 2, 10, 6))
 	ticket_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	ticket_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl.add_child(ticket_panel)
 	_tickets_lbl = Label.new()
 	_tickets_lbl.add_theme_font_size_override("font_size", 22)
@@ -374,13 +375,16 @@ func _build_center_crosshair() -> void:
 
 	_hover_name = Label.new()
 	_hover_name.add_theme_font_size_override("font_size", 22)
+	_hover_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_box.add_child(_hover_name)
 
 	var kp := PanelContainer.new()
 	kp.add_theme_stylebox_override("panel", ThemeBuilder.make_box(Color(0.08, 0.06, 0.12, 0.85), Color.WHITE, 2, 8, 5))
+	kp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_box.add_child(kp)
 	_hover_key = Label.new()
 	_hover_key.add_theme_font_size_override("font_size", 16)
+	_hover_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	kp.add_child(_hover_key)
 
 func _make_centered_modal(mname: String, min_sz: Vector2) -> VBoxContainer:
@@ -689,9 +693,11 @@ func _refresh_all() -> void:
 				var def := ItemRegistry.get_item(str(it["id"]))
 				var pill := PanelContainer.new()
 				pill.add_theme_stylebox_override("panel", ThemeBuilder.make_box(Color(0.08, 0.06, 0.14, 0.82), Color(str(def.get("color_hex", "#FFD23F"))), 2, 8, 6))
+				pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				var il := Label.new()
 				il.text = "[%d] %s" % [i + 1, tr(str(def.get("name_key", it["id"])))]
 				il.add_theme_font_size_override("font_size", 14)
+				il.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				pill.add_child(il)
 				_hotbar_box.add_child(pill)
 
@@ -702,7 +708,8 @@ func _refresh_all() -> void:
 		var st: Dictionary = GameState.player_stats[pid]
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", ThemeBuilder.make_box(Color(0.06, 0.05, 0.10, 0.72), Color(1, 1, 1, 0.65), 1, 10, 6))
-		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10); card.add_child(hb)
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var hb := HBoxContainer.new(); hb.add_theme_constant_override("separation", 10); hb.mouse_filter = Control.MOUSE_FILTER_IGNORE; card.add_child(hb)
 		var net_val := int(st.get("day_net", 0))
 		var nl := Label.new()
 		nl.text = MoneyFmt.format_signed(net_val)

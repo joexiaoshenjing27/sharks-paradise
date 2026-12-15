@@ -26,6 +26,7 @@ far = 120.0
 
 [node name="InteractRay" type="RayCast3D" parent="Head/Camera3D"]
 target_position = Vector3(0, 0, -3.2)
+collision_mask = 5
 collide_with_areas = true
 collide_with_bodies = true
 

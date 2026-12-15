@@ -1,6 +1,11 @@
 class_name InteractProxy
 extends StaticBody3D
 
+# Dedicated physics layer (Layer 3, bitmask 4) so InteractRay (mask 1|4 = 5)
+# hits interactables while walls (layer 1) still occlude them, and the Player
+# CharacterBody3D (mask 1) NEVER physically collides or snags on keypad keys/buttons.
+const INTERACT_COLLISION_LAYER := 4
+
 var label_key: String = ""
 var label_literal: String = ""
 var proxy_kind: String = "" # "" | "choice" | "action" | "drag_slider"
@@ -12,7 +17,7 @@ static func attach(target: Node3D, box_size: Vector3, p_label_key: String, p_cb:
 	proxy.label_key = p_label_key
 	proxy.label_literal = p_literal
 	proxy.on_interact = p_cb
-	proxy.collision_layer = 1
+	proxy.collision_layer = INTERACT_COLLISION_LAYER
 	proxy.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
