@@ -482,6 +482,9 @@ func register_basketball(ball_node: Node3D) -> void:
 		_ball_beacon.material_override = m
 		ball_node.add_child(_ball_beacon)
 
+func track_basketball(ball_node: Node3D) -> void:
+	register_basketball(ball_node)
+
 func return_basketball() -> void:
 	if is_instance_valid(_tracked_ball):
 		_tracked_ball.queue_free()
@@ -492,8 +495,11 @@ func return_basketball() -> void:
 	toast_requested.emit(tr("lobby.ball_returned"))
 
 # ── 3D Wiring: Baseball Bat & Test Buddy Knockdown Spring-Back ───────────────
+var _buddy_root: Node3D = null
+
 func wire_test_buddy(buddy_root: Node3D) -> void:
 	ItemManager._disable_shadows_recursive(buddy_root)
+	_buddy_root = buddy_root
 	_buddy_pivot = buddy_root.find_child("BuddyPivot", true, false) as Node3D
 	InteractProxy.attach(buddy_root, Vector3(0.95, 1.75, 0.95), "lobby.test_buddy", func(p):
 		var forward := Vector3(0, 0, -1)
@@ -501,6 +507,20 @@ func wire_test_buddy(buddy_root: Node3D) -> void:
 			forward = -(p as Node3D).global_transform.basis.z
 		whack_test_buddy(forward, 14.0)
 	, "", Vector3(0.0, 0.88, 0.0))
+
+func try_bat_whack(origin: Vector3, forward: Vector3) -> bool:
+	if _buddy_root == null or not is_instance_valid(_buddy_root):
+		return false
+	var target_pos := _buddy_root.global_position + Vector3(0.0, 0.95, 0.0)
+	var to_buddy := target_pos - origin
+	var dist := to_buddy.length()
+	if dist > 4.2:
+		return false
+	var dir := forward.normalized()
+	var aim_dot := dir.dot(to_buddy.normalized()) if dist > 0.05 else 1.0
+	if aim_dot < 0.25:
+		return false
+	return whack_test_buddy(dir, 16.0)
 
 func whack_test_buddy(hit_dir: Vector3, strength: float = 12.0) -> bool:
 	if _bat_cooldown > 0.0:

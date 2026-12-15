@@ -208,10 +208,10 @@ func _process(delta: float) -> void:
 		elif st == WebSocketPeer.STATE_CLOSED and _ws_open:
 			_ws_open = false
 
-	# Flush batched ICE candidates every 0.25s
+	# Flush batched ICE candidates every 0.15s
 	if not _out_cand_batches.is_empty():
 		_cand_flush_timer += delta
-		if _cand_flush_timer >= 0.25:
+		if _cand_flush_timer >= 0.15:
 			_cand_flush_timer = 0.0
 			_flush_ice_candidates()
 
@@ -313,7 +313,7 @@ func _handle_ntfy_event(ev: Dictionary) -> void:
 func _guest_start_webrtc_offer() -> void:
 	status_changed.emit(tr("coop.status_connecting_host"))
 	var pc := WebRTCPeerConnection.new()
-	pc.initialize({"iceServers": Config.ICE_SERVERS.duplicate(true)})
+	pc.initialize({"iceServers": Config.get_ice_servers()})
 	pc.session_description_created.connect(func(sdp_type: String, sdp: String):
 		pc.set_local_description(sdp_type, sdp)
 		_sig_post("OFFER", _target_host_sig_id, {"sdp": sdp, "godot_id": GameState.local_peer_id, "name": GameState.local_player_name})
@@ -336,7 +336,7 @@ func _host_handle_offer(src_id: String, payload: Dictionary) -> void:
 	if gid <= 1 or sdp.is_empty():
 		return
 	var pc := WebRTCPeerConnection.new()
-	pc.initialize({"iceServers": Config.ICE_SERVERS.duplicate(true)})
+	pc.initialize({"iceServers": Config.get_ice_servers()})
 	pc.session_description_created.connect(func(sdp_type: String, ans_sdp: String):
 		pc.set_local_description(sdp_type, ans_sdp)
 		_sig_post("ANSWER", src_id, {"sdp": ans_sdp})

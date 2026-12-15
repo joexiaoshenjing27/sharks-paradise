@@ -233,6 +233,19 @@ func _build_interactables() -> void:
 		hoop.position = Vector3(-1.5, 0, 13.5)
 		hoop.rotation.y = PI
 		add_child(hoop)
+		# Solid pole + backboard collider on Layer 1 so basketballs bounce naturally
+		var hbody := StaticBody3D.new()
+		hbody.collision_layer = 1
+		hbody.collision_mask = 0
+		var pole_cs := CollisionShape3D.new()
+		var pole_bx := BoxShape3D.new(); pole_bx.size = Vector3(0.32, 3.2, 0.32)
+		pole_cs.shape = pole_bx; pole_cs.position = Vector3(0.0, 1.6, 0.0)
+		hbody.add_child(pole_cs)
+		var board_cs := CollisionShape3D.new()
+		var board_bx := BoxShape3D.new(); board_bx.size = Vector3(1.85, 1.25, 0.14)
+		board_cs.shape = board_bx; board_cs.position = Vector3(0.0, 3.15, 0.42)
+		hbody.add_child(board_cs)
+		hoop.add_child(hbody)
 		props_ctrl.wire_basketball_hoop(hoop, Vector3(-1.5, 0.4, 9.5), func(pos: Vector3):
 			spawn_dropped_item("basketball", pos, Vector3.ZERO)
 		)
@@ -290,24 +303,38 @@ func spawn_dropped_item(item_type: String, pos: Vector3, impulse: Vector3) -> vo
 	var lkey := "lobby.basketball" if item_type == "basketball" else "lobby.bat"
 	var rb := RigidBody3D.new()
 	rb.position = pos
-	rb.mass = 0.8
+	rb.mass = 0.65 if item_type == "basketball" else 1.1
+	# Layer 2 (props) so thrown balls don't collide with player's Layer-1 capsule right in front of camera
+	rb.collision_layer = 2
+	rb.collision_mask = 1
+	rb.continuous_cd = true
+	if item_type == "basketball":
+		var pm := PhysicsMaterial.new()
+		pm.bounce = 0.72
+		pm.friction = 0.6
+		rb.physics_material_override = pm
 	var cs := CollisionShape3D.new()
-	var sp := SphereShape3D.new(); sp.radius = 0.20
-	cs.shape = sp
+	if item_type == "basketball":
+		var sp := SphereShape3D.new(); sp.radius = 0.21
+		cs.shape = sp
+	else:
+		var bx := BoxShape3D.new(); bx.size = Vector3(0.18, 0.18, 0.85)
+		cs.shape = bx
 	rb.add_child(cs)
 	var sc: PackedScene = load(model_path)
 	if sc != null:
 		rb.add_child(sc.instantiate())
-	InteractProxy.attach(rb, Vector3(0.45, 0.45, 0.45), lkey, func(p):
+	var hit_sz := Vector3(0.50, 0.50, 0.50) if item_type == "basketball" else Vector3(0.55, 0.55, 0.95)
+	InteractProxy.attach(rb, hit_sz, lkey, func(p):
 		if p != null and p.has_method("pickup_item"):
 			p.call("pickup_item", item_type, model_path)
 			rb.queue_free()
 	)
 	add_child(rb)
 	if item_type == "basketball" and props_ctrl != null:
-		props_ctrl.track_basketball(rb)
+		props_ctrl.register_basketball(rb)
 	if impulse.length() > 0.01:
-		rb.apply_central_impulse(impulse)
+		rb.linear_velocity = impulse
 
 func _spawn_player_and_hud() -> void:
 	var p_sc: PackedScene = load("res://player/player.tscn")

@@ -150,7 +150,7 @@ const NET := {
 	"peerjs_heartbeat_sec": 5.0,
 	"guest_timeout_sec": 10.0,
 	"host_reconnect_sec": 20.0,
-	"join_timeout_sec": 15.0,
+	"join_timeout_sec": 20.0,
 	"rejoin_grace_sec": 120.0,
 	"resync_sec": 5.0,
 	"checksum_sec": 2.0,
@@ -159,10 +159,29 @@ const NET := {
 	"ready_countdown_sec": 10.0,
 }
 
+# STUN + public TURN over TCP/TLS port 443 for AP-isolated Wi-Fi & symmetric NAT traversal
 const ICE_SERVERS := [
 	{"urls": ["stun:stun.l.google.com:19302"]},
 	{"urls": ["stun:stun1.l.google.com:19302"]},
+	{"urls": ["stun:stun.relay.metered.ca:80"]},
+	{
+		"urls": ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443?transport=tcp", "turns:openrelay.metered.ca:443?transport=tcp"],
+		"username": "openrelayproject",
+		"credential": "openrelayproject",
+	},
 ]
+
+func get_ice_servers() -> Array:
+	var list := ICE_SERVERS.duplicate(true)
+	if OS.has_feature("web"):
+		var raw = JavaScriptBridge.eval("window.localStorage ? (localStorage.getItem('sp_custom_turn') || '') : ''")
+		if typeof(raw) == TYPE_STRING and not str(raw).is_empty():
+			var parsed = JSON.parse_string(str(raw))
+			if typeof(parsed) == TYPE_ARRAY:
+				for entry in parsed:
+					if typeof(entry) == TYPE_DICTIONARY and entry.has("urls"):
+						list.push_front(entry)
+	return list
 
 func get_floor_config(floor_num: int = 1) -> Dictionary:
 	var idx := clampi(floor_num - 1, 0, FLOORS.size() - 1)

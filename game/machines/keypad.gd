@@ -8,6 +8,7 @@ var saved_bet: int = 50
 
 var _draft_str: String = ""
 var _draft_timer: float = 0.0
+var _typing_active: bool = false
 var _status_msg: String = ""
 var _status_timer: float = 0.0
 var _status_is_err: bool = false
@@ -142,9 +143,6 @@ func _ready() -> void:
 		_status_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		sa.add_child(_status_lbl)
 
-		# Clicking the CRT screen confirms typed draft digits
-		InteractProxy.attach(sa, Vector3(0.245, 0.03, 0.365), "keypad.new_bet", func(_p): confirm_draft())
-
 	I18n.locale_changed.connect(func(_l): _retranslate())
 	_refresh_screen()
 
@@ -157,13 +155,16 @@ func _configure_perf(node: Node) -> void:
 		_configure_perf(c)
 
 func _process(delta: float) -> void:
-	if not _draft_str.is_empty():
+	if _typing_active:
 		_draft_timer -= delta
 		if _draft_timer <= 0.0:
-			_draft_str = ""
+			_typing_active = false
+			if not _draft_str.is_empty():
+				var typed_val := int(_draft_str)
+				_draft_str = ""
+				if typed_val > 0 and typed_val != saved_bet:
+					Net.request_set_bet(machine_id, clampi(typed_val, min_bet, max_bet))
 			_refresh_screen()
-		elif _draft_lbl != null:
-			_draft_lbl.visible = int(Time.get_ticks_msec() / 350) % 2 == 0
 	if _status_timer > 0.0:
 		_status_timer -= delta
 		if _status_timer <= 0.0:
@@ -179,24 +180,44 @@ func _animate_key(node: Node3D) -> void:
 
 func _on_num_key(node: Node3D, tok: String) -> void:
 	_animate_key(node)
+	var max_digits := int(Config.KEYPAD["max_digits"])
 	if tok == "C":
+		_typing_active = true
 		_draft_str = ""
-		_draft_timer = 0.0
+		_draft_timer = float(Config.KEYPAD["draft_timeout_sec"])
 		_refresh_screen()
 		return
+	# Start a fresh entry on first digit press after idle/preset, so typing replaces the old bet
+	if not _typing_active:
+		_typing_active = true
+		_draft_str = ""
 	if tok == "000":
 		if not _draft_str.is_empty():
-			_draft_str = (_draft_str + "000").left(int(Config.KEYPAD["max_digits"]))
+			_draft_str = (_draft_str + "000").left(max_digits)
+		else:
+			_draft_str = "0"
 	else:
-		if _draft_str == "0":
+		if _draft_str == "0" or _draft_str.is_empty():
 			_draft_str = tok
 		else:
-			_draft_str = (_draft_str + tok).left(int(Config.KEYPAD["max_digits"]))
+			_draft_str = (_draft_str + tok).left(max_digits)
 	_draft_timer = float(Config.KEYPAD["draft_timeout_sec"])
+
+	var typed_val := int(_draft_str)
+	if typed_val > max_bet:
+		typed_val = max_bet
+		_draft_str = str(max_bet)
+		saved_bet = max_bet
+		show_message(tr("keypad.set_max"), false, 2.0)
+		Net.request_set_bet(machine_id, max_bet)
+	elif typed_val >= min_bet:
+		saved_bet = typed_val
+		Net.request_set_bet(machine_id, typed_val)
 	_refresh_screen()
 
 func _on_preset_key(node: Node3D, kind: String) -> void:
 	_animate_key(node)
+	_typing_active = false
 	_draft_str = ""
 	_draft_timer = 0.0
 	var amt: int = min_bet
@@ -208,14 +229,19 @@ func _on_preset_key(node: Node3D, kind: String) -> void:
 	Net.request_set_bet(machine_id, amt)
 
 func type_draft_digit(digits: String) -> void:
+	_typing_active = true
 	_draft_str = digits.left(int(Config.KEYPAD["max_digits"]))
 	_draft_timer = float(Config.KEYPAD["draft_timeout_sec"])
 	_refresh_screen()
 
 func confirm_draft() -> bool:
 	if _draft_str.is_empty():
+		_typing_active = false
+		_draft_timer = 0.0
+		_refresh_screen()
 		return false
 	var amt := int(_draft_str)
+	_typing_active = false
 	_draft_str = ""
 	_draft_timer = 0.0
 	Net.request_set_bet(machine_id, amt)
@@ -223,10 +249,15 @@ func confirm_draft() -> bool:
 	return true
 
 func has_draft() -> bool:
-	return not _draft_str.is_empty()
+	return _typing_active and not _draft_str.is_empty()
 
 func set_saved_bet(amount: int, clamp_note: String = "") -> void:
 	saved_bet = amount
+	# Only exit active typing if the authoritative update came from another source/preset/clamp
+	if _typing_active and not _draft_str.is_empty() and int(_draft_str) != amount:
+		_typing_active = false
+		_draft_str = ""
+		_draft_timer = 0.0
 	if clamp_note == "min":
 		show_message(tr("keypad.set_min"), false, 2.0)
 	elif clamp_note == "max":
@@ -256,13 +287,13 @@ func _refresh_screen() -> void:
 	if _limits_lbl != null:
 		_limits_lbl.text = "%s: %s\n%s: %s" % [tr("keypad.min"), MoneyFmt.format_full(min_bet), tr("keypad.max"), MoneyFmt.format_full(max_bet)]
 	if _amount_lbl != null:
-		_amount_lbl.text = MoneyFmt.format_full(saved_bet)
-	if _draft_lbl != null:
-		if not _draft_str.is_empty():
-			_draft_lbl.visible = true
-			_draft_lbl.text = "%s: $%s" % [tr("keypad.new_bet"), _draft_str]
+		if _typing_active:
+			var disp_val := int(_draft_str) if not _draft_str.is_empty() else 0
+			_amount_lbl.text = MoneyFmt.format_full(disp_val)
 		else:
-			_draft_lbl.visible = false
+			_amount_lbl.text = MoneyFmt.format_full(saved_bet)
+	if _draft_lbl != null:
+		_draft_lbl.visible = false
 	if _status_lbl != null:
 		if not _status_msg.is_empty():
 			_status_lbl.text = _status_msg

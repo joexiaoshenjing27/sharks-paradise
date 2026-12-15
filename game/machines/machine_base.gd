@@ -85,6 +85,7 @@ func _ready() -> void:
 	if _model == null:
 		return
 	_optimize_machine_perf(_model)
+	_build_cabinet_collider()
 
 	# Instantiate modular game controller
 	var ctrl_path: String = CONTROLLER_MAP.get(game_type, "")
@@ -290,3 +291,74 @@ func _optimize_machine_perf(node: Node) -> void:
 			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for c in node.get_children():
 		_optimize_machine_perf(c)
+
+func _build_cabinet_collider() -> void:
+	if _model == null:
+		return
+	var merged := AABB()
+	var has_aabb := false
+	var stack: Array[Node] = [_model]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		var cname := str(cur.name)
+		if cname == "KeypadAnchor" or cname == "BetButtonAnchor" or cname == "SignAnchor" or cname == "DealerAnchor":
+			continue
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			var local_aabb := mi.get_aabb()
+			if local_aabb.size.length_squared() > 0.0001:
+				var xform := _get_relative_transform(mi, _model)
+				var transformed := _transform_aabb(local_aabb, xform)
+				if not has_aabb:
+					merged = transformed
+					has_aabb = true
+				else:
+					merged = merged.merge(transformed)
+		for child in cur.get_children():
+			stack.append(child)
+	if not has_aabb:
+		return
+	# Keep a clean solid cabinet body on Layer 1 (slightly inset in XZ so players never snag at keypad)
+	var sx := maxf(0.55, merged.size.x - 0.10)
+	var sy := clampf(merged.size.y, 0.85, 2.6)
+	var sz := maxf(0.55, merged.size.z - 0.10)
+	var center := merged.position + merged.size * 0.5
+	center.y = sy * 0.5
+	var body := StaticBody3D.new()
+	body.name = "CabinetCollider"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(sx, sy, sz)
+	cs.shape = bx
+	cs.position = center
+	body.add_child(cs)
+	_model.add_child(body)
+
+func _get_relative_transform(node: Node3D, root: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != root:
+		if cur is Node3D:
+			t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
+
+func _transform_aabb(aabb: AABB, xf: Transform3D) -> AABB:
+	var p := aabb.position
+	var s := aabb.size
+	var corners := [
+		xf * Vector3(p.x, p.y, p.z),
+		xf * Vector3(p.x + s.x, p.y, p.z),
+		xf * Vector3(p.x, p.y + s.y, p.z),
+		xf * Vector3(p.x, p.y, p.z + s.z),
+		xf * Vector3(p.x + s.x, p.y + s.y, p.z),
+		xf * Vector3(p.x + s.x, p.y, p.z + s.z),
+		xf * Vector3(p.x, p.y + s.y, p.z + s.z),
+		xf * Vector3(p.x + s.x, p.y + s.y, p.z + s.z),
+	]
+	var out := AABB(corners[0], Vector3.ZERO)
+	for i in range(1, corners.size()):
+		out = out.expand(corners[i])
+	return out

@@ -97,6 +97,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _ray != null and _ray.is_colliding():
 				_dragging_proxy.drag_to_world(_ray.get_collision_point())
 			return
+		# Left-click while holding bat or basketball always swings/throws directly
+		if held_item_type == "bat":
+			_swing_bat()
+			return
+		if held_item_type == "basketball":
+			_throw_basketball()
+			return
 		_try_interact_or_use()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
@@ -106,7 +113,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif k.keycode == KEY_Q or kc == KEY_Q:
 			drop_held_item()
 		elif k.keycode == KEY_F or kc == KEY_F:
-			_use_held_active_item()
+			if held_item_type == "bat":
+				_swing_bat()
+			elif held_item_type == "basketball":
+				_throw_basketball()
+			else:
+				_use_held_active_item()
 		elif k.keycode >= KEY_1 and k.keycode <= KEY_5:
 			_equip_hotbar_slot(k.keycode - KEY_1)
 		elif kc >= KEY_1 and kc <= KEY_5:
@@ -320,10 +332,12 @@ func _throw_basketball() -> void:
 	held_item_type = ""
 	held_item_scene = ""
 	if _hands != null:
+		if _hands.has_method("trigger_use_item"):
+			_hands.trigger_use_item()
 		_hands.set_held_item("", "")
 	var cur := get_tree().current_scene
 	if cur != null and cur.has_method("spawn_dropped_item"):
 		var forward := -_camera.global_transform.basis.z
-		var drop_pos := _camera.global_position + forward * 1.0
-		cur.call("spawn_dropped_item", "basketball", drop_pos, forward * 12.5 + Vector3(0.0, 4.2, 0.0))
+		var drop_pos := _camera.global_position + forward * 1.15 + Vector3(0.0, 0.12, 0.0)
+		cur.call("spawn_dropped_item", "basketball", drop_pos, forward * 13.5 + Vector3(0.0, 5.2, 0.0))
 	Audio.play_sfx("btn_press", 0.1)
