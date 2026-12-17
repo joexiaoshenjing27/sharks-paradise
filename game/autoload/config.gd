@@ -148,6 +148,7 @@ const NET := {
 		"wss://broker.hivemq.com:8884/mqtt",
 		"wss://broker.emqx.io:8084/mqtt",
 	],
+	"turn_endpoint": "https://sp-turn-relay.joexiaoshenjing.workers.dev/api/turn",
 	"heartbeat_sec": 2.0,
 	"peerjs_heartbeat_sec": 5.0,
 	"guest_timeout_sec": 10.0,

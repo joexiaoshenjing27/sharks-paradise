@@ -21,6 +21,9 @@ var _mqtt_ready: bool = false
 var _mqtt_broker_idx: int = 0
 var _mqtt_ping_timer: float = 0.0
 var _mqtt_connect_timer: float = 0.0
+var _cached_turn_servers: Array = []
+var _cached_turn_expires_ms: int = 0
+var _fetching_turn: bool = false
 var _sig_topic: String = ""
 var _my_sig_id: String = ""
 var _target_host_sig_id: String = "host"
@@ -59,6 +62,43 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_mp_connected_to_server)
 	multiplayer.connection_failed.connect(_on_mp_connection_failed)
 	multiplayer.server_disconnected.connect(_on_mp_server_disconnected)
+	if OS.has_feature("web"):
+		_refresh_turn_credentials()
+
+func _refresh_turn_credentials() -> void:
+	var ep := str(Config.NET.get("turn_endpoint", ""))
+	if ep.is_empty() or _fetching_turn:
+		return
+	var now_ms := Time.get_ticks_msec()
+	if not _cached_turn_servers.is_empty() and now_ms < _cached_turn_expires_ms:
+		return
+	_fetching_turn = true
+	var req := HTTPRequest.new()
+	req.timeout = 4.0
+	add_child(req)
+	req.request_completed.connect(func(_res: int, code: int, _hdrs: PackedStringArray, body: PackedByteArray):
+		_fetching_turn = false
+		req.queue_free()
+		if code == 200 and body.size() > 0:
+			var parsed = JSON.parse_string(body.get_string_from_utf8())
+			if typeof(parsed) == TYPE_DICTIONARY and parsed.has("iceServers") and typeof(parsed["iceServers"]) == TYPE_ARRAY:
+				var arr: Array = parsed["iceServers"]
+				if not arr.is_empty():
+					_cached_turn_servers = arr.duplicate(true)
+					var ttl_sec := int(parsed.get("ttl", 3600))
+					_cached_turn_expires_ms = Time.get_ticks_msec() + int(ttl_sec * 750)
+	)
+	var err := req.request(ep, PackedStringArray(), HTTPClient.METHOD_GET)
+	if err != OK:
+		_fetching_turn = false
+		req.queue_free()
+
+func _get_active_ice_servers() -> Array:
+	var out := Config.get_ice_servers()
+	for entry in _cached_turn_servers:
+		if typeof(entry) == TYPE_DICTIONARY and entry.has("urls"):
+			out.append(entry.duplicate(true))
+	return out
 
 func _generate_room_code() -> String:
 	var alpha: String = str(Config.NET["room_alphabet"])
@@ -102,6 +142,7 @@ func host_room(player_name: String) -> void:
 	_my_sig_id = "host"
 	_sig_topic = "spg/v4/room/" + GameState.room_code
 	_mqtt_broker_idx = 0
+	_refresh_turn_credentials()
 	_connect_signaling(_sig_topic)
 	status_changed.emit(tr("coop.status_connecting_server"))
 	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
@@ -125,6 +166,7 @@ func join_room(room_code: String, player_name: String) -> void:
 	_target_host_sig_id = "host"
 	_sig_topic = "spg/v4/room/" + GameState.room_code
 	_mqtt_broker_idx = 0
+	_refresh_turn_credentials()
 	_joining = true
 	_join_timer = float(Config.NET["join_timeout_sec"])
 	_connect_signaling(_sig_topic)
@@ -435,7 +477,7 @@ func _handle_sig_json(raw: String) -> void:
 func _guest_start_webrtc_offer() -> void:
 	status_changed.emit(tr("coop.status_connecting_host"))
 	var pc := WebRTCPeerConnection.new()
-	pc.initialize({"iceServers": Config.get_ice_servers()})
+	pc.initialize({"iceServers": _get_active_ice_servers()})
 	pc.session_description_created.connect(func(sdp_type: String, sdp: String):
 		pc.set_local_description(sdp_type, sdp)
 		_sig_post("OFFER", _target_host_sig_id, {"sdp": sdp, "godot_id": GameState.local_peer_id, "name": GameState.local_player_name})
@@ -458,7 +500,7 @@ func _host_handle_offer(src_id: String, payload: Dictionary) -> void:
 	if gid <= 1 or sdp.is_empty():
 		return
 	var pc := WebRTCPeerConnection.new()
-	pc.initialize({"iceServers": Config.get_ice_servers()})
+	pc.initialize({"iceServers": _get_active_ice_servers()})
 	pc.session_description_created.connect(func(sdp_type: String, ans_sdp: String):
 		pc.set_local_description(sdp_type, ans_sdp)
 		_sig_post("ANSWER", src_id, {"sdp": ans_sdp})
