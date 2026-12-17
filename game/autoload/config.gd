@@ -144,8 +144,10 @@ const NET := {
 	"max_players": 6,
 	"room_code_len": 6,
 	"room_alphabet": "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
-	"signal_ws_base": "wss://ntfy.sh",
-	"signal_http_base": "https://ntfy.sh",
+	"signal_mqtt_urls": [
+		"wss://broker.hivemq.com:8884/mqtt",
+		"wss://broker.emqx.io:8084/mqtt",
+	],
 	"heartbeat_sec": 2.0,
 	"peerjs_heartbeat_sec": 5.0,
 	"guest_timeout_sec": 10.0,
@@ -159,16 +161,11 @@ const NET := {
 	"ready_countdown_sec": 10.0,
 }
 
-# STUN + public TURN over TCP/TLS port 443 for AP-isolated Wi-Fi & symmetric NAT traversal
+# Verified fast STUN servers + optional custom TURN override via localStorage('sp_custom_turn')
 const ICE_SERVERS := [
 	{"urls": ["stun:stun.l.google.com:19302"]},
 	{"urls": ["stun:stun1.l.google.com:19302"]},
-	{"urls": ["stun:stun.relay.metered.ca:80"]},
-	{
-		"urls": ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443?transport=tcp", "turns:openrelay.metered.ca:443?transport=tcp"],
-		"username": "openrelayproject",
-		"credential": "openrelayproject",
-	},
+	{"urls": ["stun:stun.cloudflare.com:3478"]},
 ]
 
 func get_ice_servers() -> Array:

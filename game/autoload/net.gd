@@ -17,6 +17,10 @@ var desync_count: int = 0
 
 var _ws: WebSocketPeer = null
 var _ws_open: bool = false
+var _mqtt_ready: bool = false
+var _mqtt_broker_idx: int = 0
+var _mqtt_ping_timer: float = 0.0
+var _mqtt_connect_timer: float = 0.0
 var _sig_topic: String = ""
 var _my_sig_id: String = ""
 var _target_host_sig_id: String = "host"
@@ -96,7 +100,8 @@ func host_room(player_name: String) -> void:
 	multiplayer.multiplayer_peer = _rtc_peer
 
 	_my_sig_id = "host"
-	_sig_topic = "spg_v3_room_" + GameState.room_code
+	_sig_topic = "spg/v4/room/" + GameState.room_code
+	_mqtt_broker_idx = 0
 	_connect_signaling(_sig_topic)
 	status_changed.emit(tr("coop.status_connecting_server"))
 	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
@@ -118,7 +123,8 @@ func join_room(room_code: String, player_name: String) -> void:
 
 	_my_sig_id = "g_" + _random_token(8)
 	_target_host_sig_id = "host"
-	_sig_topic = "spg_v3_room_" + GameState.room_code
+	_sig_topic = "spg/v4/room/" + GameState.room_code
+	_mqtt_broker_idx = 0
 	_joining = true
 	_join_timer = float(Config.NET["join_timeout_sec"])
 	_connect_signaling(_sig_topic)
@@ -136,6 +142,9 @@ func leave_room() -> void:
 		_ws.close()
 		_ws = null
 	_ws_open = false
+	_mqtt_ready = false
+	_mqtt_ping_timer = 0.0
+	_mqtt_connect_timer = 0.0
 	for pc in _rtc_conns.values():
 		if pc is WebRTCPeerConnection:
 			pc.close()
@@ -163,20 +172,79 @@ func continue_solo_from_snapshot() -> void:
 	status_changed.emit("")
 
 func _connect_signaling(topic: String) -> void:
+	if _ws != null:
+		_ws.close()
 	_ws = WebSocketPeer.new()
-	var url := "%s/%s/ws" % [str(Config.NET["signal_ws_base"]), topic]
-	_ws.connect_to_url(url)
+	_ws.supported_protocols = PackedStringArray(["mqtt"])
+	var urls: Array = Config.NET.get("signal_mqtt_urls", ["wss://broker.hivemq.com:8884/mqtt"])
+	var url := str(urls[_mqtt_broker_idx % urls.size()])
+	_sig_topic = topic
 	_ws_open = false
+	_mqtt_ready = false
+	_mqtt_ping_timer = 0.0
+	_mqtt_connect_timer = 5.0
+	_ws.connect_to_url(url)
+
+func _mqtt_encode_str(s: String) -> PackedByteArray:
+	var b := s.to_utf8_buffer()
+	var out := PackedByteArray()
+	out.append((b.size() >> 8) & 0xFF)
+	out.append(b.size() & 0xFF)
+	out.append_array(b)
+	return out
+
+func _mqtt_encode_rem(n: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	var v := n
+	while true:
+		var d := v % 128
+		v = int(v / 128)
+		if v > 0:
+			d = d | 128
+		out.append(d)
+		if v == 0:
+			break
+	return out
+
+func _mqtt_send_connect() -> void:
+	if _ws == null:
+		return
+	var body := PackedByteArray()
+	body.append_array(_mqtt_encode_str("MQTT"))
+	body.append(4) # Protocol Level 4 (MQTT 3.1.1)
+	body.append(2) # Clean Session
+	body.append(0)
+	body.append(60) # Keepalive 60s
+	body.append_array(_mqtt_encode_str("sp_" + _my_sig_id + "_" + _random_token(4)))
+	var pkt := PackedByteArray([0x10])
+	pkt.append_array(_mqtt_encode_rem(body.size()))
+	pkt.append_array(body)
+	_ws.send(pkt, WebSocketPeer.WRITE_MODE_BINARY)
+
+func _mqtt_send_subscribe(topic: String) -> void:
+	if _ws == null:
+		return
+	var body := PackedByteArray([0x00, 0x01]) # Packet ID 1
+	body.append_array(_mqtt_encode_str(topic))
+	body.append(0) # QoS 0
+	var pkt := PackedByteArray([0x82])
+	pkt.append_array(_mqtt_encode_rem(body.size()))
+	pkt.append_array(body)
+	_ws.send(pkt, WebSocketPeer.WRITE_MODE_BINARY)
 
 func _sig_post(mtype: String, dst: String, payload: Variant) -> void:
-	if _sig_topic.is_empty():
+	if _sig_topic.is_empty() or _ws == null or not _mqtt_ready:
+		return
+	if _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	var env := {"type": mtype, "src": _my_sig_id, "dst": dst, "payload": payload}
-	var req := HTTPRequest.new()
-	add_child(req)
-	req.request_completed.connect(func(_r, _code, _h, _b): req.queue_free())
-	var url := "%s/%s" % [str(Config.NET["signal_http_base"]), _sig_topic]
-	req.request(url, PackedStringArray(["Content-Type: text/plain"]), HTTPClient.METHOD_POST, JSON.stringify(env))
+	var body := PackedByteArray()
+	body.append_array(_mqtt_encode_str(_sig_topic))
+	body.append_array(JSON.stringify(env).to_utf8_buffer())
+	var pkt := PackedByteArray([0x30]) # PUBLISH QoS 0
+	pkt.append_array(_mqtt_encode_rem(body.size()))
+	pkt.append_array(body)
+	_ws.send(pkt, WebSocketPeer.WRITE_MODE_BINARY)
 
 func _queue_ice_candidate(dst: String, media: String, index: int, cand_name: String) -> void:
 	if not _out_cand_batches.has(dst):
@@ -195,18 +263,39 @@ func _flush_ice_candidates() -> void:
 func _process(delta: float) -> void:
 	last_snapshot_age_sec += delta
 
-	# Poll ntfy.sh WebSocket signaling
+	# Poll MQTT-over-WSS signaling
 	if _ws != null:
 		_ws.poll()
 		var st := _ws.get_ready_state()
 		if st == WebSocketPeer.STATE_OPEN:
+			if not _ws_open:
+				_ws_open = true
+				_mqtt_send_connect()
 			while _ws.get_available_packet_count() > 0:
-				var txt := _ws.get_packet().get_string_from_utf8()
-				var parsed = JSON.parse_string(txt)
-				if typeof(parsed) == TYPE_DICTIONARY:
-					_handle_ntfy_event(parsed)
-		elif st == WebSocketPeer.STATE_CLOSED and _ws_open:
-			_ws_open = false
+				_handle_mqtt_frame(_ws.get_packet())
+			if _mqtt_ready:
+				_mqtt_ping_timer += delta
+				if _mqtt_ping_timer >= 25.0:
+					_mqtt_ping_timer = 0.0
+					_ws.send(PackedByteArray([0xC0, 0x00]), WebSocketPeer.WRITE_MODE_BINARY)
+		elif st == WebSocketPeer.STATE_CLOSED:
+			if not _mqtt_ready:
+				var urls: Array = Config.NET.get("signal_mqtt_urls", [])
+				if _mqtt_broker_idx + 1 < urls.size():
+					_mqtt_broker_idx += 1
+					_connect_signaling(_sig_topic)
+				else:
+					_ws_open = false
+			else:
+				_ws_open = false
+				_mqtt_ready = false
+		if not _mqtt_ready and _mqtt_connect_timer > 0.0:
+			_mqtt_connect_timer -= delta
+			if _mqtt_connect_timer <= 0.0:
+				var urls: Array = Config.NET.get("signal_mqtt_urls", [])
+				if _mqtt_broker_idx + 1 < urls.size():
+					_mqtt_broker_idx += 1
+					_connect_signaling(_sig_topic)
 
 	# Flush batched ICE candidates every 0.15s
 	if not _out_cand_batches.is_empty():
@@ -275,40 +364,73 @@ func _process(delta: float) -> void:
 				_ping_sent_ms = Time.get_ticks_msec()
 				req_ping.rpc_id(1, _ping_sent_ms)
 
-func _handle_ntfy_event(ev: Dictionary) -> void:
-	var ev_type := str(ev.get("event", ""))
-	if ev_type == "open":
-		_ws_open = true
-		if GameState.network_role == "host":
-			status_changed.emit(tr("coop.status_joined"))
-		elif GameState.network_role == "guest":
-			status_changed.emit(tr("coop.status_looking_room"))
-			_guest_start_webrtc_offer()
-	elif ev_type == "message":
-		var raw := str(ev.get("message", ""))
-		var parsed = JSON.parse_string(raw)
-		if typeof(parsed) != TYPE_DICTIONARY:
-			return
-		var src := str(parsed.get("src", ""))
-		var dst := str(parsed.get("dst", ""))
-		if src == _my_sig_id:
-			return
-		if not dst.is_empty() and dst != _my_sig_id:
-			return
-		var mtype := str(parsed.get("type", ""))
-		match mtype:
-			"OFFER":
+func _handle_mqtt_frame(pkt: PackedByteArray) -> void:
+	var offset := 0
+	var total := pkt.size()
+	while offset < total:
+		if offset + 2 > total:
+			break
+		var hdr := pkt[offset]
+		var ptype := (hdr >> 4) & 0x0F
+		var idx := offset + 1
+		var mult := 1
+		var rem := 0
+		while idx < total:
+			var b := pkt[idx]
+			idx += 1
+			rem += (b & 127) * mult
+			if (b & 128) == 0:
+				break
+			mult *= 128
+		var pkt_end := idx + rem
+		if pkt_end > total:
+			break
+		if ptype == 2: # CONNACK
+			_mqtt_send_subscribe(_sig_topic)
+		elif ptype == 9: # SUBACK
+			if not _mqtt_ready:
+				_mqtt_ready = true
 				if GameState.network_role == "host":
-					_host_handle_offer(src, parsed.get("payload", {}))
-			"ANSWER":
-				if GameState.network_role == "guest":
-					_guest_handle_answer(parsed.get("payload", {}))
-			"CANDIDATES":
-				var arr = parsed.get("payload", [])
-				if typeof(arr) == TYPE_ARRAY:
-					for c in arr:
-						if typeof(c) == TYPE_DICTIONARY:
-							_handle_ice_candidate(src, c)
+					status_changed.emit(tr("coop.status_joined"))
+				elif GameState.network_role == "guest":
+					status_changed.emit(tr("coop.status_looking_room"))
+					_guest_start_webrtc_offer()
+		elif ptype == 3: # PUBLISH
+			if idx + 2 <= pkt_end:
+				var tlen := (pkt[idx] << 8) | pkt[idx + 1]
+				var pstart := idx + 2 + tlen
+				var qos := (hdr >> 1) & 0x03
+				if qos > 0:
+					pstart += 2
+				if pstart <= pkt_end:
+					var raw := pkt.slice(pstart, pkt_end).get_string_from_utf8()
+					_handle_sig_json(raw)
+		offset = pkt_end
+
+func _handle_sig_json(raw: String) -> void:
+	var parsed = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var src := str(parsed.get("src", ""))
+	var dst := str(parsed.get("dst", ""))
+	if src == _my_sig_id:
+		return
+	if not dst.is_empty() and dst != _my_sig_id:
+		return
+	var mtype := str(parsed.get("type", ""))
+	match mtype:
+		"OFFER":
+			if GameState.network_role == "host":
+				_host_handle_offer(src, parsed.get("payload", {}))
+		"ANSWER":
+			if GameState.network_role == "guest":
+				_guest_handle_answer(parsed.get("payload", {}))
+		"CANDIDATES":
+			var arr = parsed.get("payload", [])
+			if typeof(arr) == TYPE_ARRAY:
+				for c in arr:
+					if typeof(c) == TYPE_DICTIONARY:
+						_handle_ice_candidate(src, c)
 
 func _guest_start_webrtc_offer() -> void:
 	status_changed.emit(tr("coop.status_connecting_host"))
