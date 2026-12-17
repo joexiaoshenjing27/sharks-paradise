@@ -10,6 +10,10 @@ signal round_ended(machine_id: String, player_name: String, net_delta: int, outc
 signal bet_rejected(machine_id: String, reason_key: String)
 signal item_effect_applied(item_id: String, result: Dictionary)
 signal host_left
+signal player_knocked_down(target_pid: int, hit_dir: Vector3, by_pid: int)
+signal limo_seats_changed(zone: String, seated_peers: Dictionary, total: int)
+signal limo_departing(zone: String, next_phase: String)
+signal pit_progress_changed(fallen_count: int, total: int, all_fallen: bool)
 
 var ping_ms: int = 0
 var last_snapshot_age_sec: float = 0.0
@@ -51,6 +55,11 @@ var _disconnected_grace: Dictionary = {} # player_name -> {stats, time}
 var _ready_zone: String = ""
 var _ready_peers: Dictionary = {} # godot_id -> true
 var _ready_countdown: float = -1.0
+var _limo_zone: String = ""
+var _limo_seated: Dictionary = {} # godot_id -> seat_idx
+var _limo_departing_lock: bool = false
+var _pit_fallen: Dictionary = {} # godot_id -> true
+var _pit_resetting: bool = false
 
 # Active authoritative machine rounds (host-owned)
 var _round_counter: int = 0
@@ -62,8 +71,33 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_mp_connected_to_server)
 	multiplayer.connection_failed.connect(_on_mp_connection_failed)
 	multiplayer.server_disconnected.connect(_on_mp_server_disconnected)
+	if GameState.has_signal("timer_expired"):
+		GameState.timer_expired.connect(_on_casino_timer_expired)
 	if OS.has_feature("web"):
 		_refresh_turn_credentials()
+
+func _on_casino_timer_expired() -> void:
+	if not GameState.is_authority() or GameState.phase != "casino":
+		return
+	GameState.enter_casino_entrance("return_timeout")
+	_switch_phase_for_all("casino_entrance")
+
+func _assign_unique_color(requested_hex: String, exclude_pid: int = -1) -> String:
+	var used: Dictionary = {}
+	for pid in GameState.players.keys():
+		if int(pid) == exclude_pid:
+			continue
+		var c := str(GameState.players[pid].get("color", "")).to_upper()
+		if not c.is_empty():
+			used[c] = true
+	var req := requested_hex.strip_edges().to_upper()
+	if not req.is_empty() and not used.has(req):
+		return req
+	for entry in Config.COSMETIC_COLORS:
+		var cand := str(entry["hex"]).to_upper()
+		if not used.has(cand):
+			return cand
+	return req if not req.is_empty() else "#6BC5F2"
 
 func _refresh_turn_credentials() -> void:
 	var ep := str(Config.NET.get("turn_endpoint", ""))
@@ -178,6 +212,11 @@ func leave_room() -> void:
 	_ready_zone = ""
 	_ready_peers.clear()
 	_ready_countdown = -1.0
+	_limo_zone = ""
+	_limo_seated.clear()
+	_limo_departing_lock = false
+	_pit_fallen.clear()
+	_pit_resetting = false
 	_active_rounds.clear()
 	_out_cand_batches.clear()
 	if _ws != null:
@@ -569,6 +608,8 @@ func _on_mp_server_disconnected() -> void:
 func _remove_guest(gid: int) -> void:
 	_last_seen_guest.erase(gid)
 	_ready_peers.erase(gid)
+	_limo_seated.erase(gid)
+	_pit_fallen.erase(gid)
 	if GameState.players.has(gid):
 		var pname := str(GameState.players[gid].get("name", ""))
 		if GameState.player_stats.has(str(gid)):
@@ -632,6 +673,30 @@ func request_travel_ready(zone: String) -> void:
 		_auth_ready(GameState.local_peer_id, zone)
 	else:
 		req_ready.rpc_id(1, zone)
+
+func request_limo_seat(zone: String, seated: bool) -> void:
+	if GameState.is_authority():
+		_auth_limo_seat(GameState.local_peer_id, zone, seated)
+	else:
+		req_limo_seat.rpc_id(1, zone, seated)
+
+func request_select_floor(target_floor: int) -> void:
+	if GameState.is_authority():
+		_auth_select_floor(target_floor)
+	else:
+		req_select_floor.rpc_id(1, target_floor)
+
+func request_bat_hit(target_pid: int, hit_dir: Vector3) -> void:
+	if GameState.is_authority():
+		_auth_bat_hit(GameState.local_peer_id, target_pid, hit_dir)
+	else:
+		req_bat_hit.rpc_id(1, target_pid, hit_dir)
+
+func request_pit_fallen() -> void:
+	if GameState.is_authority():
+		_auth_pit_fallen(GameState.local_peer_id)
+	else:
+		req_pit_fallen.rpc_id(1)
 
 func send_appearance_update() -> void:
 	var app := GameState.get_local_appearance()
@@ -967,15 +1032,111 @@ func _auth_lobby_action(_sender_id: int, action: String) -> void:
 			if GameState.network_role == "host":
 				cl_snapshot.rpc(GameState.to_snapshot())
 		"early_exit":
-			GameState.settle_day("early_exit")
-			if GameState.network_role == "host":
-				cl_phase.rpc(GameState.phase, GameState.to_snapshot())
+			GameState.enter_elevator_mode("down")
+			_switch_phase_for_all("elevator")
 		"next_day":
 			GameState.advance_next_day()
 			_switch_phase_for_all(GameState.phase)
 		"restart_run":
+			_pit_fallen.clear()
+			_pit_resetting = false
 			GameState.start_new_run(GameState.local_player_name, GameState.rules)
 			_switch_phase_for_all("lobby")
+
+func _auth_select_floor(target_floor: int) -> void:
+	if not GameState.assert_authority("select_floor"):
+		return
+	GameState.select_floor(target_floor)
+	if GameState.network_role == "host":
+		cl_snapshot.rpc(GameState.to_snapshot())
+
+func _auth_bat_hit(sender_id: int, target_pid: int, hit_dir: Vector3) -> void:
+	if not GameState.assert_authority("bat_hit"):
+		return
+	if target_pid == sender_id:
+		return
+	if GameState.network_role == "host":
+		cl_player_knockdown.rpc(target_pid, hit_dir, sender_id)
+	player_knocked_down.emit(target_pid, hit_dir, sender_id)
+
+func _auth_limo_seat(sender_id: int, zone: String, seated: bool) -> void:
+	if not GameState.assert_authority("limo_seat"):
+		return
+	if _limo_departing_lock:
+		return
+	if _limo_zone != zone:
+		_limo_zone = zone
+		_limo_seated.clear()
+	if seated:
+		if not _limo_seated.has(sender_id):
+			var used_idx := {}
+			for v in _limo_seated.values():
+				used_idx[int(v)] = true
+			var chosen := 0
+			for i in range(6):
+				if not used_idx.has(i):
+					chosen = i
+					break
+			_limo_seated[sender_id] = chosen
+	else:
+		_limo_seated.erase(sender_id)
+	var total := maxi(1, GameState.players.size())
+	if GameState.network_role == "host":
+		cl_limo_seats.rpc(zone, _limo_seated.duplicate(true), total)
+	limo_seats_changed.emit(zone, _limo_seated.duplicate(true), total)
+
+	# Strictly wait until ALL players are seated inside the limo!
+	if _limo_seated.size() >= total:
+		_limo_departing_lock = true
+		var next_p := "casino_entrance"
+		if zone == "entrance_limo":
+			var met := GameState.bank >= GameState.quota and GameState.bank > 0
+			next_p = "summary" if met else "burial_pit"
+		if GameState.network_role == "host":
+			cl_limo_departing.rpc(zone, next_p)
+		limo_departing.emit(zone, next_p)
+		var depart_zone := zone
+		get_tree().create_timer(1.75).timeout.connect(func():
+			_limo_departing_lock = false
+			_limo_zone = ""
+			_limo_seated.clear()
+			if depart_zone == "lobby_limo":
+				GameState.enter_casino_entrance("arrive")
+				_switch_phase_for_all("casino_entrance")
+			elif depart_zone == "entrance_limo":
+				var met_now := GameState.bank >= GameState.quota and GameState.bank > 0
+				if met_now:
+					var reason := "timer" if GameState.entrance_mode == "return_timeout" else "early_exit"
+					GameState.settle_day(reason)
+					if GameState.network_role == "host":
+						cl_phase.rpc(GameState.phase, GameState.to_snapshot())
+				else:
+					_pit_fallen.clear()
+					_pit_resetting = false
+					GameState.enter_burial_pit()
+					_switch_phase_for_all("burial_pit")
+		)
+
+func _auth_pit_fallen(sender_id: int) -> void:
+	if not GameState.assert_authority("pit_fallen"):
+		return
+	if GameState.phase != "burial_pit" or _pit_resetting:
+		return
+	_pit_fallen[sender_id] = true
+	var total := maxi(1, GameState.players.size())
+	var count := _pit_fallen.size()
+	var all_in := count >= total
+	if GameState.network_role == "host":
+		cl_pit_progress.rpc(count, total, all_in)
+	pit_progress_changed.emit(count, total, all_in)
+	if all_in:
+		_pit_resetting = true
+		get_tree().create_timer(2.8).timeout.connect(func():
+			_pit_fallen.clear()
+			_pit_resetting = false
+			GameState.start_new_run(GameState.local_player_name, GameState.rules)
+			_switch_phase_for_all("lobby")
+		)
 
 func _auth_ready(sender_id: int, zone: String) -> void:
 	if not GameState.assert_authority("ready"):
@@ -1003,13 +1164,25 @@ func _execute_group_travel() -> void:
 	_ready_countdown = -1.0
 	_broadcast_ready_state(0, maxi(1, GameState.players.size()), -1.0)
 	if z == "lobby_limo":
-		GameState.enter_elevator()
+		GameState.enter_casino_entrance("arrive")
+		_switch_phase_for_all("casino_entrance")
+	elif z == "entrance_to_elevator":
+		GameState.enter_elevator_mode("up")
 		_switch_phase_for_all("elevator")
 	elif z == "elevator_exit":
 		GameState.enter_casino()
 		_switch_phase_for_all("casino")
+	elif z == "elevator_to_entrance":
+		GameState.enter_casino_entrance("return_early")
+		_switch_phase_for_all("casino_entrance")
 
 func _switch_phase_for_all(new_phase: String) -> void:
+	_ready_zone = ""
+	_ready_peers.clear()
+	_ready_countdown = -1.0
+	_limo_zone = ""
+	_limo_seated.clear()
+	_limo_departing_lock = false
 	for pid in GameState.players.keys():
 		GameState.players[pid]["phase"] = new_phase
 	if GameState.network_role == "host":
@@ -1019,8 +1192,10 @@ func _switch_phase_for_all(new_phase: String) -> void:
 func _load_phase_scene(p: String) -> void:
 	var map := {
 		"lobby": "res://scenes/lobby.tscn",
+		"casino_entrance": "res://scenes/casino_entrance.tscn",
 		"elevator": "res://scenes/elevator.tscn",
 		"casino": "res://scenes/casino_floor.tscn",
+		"burial_pit": "res://scenes/burial_pit.tscn",
 		"day13": "res://scenes/day13_penthouse.tscn",
 	}
 	if map.has(p):
@@ -1060,7 +1235,8 @@ func req_hello(player_name: String, color_hex: String, hat: String) -> void:
 		return
 	var sid := multiplayer.get_remote_sender_id()
 	_last_seen_guest[sid] = Time.get_ticks_msec() / 1000.0
-	var pinfo := {"id": sid, "name": player_name, "color": color_hex, "hat": hat, "phase": GameState.phase, "is_host": false}
+	var unique_color := _assign_unique_color(color_hex, sid)
+	var pinfo := {"id": sid, "name": player_name, "color": unique_color, "hat": hat, "phase": GameState.phase, "is_host": false}
 	GameState.players[sid] = pinfo
 	# Rejoin grace: restore stats if same name reconnected within 2 minutes
 	if _disconnected_grace.has(player_name):
@@ -1130,6 +1306,22 @@ func req_ready(zone: String) -> void:
 	_auth_ready(multiplayer.get_remote_sender_id(), zone)
 
 @rpc("any_peer", "reliable")
+func req_limo_seat(zone: String, seated: bool) -> void:
+	_auth_limo_seat(multiplayer.get_remote_sender_id(), zone, seated)
+
+@rpc("any_peer", "reliable")
+func req_select_floor(target_floor: int) -> void:
+	_auth_select_floor(target_floor)
+
+@rpc("any_peer", "reliable")
+func req_bat_hit(target_pid: int, hit_dir: Vector3) -> void:
+	_auth_bat_hit(multiplayer.get_remote_sender_id(), target_pid, hit_dir)
+
+@rpc("any_peer", "reliable")
+func req_pit_fallen() -> void:
+	_auth_pit_fallen(multiplayer.get_remote_sender_id())
+
+@rpc("any_peer", "reliable")
 func req_resync() -> void:
 	if not GameState.is_authority(): return
 	cl_snapshot.rpc_id(multiplayer.get_remote_sender_id(), GameState.to_snapshot())
@@ -1149,6 +1341,11 @@ func cl_pong(sent_ms: int) -> void:
 func cl_welcome(your_id: int, all_players: Dictionary, snap: Dictionary) -> void:
 	GameState.local_peer_id = your_id
 	GameState.players = all_players.duplicate(true)
+	if GameState.players.has(your_id):
+		var assigned_col := str(GameState.players[your_id].get("color", ""))
+		if not assigned_col.is_empty():
+			GameState.local_color_hex = assigned_col
+			GameState.appearance_changed.emit()
 	last_snapshot_age_sec = 0.0
 	GameState.apply_snapshot(snap)
 	status_changed.emit(tr("coop.status_joined"))
@@ -1169,7 +1366,7 @@ func cl_player_left(pid: int) -> void:
 func cl_phase(new_phase: String, snap: Dictionary) -> void:
 	last_snapshot_age_sec = 0.0
 	GameState.apply_snapshot(snap)
-	if new_phase in ["lobby", "elevator", "casino", "day13"]:
+	if new_phase in ["lobby", "casino_entrance", "elevator", "casino", "burial_pit", "day13"]:
 		_load_phase_scene(new_phase)
 
 @rpc("authority", "reliable")
@@ -1216,8 +1413,24 @@ func cl_timer(rem: float) -> void:
 func cl_snapshot(snap: Dictionary) -> void:
 	last_snapshot_age_sec = 0.0
 	var need_scene := GameState.apply_snapshot(snap)
-	if need_scene and GameState.phase in ["lobby", "elevator", "casino", "day13"]:
+	if need_scene and GameState.phase in ["lobby", "casino_entrance", "elevator", "casino", "burial_pit", "day13"]:
 		_load_phase_scene(GameState.phase)
+
+@rpc("authority", "reliable")
+func cl_player_knockdown(target_pid: int, hit_dir: Vector3, by_pid: int) -> void:
+	player_knocked_down.emit(target_pid, hit_dir, by_pid)
+
+@rpc("authority", "reliable")
+func cl_limo_seats(zone: String, seated_peers: Dictionary, total: int) -> void:
+	limo_seats_changed.emit(zone, seated_peers, total)
+
+@rpc("authority", "reliable")
+func cl_limo_departing(zone: String, next_phase: String) -> void:
+	limo_departing.emit(zone, next_phase)
+
+@rpc("authority", "reliable")
+func cl_pit_progress(fallen_count: int, total: int, all_fallen: bool) -> void:
+	pit_progress_changed.emit(fallen_count, total, all_fallen)
 
 @rpc("authority", "unreliable")
 func cl_checksum(host_cs: Dictionary) -> void:

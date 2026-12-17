@@ -386,3 +386,32 @@ hud.drop_item,Drop Item,放下道具
 hud.floor,Floor,楼层
 keypad.taser_boost,TASER 5x MAX!,电击五倍上限！
 keypad.golden_chip,FREE GOLDEN BET!,黄金筹码免费下注！
+player.knocked_down,You were knocked down!,你被棒球棍击倒了！
+lobby.limo_board,Board Limo,上车坐好
+lobby.limo_door_opened,Limo door opened! Everyone get in!,车门已打开，请全体上车！
+lobby.answer_phone_first,Answer the Loan Shark phone first!,请先接听高利贷电话！
+lobby.limo_seated_hint,Seated in Limo (press E or Space to exit),已坐入车内（按交互键或空格键下车）
+lobby.limo_waiting,In car:,车内等待玩家：
+lobby.limo_departing,All aboard! Driving to the casino...,全员上车！正在前往赌场……
+entrance.casino_sign,SHARK'S PARADISE CASINO,鲨鱼天堂大赌场
+entrance.main_doors,Open Casino Doors,打开赌场大门
+entrance.elevator_portal,ELEVATOR,赌场电梯
+entrance.enter_elevator,Enter Elevator,进入电梯
+entrance.board_limo_instead,Board the Limo outside to leave!,请走出大门上车离开！
+entrance.limo_board,Board Limo,上车离开
+entrance.limo_return_sign,BOARD LIMO TO LEAVE,请全体上车离开
+entrance.go_inside_first,Head through the Casino Doors to the Elevator!,请走进赌场大门乘坐电梯！
+entrance.arrive_toast,Welcome to Shark's Paradise! Walk through the doors to the elevator.,已抵达赌场！请走进大门前往电梯。
+entrance.return_toast,Walk out the main doors and board the Limo!,请走出大门，全体上车离开！
+entrance.timeout_toast,Time's up! Everyone get in the Limo!,时间耗尽！已传送至大门，请全体上车！
+entrance.failed_departing,Quota missed... heading to the desert!,未能完成目标……正在驶向荒漠……
+elevator.select_floor,SELECT FLOOR,选择今日楼层
+elevator.floor_unit,F,层
+elevator.pick_floor,Select Floor,选择此楼层
+elevator.exit_to_entrance,Exit to Main Doors,离开电梯前往大门
+elevator.returning_lobby,1F — Casino Main Doors,一层 — 赌场大门
+pit.sign_title,QUOTA FAILED — JUMP IN,未能达标 — 请跳入坑中
+pit.progress,In pit:,已跳入坑中：
+pit.no_escape,NO ESCAPE,无路可逃
+pit.intro_toast,You failed the quota! Everyone must jump into the pit to end the run.,未能完成今日目标！所有玩家跳入坑中后结束本局。
+pit.all_fallen_reset,ALL PLAYERS BURIED — RETURNING TO DAY 1...,全员入坑 — 游戏结束，正在返回第1天……

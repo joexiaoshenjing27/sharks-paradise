@@ -8,8 +8,10 @@ const SPRINT_SPEED := 8.8
 const CROUCH_SPEED := 3.1
 const JUMP_VEL := 6.6
 const GRAVITY := 19.5
-const STAND_EYE_Y := 1.62
-const CROUCH_EYE_Y := 0.96
+const STAND_EYE_Y := 1.36
+const CROUCH_EYE_Y := 0.86
+const SEATED_EYE_Y := 0.92
+const KNOCKDOWN_EYE_Y := 0.36
 const SETTINGS_PATH := "user://settings.cfg"
 
 var mouse_sensitivity: float = 0.0024
@@ -17,17 +19,26 @@ var invert_y: bool = false
 var held_item_type: String = ""
 var held_item_scene: String = ""
 var held_item_uid: String = ""
+var is_seated: bool = false
+var seat_locked: bool = false
+var allow_pit_fall: bool = false
 
 var _head: Node3D
 var _camera: Camera3D
 var _ray: RayCast3D
 var _hands: ViewmodelHands
+var _col_shape: CollisionShape3D
 var _pitch: float = 0.0
 var _jumps_left: int = 2
 var _hovered_node: Node = null
 var _dragging_proxy: InteractProxy = null
 var _pose_send_accum: float = 0.0
 var _safe_spawn_pos: Vector3 = Vector3(0.0, 0.5, 0.0)
+var _knockdown_timer: float = 0.0
+var _knockdown_roll_sign: float = 1.0
+var _seat_node: Node3D = null
+var _seat_exit_pos: Vector3 = Vector3.ZERO
+var _seat_exit_cb: Callable = Callable()
 
 func _ready() -> void:
 	_load_controls()
@@ -38,8 +49,60 @@ func _ready() -> void:
 		# Layer 1 (world walls for occlusion) | Layer 3 (InteractProxy bitmask 4)
 		_ray.collision_mask = 1 | InteractProxy.INTERACT_COLLISION_LAYER
 	_hands = get_node("Head/Camera3D/ViewmodelHands") as ViewmodelHands
+	_col_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
 	_camera.current = true
 	_safe_spawn_pos = global_position
+	if Net.has_signal("player_knocked_down"):
+		Net.player_knocked_down.connect(_on_net_knockdown)
+
+func _on_net_knockdown(target_pid: int, hit_dir: Vector3, _by_pid: int) -> void:
+	if target_pid == GameState.local_peer_id:
+		apply_knockdown(hit_dir)
+
+func apply_knockdown(hit_dir: Vector3) -> void:
+	if is_seated:
+		return
+	_knockdown_timer = 2.4
+	_knockdown_roll_sign = 1.0 if (randi() % 2 == 0) else -1.0
+	var push := Vector3(hit_dir.x, 0.0, hit_dir.z)
+	if push.length_squared() < 0.001:
+		push = -global_transform.basis.z
+	push = push.normalized()
+	velocity = Vector3(push.x * 7.2, 4.0, push.z * 7.2)
+	Audio.play_sfx("lose", 0.05)
+	var cur := get_tree().current_scene
+	var hud_node := cur.find_child("GameHUD", true, false) if cur != null else null
+	if hud_node != null and hud_node.has_method("show_toast"):
+		hud_node.call("show_toast", tr("player.knocked_down"))
+
+func enter_limo_seat(seat_node: Node3D, exit_pos: Vector3, on_exit: Callable = Callable()) -> void:
+	is_seated = true
+	seat_locked = false
+	_seat_node = seat_node
+	_seat_exit_pos = exit_pos
+	_seat_exit_cb = on_exit
+	velocity = Vector3.ZERO
+	if _col_shape != null:
+		_col_shape.disabled = true
+	if _seat_node != null and is_instance_valid(_seat_node):
+		global_position = _seat_node.global_position
+		rotation.y = _seat_node.global_rotation.y
+
+func exit_limo_seat(force: bool = false) -> void:
+	if not is_seated:
+		return
+	if seat_locked and not force:
+		return
+	is_seated = false
+	_seat_node = null
+	if _col_shape != null:
+		_col_shape.disabled = false
+	global_position = _seat_exit_pos
+	velocity = Vector3.ZERO
+	if _seat_exit_cb.is_valid():
+		var cb := _seat_exit_cb
+		_seat_exit_cb = Callable()
+		cb.call()
 
 func teleport_to(pos: Vector3) -> void:
 	global_position = pos
@@ -108,6 +171,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
 		var kc := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		if is_seated:
+			if (k.keycode == KEY_E or kc == KEY_E or k.keycode == KEY_Q or kc == KEY_Q or k.keycode == KEY_SPACE or kc == KEY_SPACE) and not seat_locked:
+				exit_limo_seat()
+			return
+		if _knockdown_timer > 0.0:
+			return
 		if k.keycode == KEY_E or kc == KEY_E:
 			_try_interact_or_use()
 		elif k.keycode == KEY_Q or kc == KEY_Q:
@@ -126,6 +195,46 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	var blocked := _is_blocked()
+
+	# Seated inside Limo: follow seat transform & allow looking around
+	if is_seated:
+		if _seat_node != null and is_instance_valid(_seat_node):
+			global_position = _seat_node.global_position
+		_head.position.y = lerpf(_head.position.y, SEATED_EYE_Y, minf(1.0, delta * 12.0))
+		if _camera != null:
+			_camera.rotation.z = lerpf(_camera.rotation.z, 0.0, minf(1.0, delta * 8.0))
+		if _hands != null:
+			_hands.update_motion(delta, 0.0, true)
+		_update_hover(true)
+		_pose_send_accum += delta
+		if _pose_send_accum >= (1.0 / float(Config.NET["pose_hz"])):
+			_pose_send_accum = 0.0
+			if Net.has_method("send_local_pose"):
+				Net.send_local_pose(global_position, rotation.y)
+		return
+
+	# Knocked down by baseball bat
+	if _knockdown_timer > 0.0:
+		_knockdown_timer = maxf(0.0, _knockdown_timer - delta)
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+		velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 4.5))
+		velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 4.5))
+		move_and_slide()
+		var kd_blend := clampf(_knockdown_timer / 0.45, 0.0, 1.0)
+		_head.position.y = lerpf(STAND_EYE_Y, KNOCKDOWN_EYE_Y, kd_blend)
+		if _camera != null:
+			_camera.rotation.z = lerpf(0.0, deg_to_rad(68.0) * _knockdown_roll_sign, kd_blend)
+		if _hands != null:
+			_hands.update_motion(delta, 0.0, is_on_floor())
+		_update_hover(true)
+		_pose_send_accum += delta
+		if _pose_send_accum >= (1.0 / float(Config.NET["pose_hz"])):
+			_pose_send_accum = 0.0
+			if Net.has_method("send_local_pose"):
+				Net.send_local_pose(global_position, rotation.y)
+		return
+
 	var input_dir := Vector2.ZERO
 	var crouching := false
 	var sprinting := false
@@ -173,8 +282,9 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	# Void-fall failsafe: never allow player to fall forever
-	if global_position.y < -5.0:
+	# Void-fall failsafe: never allow player to fall forever (burial pit reaches y=-6.0)
+	var void_y := -16.0 if allow_pit_fall else -5.5
+	if global_position.y < void_y:
 		global_position = _safe_spawn_pos
 		velocity = Vector3.ZERO
 
@@ -290,10 +400,32 @@ func _swing_bat() -> void:
 	if _hands != null and _hands.has_method("trigger_swing"):
 		_hands.trigger_swing()
 	Audio.play_sfx("btn_press", 0.15)
+	var forward := -_camera.global_transform.basis.z
+	var origin := _camera.global_position
 	var cur := get_tree().current_scene
 	if cur != null and cur.has_method("on_player_bat_swing"):
-		var forward := -_camera.global_transform.basis.z
-		cur.call("on_player_bat_swing", _camera.global_position, forward)
+		cur.call("on_player_bat_swing", origin, forward)
+	# Also check hitting other players (remote PuppetAvatars) -> knock them down!
+	if cur != null:
+		var remotes = cur.get("_remote_avatars")
+		if typeof(remotes) == TYPE_DICTIONARY:
+			var best_pid := -1
+			var best_dist := 3.6
+			for pid in (remotes as Dictionary).keys():
+				var av := (remotes as Dictionary)[pid] as Node3D
+				if av == null or not is_instance_valid(av) or not av.visible:
+					continue
+				var target_pos := av.global_position + Vector3(0.0, 0.95, 0.0)
+				var to_t := target_pos - origin
+				var d := to_t.length()
+				if d <= best_dist and d > 0.05:
+					var aim := forward.normalized().dot(to_t.normalized())
+					if aim >= 0.35:
+						best_dist = d
+						best_pid = int(pid)
+			if best_pid > 0 and Net.has_method("request_bat_hit"):
+				Net.request_bat_hit(best_pid, forward.normalized())
+				Audio.play_sfx("win", 0.08)
 
 func pickup_item(item_type: String, visual_path: String) -> void:
 	held_item_type = item_type

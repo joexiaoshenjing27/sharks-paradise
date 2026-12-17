@@ -25,6 +25,7 @@ func _ready() -> void:
 		return
 	var model := sc.instantiate()
 	add_child(model)
+	ColliderUtil.add_cylinder_collider(self, 0.14, 1.02, Vector3(0.0, 0.51, 0.0), 1, "KeypadPedestalCol")
 
 	var head := model.find_child("Head", true, false)
 	if head == null:

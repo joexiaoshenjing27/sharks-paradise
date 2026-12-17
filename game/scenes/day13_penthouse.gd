@@ -196,6 +196,7 @@ func _build_day13_props() -> void:
 		atm.position = Vector3(0.0, 0.0, -6.5)
 		ItemManager._disable_shadows_recursive(atm)
 		add_child(atm)
+		ColliderUtil.add_mesh_aabb_collider(atm, 0.06)
 		InteractProxy.attach(atm, Vector3(2.8, 3.8, 2.0), "day13.atm_interact", func(_p):
 			_on_interact_debt_atm()
 		, "", Vector3(0.0, 1.9, 0.0))
@@ -219,6 +220,7 @@ func _build_day13_props() -> void:
 		coin_root.rotation.y = 0.45
 		ItemManager._disable_shadows_recursive(coin_root)
 		add_child(coin_root)
+		ColliderUtil.add_cylinder_collider(coin_root, 0.95, 1.35, Vector3(0.0, 0.68, 0.0))
 		_coin_pivot = coin_root.find_child("CoinPivot", true, false) as Node3D
 		if _coin_pivot != null:
 			_coin_base_y = _coin_pivot.position.y

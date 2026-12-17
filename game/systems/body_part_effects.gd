@@ -6,9 +6,9 @@ signal eye_blackout_changed(active: bool)
 signal mouth_muted_changed(muted: bool)
 signal rolling_mode_changed(rolling: bool)
 
-const STAND_EYE_HEIGHT: float = 1.62
-const CROUCH_EYE_HEIGHT: float = 0.96
-const ROLL_EYE_HEIGHT: float = 0.45
+const STAND_EYE_HEIGHT: float = 1.36
+const CROUCH_EYE_HEIGHT: float = 0.86
+const ROLL_EYE_HEIGHT: float = 0.425
 const WALK_SPEED: float = 5.6
 const SPRINT_SPEED: float = 8.8
 const CROUCH_SPEED: float = 3.1

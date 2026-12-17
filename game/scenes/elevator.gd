@@ -6,6 +6,7 @@ var props_ctrl: LobbyPropsController
 var _door_l: Node3D
 var _door_r: Node3D
 var _floor_sign: Label3D
+var _floor_btn_meshes: Dictionary = {} # floor_num -> MeshInstance3D
 var _remote_avatars: Dictionary = {}
 
 func _ready() -> void:
@@ -21,8 +22,10 @@ func _ready() -> void:
 
 	_build_environment()
 	_build_cabin()
+	_build_floor_selector()
 	_spawn_player_and_hud()
-	I18n.locale_changed.connect(func(_l): _refresh_floor_sign())
+	I18n.locale_changed.connect(func(_l): _refresh_floor_sign(); _refresh_floor_buttons())
+	GameState.state_changed.connect(func(): _refresh_floor_sign(); _refresh_floor_buttons())
 	if Net.has_signal("remote_pose_received"):
 		Net.remote_pose_received.connect(_on_remote_pose)
 	if Net.has_signal("players_changed"):
@@ -56,10 +59,14 @@ func _build_cabin() -> void:
 		_door_r = elev.find_child("Door_R", true, false) as Node3D
 		var dbtn := elev.find_child("DoorButton", true, false) as Node3D
 		if dbtn != null:
-			InteractProxy.attach(dbtn, Vector3(0.32, 0.32, 0.24), "elevator.door_btn", func(_p):
+			var btn_key := "elevator.exit_to_entrance" if GameState.elevator_mode == "down" else "elevator.door_btn"
+			InteractProxy.attach(dbtn, Vector3(0.32, 0.32, 0.24), btn_key, func(_p):
 				Audio.play_sfx("door")
 				_animate_doors_open()
-				Net.request_travel_ready("elevator_exit")
+				if GameState.elevator_mode == "down":
+					Net.request_travel_ready("elevator_to_entrance")
+				else:
+					Net.request_travel_ready("elevator_exit")
 			)
 		var fsa := elev.find_child("FloorSignAnchor", true, false) as Node3D
 		if fsa != null:
@@ -108,10 +115,93 @@ func _on_sketchy_delivered(_delivered: Array) -> void:
 	GameState.sketchy_collected = true
 	GameState.state_changed.emit()
 
+func _build_floor_selector() -> void:
+	# Physical 3D Floor Selector Panel on right elevator wall (x = 2.08, facing -X)
+	if GameState.elevator_mode == "down":
+		return
+	var panel := Node3D.new()
+	panel.name = "FloorSelectorPanel"
+	panel.position = Vector3(2.08, 1.38, -0.15)
+	panel.rotation.y = -PI * 0.5
+	add_child(panel)
+
+	var back := MeshInstance3D.new()
+	var bbm := BoxMesh.new(); bbm.size = Vector3(1.18, 1.12, 0.08)
+	back.mesh = bbm
+	var bmat := StandardMaterial3D.new(); bmat.albedo_color = Color("#1B1629"); bmat.roughness = 0.55; bmat.metallic = 0.35
+	back.material_override = bmat
+	panel.add_child(back)
+
+	var hdr := Label3D.new()
+	hdr.font = UiFonts.main_font()
+	hdr.font_size = 30
+	hdr.pixel_size = 0.0026
+	hdr.modulate = Color("#FFD23F")
+	hdr.outline_size = 4
+	hdr.outline_modulate = Color("#0F0C18")
+	hdr.position = Vector3(0.0, 0.44, 0.05)
+	hdr.text = tr("elevator.select_floor")
+	panel.add_child(hdr)
+
+	for fl in [1, 2, 3, 4]:
+		var row_y := 0.24 - float(fl - 1) * 0.21
+		var fc := Config.get_floor_config(fl)
+		var btn := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(1.02, 0.16, 0.06)
+		btn.mesh = bm
+		btn.position = Vector3(0.0, row_y, 0.05)
+		panel.add_child(btn)
+		_floor_btn_meshes[fl] = btn
+
+		var lbl := Label3D.new()
+		lbl.font = UiFonts.main_font()
+		lbl.font_size = 24
+		lbl.pixel_size = 0.0023
+		lbl.modulate = Color.WHITE
+		lbl.outline_size = 4
+		lbl.outline_modulate = Color("#0F0C18")
+		lbl.position = Vector3(0.0, 0.0, 0.036)
+		lbl.text = "%d%s · %s (%s-%s)" % [
+			fl,
+			tr("elevator.floor_unit"),
+			tr(str(fc["name_key"])),
+			MoneyFmt.format_compact(int(fc["min_bet"])),
+			MoneyFmt.format_compact(int(fc["max_bet"])),
+		]
+		btn.add_child(lbl)
+
+		var target_fl: int = fl
+		InteractProxy.attach(btn, Vector3(1.04, 0.18, 0.14), "elevator.pick_floor", func(_p):
+			Audio.play_sfx("key_click")
+			Net.request_select_floor(target_fl)
+			if hud != null:
+				var fcfg := Config.get_floor_config(target_fl)
+				hud.show_toast("%s %d — %s" % [tr("hud.floor"), target_fl, tr(str(fcfg["name_key"]))])
+		)
+	_refresh_floor_buttons()
+
+func _refresh_floor_buttons() -> void:
+	for fl in _floor_btn_meshes.keys():
+		var mi := _floor_btn_meshes[fl] as MeshInstance3D
+		if mi == null or not is_instance_valid(mi):
+			continue
+		var selected := (int(fl) == GameState.floor_num)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("#22C55E") if selected else Color("#33294A")
+		m.roughness = 0.45
+		if selected:
+			m.emission_enabled = true
+			m.emission = Color("#22C55E")
+			m.emission_energy_multiplier = 0.85
+		mi.material_override = m
+
 func _refresh_floor_sign() -> void:
 	if _floor_sign != null:
-		var fc := Config.get_floor_config(GameState.floor_num)
-		_floor_sign.text = "%s %d — %s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]
+		if GameState.elevator_mode == "down":
+			_floor_sign.text = tr("elevator.returning_lobby")
+		else:
+			var fc := Config.get_floor_config(GameState.floor_num)
+			_floor_sign.text = "%s %d — %s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]
 
 func _animate_doors_open() -> void:
 	if _door_l != null and _door_r != null:

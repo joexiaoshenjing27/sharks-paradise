@@ -5,6 +5,7 @@ signal appearance_changed
 signal bank_changed(bank: int, tickets: int, delta: int, reason: String, by_player: String)
 signal phase_changed(new_phase: String)
 signal machine_state_changed(machine_id: String, mstate: Dictionary)
+signal timer_expired
 
 # Authority mode: true when solo/offline or host; false when guest
 var network_role: String = "solo" # "solo" | "host" | "guest"
@@ -24,7 +25,9 @@ var item_manager: ItemManager = null
 var body_effects: BodyPartEffects = null
 
 # Host-owned shared state
-var phase: String = "main_menu" # main_menu | lobby | elevator | casino | summary | punishment | day13
+var phase: String = "main_menu" # main_menu | lobby | casino_entrance | elevator | casino | summary | punishment | burial_pit | day13
+var entrance_mode: String = "arrive" # arrive | return_early | return_timeout
+var elevator_mode: String = "up" # up | down
 var day: int = 1
 var floor_num: int = 1
 var day_seed: String = ""
@@ -104,6 +107,8 @@ func start_new_run(player_name: String = "Player", custom_rules: Dictionary = {}
 
 	day = 1
 	floor_num = 1
+	entrance_mode = "arrive"
+	elevator_mode = "up"
 	bank = int(rules["starting_money"])
 	day_start_bank = bank
 	tickets = int(rules["starting_tickets"])
@@ -160,12 +165,41 @@ func reroll_challenge() -> bool:
 	state_changed.emit()
 	return true
 
+func enter_casino_entrance(mode: String = "arrive") -> void:
+	if not assert_authority("enter_casino_entrance"):
+		return
+	entrance_mode = mode
+	timer_running = false
+	phase = "casino_entrance"
+	phase_changed.emit(phase)
+	state_changed.emit()
+
 func enter_elevator() -> void:
+	enter_elevator_mode("up")
+
+func enter_elevator_mode(mode: String = "up") -> void:
 	if not assert_authority("enter_elevator"):
 		return
+	elevator_mode = mode
 	phase = "elevator"
-	sketchy_collected = false
+	if mode == "up":
+		sketchy_collected = false
 	timer_running = false
+	phase_changed.emit(phase)
+	state_changed.emit()
+
+func select_floor(target_floor: int) -> void:
+	if not assert_authority("select_floor"):
+		return
+	floor_num = FloorThemes.clamp_floor(target_floor)
+	_rebuild_floor_layout_and_machines()
+	state_changed.emit()
+
+func enter_burial_pit() -> void:
+	if not assert_authority("enter_burial_pit"):
+		return
+	timer_running = false
+	phase = "burial_pit"
 	phase_changed.emit(phase)
 	state_changed.emit()
 
@@ -344,12 +378,13 @@ func tick_timer(delta: float) -> void:
 		return
 	timer_remaining = maxf(0.0, timer_remaining - delta)
 	if timer_remaining <= 0.0:
-		settle_day("timer")
+		timer_running = false
+		timer_expired.emit()
 
 func settle_day(reason: String = "timer") -> Dictionary:
 	if not assert_authority("settle_day"):
 		return {}
-	if phase != "casino":
+	if not (phase in ["casino", "casino_entrance"]):
 		return {}
 	timer_running = false
 	var met: bool = bank >= quota and bank > 0
@@ -461,6 +496,8 @@ func get_checksum() -> String:
 func to_snapshot() -> Dictionary:
 	return {
 		"phase": phase,
+		"entrance_mode": entrance_mode,
+		"elevator_mode": elevator_mode,
 		"day": day,
 		"floor_num": floor_num,
 		"day_seed": day_seed,
@@ -492,6 +529,8 @@ func apply_snapshot(snap: Dictionary) -> bool:
 	var old_phase := phase
 	var old_seed := day_seed
 	phase = str(snap.get("phase", phase))
+	entrance_mode = str(snap.get("entrance_mode", entrance_mode))
+	elevator_mode = str(snap.get("elevator_mode", elevator_mode))
 	day = int(snap.get("day", day))
 	floor_num = int(snap.get("floor_num", floor_num))
 	day_seed = str(snap.get("day_seed", day_seed))

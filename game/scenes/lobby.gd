@@ -3,9 +3,12 @@ extends Node3D
 var player: PlayerController
 var hud: GameHUD
 var props_ctrl: LobbyPropsController
+var _limo: LimoVehicle
 var _limo_sign: Label3D
 var _remote_avatars: Dictionary = {}
+var _seated_peers: Dictionary = {}
 var _ring_timer: float = 0.0
+var _door_opened_once: bool = false
 
 func _ready() -> void:
 	GameState.phase = "lobby"
@@ -21,11 +24,17 @@ func _ready() -> void:
 	_spawn_player_and_hud()
 	if Net.has_signal("ready_state_changed"):
 		Net.ready_state_changed.connect(_on_ready_state)
+	if Net.has_signal("limo_seats_changed"):
+		Net.limo_seats_changed.connect(_on_limo_seats_changed)
+	if Net.has_signal("limo_departing"):
+		Net.limo_departing.connect(_on_limo_departing)
 	if Net.has_signal("remote_pose_received"):
 		Net.remote_pose_received.connect(_on_remote_pose)
 	if Net.has_signal("players_changed"):
 		Net.players_changed.connect(_sync_remote_avatars)
+	GameState.state_changed.connect(_on_state_changed)
 	_sync_remote_avatars()
+	_on_state_changed()
 
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -83,10 +92,11 @@ func _build_ground_and_scenery() -> void:
 			[Vector3(0, 0, -18), 0.0],
 			[Vector3(16, 0, -17), 0.0],
 		]:
-			var h := h_sc.instantiate()
+			var h := h_sc.instantiate() as Node3D
 			h.position = sp[0]
 			h.rotation.y = sp[1]
 			add_child(h)
+			ColliderUtil.add_mesh_aabb_collider(h, 0.08)
 
 	var t_sc: PackedScene = load("res://assets/models/tree.glb")
 	if t_sc != null:
@@ -95,9 +105,10 @@ func _build_ground_and_scenery() -> void:
 			Vector3(18, 0, -4), Vector3(18, 0, 6), Vector3(15, 0, 14),
 			Vector3(-6, 0, 16), Vector3(6, 0, 16),
 		]:
-			var tr_n := t_sc.instantiate()
+			var tr_n := t_sc.instantiate() as Node3D
 			tr_n.position = pos
 			add_child(tr_n)
+			ColliderUtil.add_cylinder_collider(tr_n, 0.55, 3.6, Vector3(0.0, 1.8, 0.0))
 
 	# Perimeter fence posts (all 4 sides around playable yard: x in [-21, 21], z in [-13, 19])
 	var mm := MultiMesh.new()
@@ -164,18 +175,20 @@ func _build_ground_and_scenery() -> void:
 
 	var sf_sc: PackedScene = load("res://assets/models/shark_fountain.glb")
 	if sf_sc != null:
-		var sf := sf_sc.instantiate()
+		var sf := sf_sc.instantiate() as Node3D
 		sf.position = Vector3(0, 0, 2.0)
 		add_child(sf)
+		ColliderUtil.add_cylinder_collider(sf, 1.85, 2.4, Vector3(0.0, 1.2, 0.0))
 
 func _build_interactables() -> void:
 	# 1. Loan Shark Phone Booth
 	var pb_sc: PackedScene = load("res://assets/models/phone_booth.glb")
 	if pb_sc != null:
-		var pb := pb_sc.instantiate()
+		var pb := pb_sc.instantiate() as Node3D
 		pb.position = Vector3(-5.2, 0, 1.2)
 		pb.rotation.y = 0.45
 		add_child(pb)
+		ColliderUtil.add_mesh_aabb_collider(pb, 0.06)
 		InteractProxy.attach(pb, Vector3(1.3, 2.4, 1.3), "lobby.phone", func(_p):
 			Audio.play_sfx("btn_press")
 			if hud != null: hud.open_modal("phone")
@@ -188,6 +201,7 @@ func _build_interactables() -> void:
 		it.position = Vector3(-10.5, 0, 7.5)
 		it.rotation.y = 0.5
 		add_child(it)
+		ColliderUtil.add_mesh_aabb_collider(it, 0.08)
 		props_ctrl.wire_item_trailer(
 			it,
 			GameState.day_seed if not GameState.day_seed.is_empty() else "D1-SHOP",
@@ -204,6 +218,7 @@ func _build_interactables() -> void:
 		bs.position = Vector3(9.5, 0, 2.0)
 		bs.rotation.y = -0.6
 		add_child(bs)
+		ColliderUtil.add_mesh_aabb_collider(bs, 0.06)
 		props_ctrl.wire_body_shredder(
 			bs,
 			GameState.body_effects,
@@ -217,10 +232,11 @@ func _build_interactables() -> void:
 	# 4. Wardrobe
 	var wd_sc: PackedScene = load("res://assets/models/wardrobe.glb")
 	if wd_sc != null:
-		var wd := wd_sc.instantiate()
+		var wd := wd_sc.instantiate() as Node3D
 		wd.position = Vector3(7.5, 0, 8.8)
 		wd.rotation.y = -2.4
 		add_child(wd)
+		ColliderUtil.add_mesh_aabb_collider(wd, 0.06)
 		InteractProxy.attach(wd, Vector3(2.3, 2.5, 1.3), "lobby.wardrobe", func(_p):
 			Audio.play_sfx("btn_press")
 			if hud != null: hud.open_modal("wardrobe")
@@ -259,30 +275,84 @@ func _build_interactables() -> void:
 			tb.position = Vector3(4.2, 0.0, 7.8)
 			tb.rotation.y = -0.6
 			add_child(tb)
+			ColliderUtil.add_cylinder_collider(tb, 0.42, 1.65, Vector3(0.0, 0.82, 0.0))
 			props_ctrl.wire_test_buddy(tb)
 
-	# 6. Jeff's Limo (group departure)
-	var limo_sc: PackedScene = load("res://assets/models/limo.glb")
-	if limo_sc != null:
-		var limo := limo_sc.instantiate()
-		limo.position = Vector3(0.0, 0.04, -8.5)
-		add_child(limo)
-		InteractProxy.attach(limo, Vector3(7.0, 2.2, 2.4), "lobby.limo", func(_p):
-			Audio.play_sfx("door")
-			Net.request_travel_ready("lobby_limo")
-		, "", Vector3(0.0, 1.1, 0.0))
-		var sa := limo.find_child("SignAnchor", true, false) as Node3D
-		if sa != null:
-			_limo_sign = Label3D.new()
-			_limo_sign.font = UiFonts.main_font()
-			_limo_sign.font_size = 54
-			_limo_sign.pixel_size = 0.004
-			_limo_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			_limo_sign.modulate = Color("#FFD23F")
-			_limo_sign.outline_size = 8
-			_limo_sign.outline_modulate = Color("#0F0C18")
-			_limo_sign.text = tr("lobby.limo")
-			sa.add_child(_limo_sign)
+	# 6. Jeff's Limo (door opens after answering Loan Shark Phone; all players sit inside to depart)
+	_limo = LimoVehicle.new()
+	_limo.position = Vector3(0.0, 0.04, -8.5)
+	add_child(_limo)
+	_limo_sign = _limo.sign_label
+	_limo.set_door_open(GameState.phone_answered, false)
+	_door_opened_once = GameState.phone_answered
+	_limo.setup_boarding(_on_limo_interact, "lobby.limo_board")
+
+func _on_state_changed() -> void:
+	if _limo == null:
+		return
+	if GameState.phone_answered and not _door_opened_once:
+		_door_opened_once = true
+		_limo.set_door_open(true, true)
+		Audio.play_sfx("door", 0.0)
+		if hud != null:
+			hud.show_toast(tr("lobby.limo_door_opened"))
+	elif not GameState.phone_answered and _limo.door_open:
+		_door_opened_once = false
+		_limo.set_door_open(false, false)
+
+func _on_limo_interact(p: Node) -> void:
+	if _limo == null or _limo.is_departing:
+		return
+	if not GameState.phone_answered:
+		Audio.play_sfx("lose", 0.0)
+		if hud != null:
+			hud.show_toast(tr("lobby.answer_phone_first"))
+		return
+	if p == player and player != null and not player.is_seated:
+		Audio.play_sfx("door", 0.0)
+		var seat_idx := 0
+		if _seated_peers.has(GameState.local_peer_id):
+			seat_idx = int(_seated_peers[GameState.local_peer_id])
+		else:
+			seat_idx = _seated_peers.size() % 6
+		player.enter_limo_seat(_limo.get_seat_node(seat_idx), _limo.get_exit_world_pos(), func():
+			Net.request_limo_seat("lobby_limo", false)
+		)
+		if hud != null:
+			hud.show_toast(tr("lobby.limo_seated_hint"))
+		Net.request_limo_seat("lobby_limo", true)
+
+func _on_limo_seats_changed(zone: String, seated_peers: Dictionary, total: int) -> void:
+	if zone != "lobby_limo" or _limo == null:
+		return
+	_seated_peers = seated_peers.duplicate(true)
+	var cnt := _seated_peers.size()
+	if cnt > 0:
+		_limo.set_sign_text("%s\n%s %d/%d" % [tr("lobby.limo"), tr("lobby.limo_waiting"), cnt, total])
+	else:
+		_limo.set_sign_text(tr("lobby.limo"))
+	# Snap seated local/remote players into their assigned limo seats
+	if player != null and player.is_seated and _seated_peers.has(GameState.local_peer_id):
+		var snode := _limo.get_seat_node(int(_seated_peers[GameState.local_peer_id]))
+		player._seat_node = snode
+	for pid in _remote_avatars.keys():
+		var av: PuppetAvatar = _remote_avatars[pid]
+		if av != null:
+			var is_in := _seated_peers.has(int(pid))
+			av.set_seated(is_in)
+			if is_in:
+				var sn := _limo.get_seat_node(int(_seated_peers[int(pid)]))
+				av.global_position = sn.global_position
+				av.global_rotation.y = sn.global_rotation.y
+
+func _on_limo_departing(zone: String, _next_phase: String) -> void:
+	if zone != "lobby_limo" or _limo == null:
+		return
+	if player != null:
+		player.seat_locked = true
+	if hud != null:
+		hud.show_toast(tr("lobby.limo_departing"))
+	_limo.play_drive_off(Callable())
 
 func _on_checkout_completed(item_ids: Array, _total_cost: int) -> void:
 	for iid in item_ids:

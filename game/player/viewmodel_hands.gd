@@ -240,9 +240,9 @@ func set_held_item(item_id: String, visual_scene_path: String = "") -> void:
 			_held_visual.rotation_degrees = Vector3(-12.0, 0.0, 8.0)
 			_held_visual.scale = Vector3(0.75, 0.75, 0.75)
 		"bat_swing":
-			_held_visual.position = Vector3(0.02, 0.06, -0.02)
-			_held_visual.rotation_degrees = Vector3(-16.0, 0.0, 10.0)
-			_held_visual.scale = Vector3(0.72, 0.72, 0.72)
+			_held_visual.position = Vector3(-0.01, -0.14, 0.02)
+			_held_visual.rotation_degrees = Vector3(22.0, 0.0, -18.0)
+			_held_visual.scale = Vector3(0.76, 0.76, 0.76)
 		"pistol":
 			_held_visual.position = Vector3(0.0, 0.05, -0.04)
 			_held_visual.rotation_degrees = Vector3(0.0, 180.0, 0.0)
@@ -283,25 +283,29 @@ func update_motion(delta: float, move_speed: float, on_floor: bool, mouse_delta:
 	var poke_curve := sin(_poke_t * PI)
 	var use_curve := sin(_use_t * PI)
 
-	# Swing curve: crisp windup (+0.35) -> fast cross-swing (-1.45) -> smooth recovery
+	# Swing curve: crisp windup back-right -> fast cross-screen smash -> smooth recovery
 	var swing_yaw := 0.0
 	var swing_pitch := 0.0
+	var swing_roll := 0.0
 	var swing_lunge := 0.0
 	if _swing_t > 0.0:
 		var u := 1.0 - _swing_t # 0..1
-		if u < 0.25:
-			var w := u / 0.25
-			swing_yaw = lerpf(0.0, -0.45, w)
-			swing_pitch = lerpf(0.0, 0.35, w)
-		elif u < 0.58:
-			var w := (u - 0.25) / 0.33
-			swing_yaw = lerpf(-0.45, 1.35, w)
-			swing_pitch = lerpf(0.35, -0.55, w)
-			swing_lunge = sin(w * PI) * 0.16
+		if u < 0.22:
+			var w := u / 0.22
+			swing_yaw = lerpf(0.0, -0.58, w)
+			swing_pitch = lerpf(0.0, 0.28, w)
+			swing_roll = lerpf(0.0, -0.35, w)
+		elif u < 0.56:
+			var w := (u - 0.22) / 0.34
+			swing_yaw = lerpf(-0.58, 1.55, w)
+			swing_pitch = lerpf(0.28, -0.42, w)
+			swing_roll = lerpf(-0.35, 0.95, w)
+			swing_lunge = sin(w * PI) * 0.22
 		else:
-			var w := (u - 0.58) / 0.42
-			swing_yaw = lerpf(1.35, 0.0, w)
-			swing_pitch = lerpf(-0.55, 0.0, w)
+			var w := (u - 0.56) / 0.44
+			swing_yaw = lerpf(1.55, 0.0, w)
+			swing_pitch = lerpf(-0.42, 0.0, w)
+			swing_roll = lerpf(0.95, 0.0, w)
 
 	# Root motion (bob + mouse inertia + basketball charge/throw)
 	var root_offset := Vector3(bx + _sway_offset.x, -by + _sway_offset.y, 0.0)
@@ -335,12 +339,13 @@ func update_motion(delta: float, move_speed: float, on_floor: bool, mouse_delta:
 			l_pos = REST_L_POS + Vector3(0.0, breath, 0.0)
 			r_pos = REST_R_POS + Vector3(0.0, -breath, 0.0)
 		"bat_swing":
-			l_pos = Vector3(-0.36, -0.02, 0.0)
-			r_pos = Vector3(0.26, 0.06, -0.02 - swing_lunge)
-			r_rot = Vector3(deg_to_rad(14.0) + swing_pitch, deg_to_rad(-28.0) + swing_yaw, deg_to_rad(16.0))
-			curl_l = 0.35
-			curl_r = 0.95
-			thumb_r = 0.75
+			l_pos = Vector3(-0.36, -0.05, 0.04)
+			l_rot = Vector3(0.0, 0.24, -0.14)
+			r_pos = Vector3(0.30 - swing_lunge * 0.45, -0.02, -0.08 - swing_lunge)
+			r_rot = Vector3(deg_to_rad(-18.0) + swing_pitch, deg_to_rad(-18.0) + swing_yaw, deg_to_rad(28.0) + swing_roll)
+			curl_l = 0.25
+			curl_r = 0.96
+			thumb_r = 0.80
 		"two_hand_ball":
 			l_pos = Vector3(-0.18, 0.06, -0.04)
 			r_pos = Vector3( 0.18, 0.06, -0.04)

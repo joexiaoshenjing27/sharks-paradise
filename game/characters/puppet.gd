@@ -126,6 +126,9 @@ var _ragdoll_offset: Vector3 = Vector3.ZERO
 
 var _pose_buffer: Array[Dictionary] = [] # {t, pos, rot_y}
 var _remote_mode: bool = false
+var _collider_body: StaticBody3D = null
+var _collider_shape: CollisionShape3D = null
+var _is_seated: bool = false
 
 
 func _ready() -> void:
@@ -206,6 +209,43 @@ func _ready() -> void:
 
 	apply_cosmetics(body_color, hat_id, outfit_id, accessory_id, neck_accessory_id)
 	set_body_parts(has_eye, has_mouth, has_body)
+
+	# Solid Layer-1 capsule collider so players collide with each other & can be hit
+	_collider_body = StaticBody3D.new()
+	_collider_body.name = "PuppetCollider"
+	_collider_body.collision_layer = 1
+	_collider_body.collision_mask = 0
+	_collider_shape = CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = 1.60
+	_collider_shape.shape = cap
+	_collider_shape.position = Vector3(0.0, 0.80, 0.0)
+	_collider_body.add_child(_collider_shape)
+	add_child(_collider_body)
+
+	var net_node := get_node_or_null("/root/Net")
+	if net_node != null and net_node.has_signal("player_knocked_down"):
+		net_node.player_knocked_down.connect(_on_net_knockdown)
+
+
+func _on_net_knockdown(target_pid: int, hit_dir: Vector3, _by_pid: int) -> void:
+	if peer_id > 0 and target_pid == peer_id:
+		set_expression("panic")
+		var local_dir := global_transform.basis.inverse() * hit_dir
+		local_dir.y = 0.55
+		trigger_ragdoll(2.4, local_dir.normalized() * 4.5)
+
+
+func set_seated(seated: bool) -> void:
+	_is_seated = seated
+	if _collider_shape != null:
+		_collider_shape.disabled = seated or not visible
+
+
+func set_collider_enabled(enabled: bool) -> void:
+	if _collider_shape != null:
+		_collider_shape.disabled = not enabled
 
 
 func set_display_name(n: String) -> void:
@@ -359,6 +399,8 @@ func push_remote_pose(pos: Vector3, rot_y: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _collider_shape != null:
+		_collider_shape.disabled = (not visible) or _is_seated or (_ragdoll_timer > 0.0)
 	var speed := 0.0
 	if _remote_mode and _pose_buffer.size() >= 2:
 		var cfg := get_node_or_null("/root/Config")

@@ -83,6 +83,25 @@ func _dispatch_debug(args: Array) -> String:
 			var zone := str(d.get("zone", "lobby_limo" if GameState.phase == "lobby" else "elevator_exit"))
 			Net.request_travel_ready(zone)
 			return JSON.stringify({"ok": true, "zone": zone})
+		"board_limo":
+			var zone := str(d.get("zone", "lobby_limo" if GameState.phase == "lobby" else "entrance_limo"))
+			Net.request_limo_seat(zone, bool(d.get("seated", true)))
+			return JSON.stringify({"ok": true, "zone": zone})
+		"select_floor":
+			Net.request_select_floor(int(d.get("floor", 1)))
+			return JSON.stringify({"ok": true, "floor": GameState.floor_num})
+		"early_exit":
+			Net.request_lobby_action("early_exit")
+			return JSON.stringify({"ok": true})
+		"expire_timer":
+			if GameState.is_authority() and GameState.phase == "casino":
+				GameState.timer_remaining = 0.01
+				GameState.tick_timer(0.1)
+				return JSON.stringify({"ok": true, "phase": GameState.phase, "entranceMode": GameState.entrance_mode})
+			return JSON.stringify({"ok": false})
+		"pit_fall":
+			Net.request_pit_fallen()
+			return JSON.stringify({"ok": true})
 		"set_bet":
 			Net.request_set_bet(str(d.get("id", "")), int(d.get("amount", 50)))
 			return JSON.stringify({"ok": true})
@@ -185,7 +204,7 @@ func _dispatch_debug(args: Array) -> String:
 			var cam_world := mid + fwd * dist + Vector3(0.0, 0.42, 0.0)
 			pl.global_position = Vector3(cam_world.x, 0.0, cam_world.z)
 			pl.velocity = Vector3.ZERO
-			var eye_pos := pl.global_position + Vector3(0.0, 1.62, 0.0)
+			var eye_pos := pl.global_position + Vector3(0.0, PlayerController.STAND_EYE_Y, 0.0)
 			var to_mid := mid - eye_pos
 			var horiz := Vector2(to_mid.x, to_mid.z).length()
 			pl.rotation.y = atan2(-to_mid.x, -to_mid.z)
@@ -234,9 +253,15 @@ func _dispatch_debug(args: Array) -> String:
 				return JSON.stringify({"ok": true})
 			return JSON.stringify({"ok": false})
 		"state":
+			var cur_scene := get_tree().current_scene
+			var pl_node := cur_scene.get("player") as PlayerController if cur_scene != null else null
+			var eye_h := pl_node._head.position.y if (pl_node != null and pl_node._head != null) else 0.0
+			var limo_n := cur_scene.get("_limo") as LimoVehicle if cur_scene != null else null
 			return JSON.stringify({
 				"role": GameState.network_role,
 				"phase": GameState.phase,
+				"entranceMode": GameState.entrance_mode,
+				"elevatorMode": GameState.elevator_mode,
 				"day": GameState.day,
 				"floor": GameState.floor_num,
 				"daySeed": GameState.day_seed,
@@ -245,6 +270,10 @@ func _dispatch_debug(args: Array) -> String:
 				"tickets": GameState.tickets,
 				"timer": GameState.timer_remaining,
 				"phoneAnswered": GameState.phone_answered,
+				"limoDoorOpen": limo_n.door_open if limo_n != null else false,
+				"eyeY": eye_h,
+				"localColor": GameState.local_color_hex,
+				"players": GameState.players,
 				"challenge": GameState.challenge,
 				"roomCode": GameState.room_code,
 				"checksum": GameState.get_checksum(),
@@ -262,8 +291,10 @@ func _cmd_goto(target: String) -> String:
 		"main_menu": "res://scenes/main_menu.tscn",
 		"style_preview": "res://scenes/style_preview.tscn",
 		"lobby": "res://scenes/lobby.tscn",
+		"casino_entrance": "res://scenes/casino_entrance.tscn",
 		"elevator": "res://scenes/elevator.tscn",
 		"casino": "res://scenes/casino_floor.tscn",
+		"burial_pit": "res://scenes/burial_pit.tscn",
 		"day13": "res://scenes/day13_penthouse.tscn",
 	}
 	if not scene_map.has(target):
