@@ -338,7 +338,8 @@ shredder.err_no_tickets,Not enough Tickets.,奖券不足。
 shop.checkout_box,Checkout Box,结账箱
 shop.buy_btn,BUY ITEMS,购买道具
 shop.reroll_btn,REROLL (2 Tickets),刷新货架（两张奖券）
-shop.picked_item,Picked up item. Drop in Checkout Box or press Q to return.,已拿起道具，放入结账箱或按回退键放回。
+shop.picked_item,"Picked up item! Press Q near Checkout Box to place it, then press BUY.",已拿起道具！靠近结账箱按 Q 放入，再点击购买。
+shop.returned_to_shelf,Returned item to shelf.,已将道具放回货架。
 shop.placed_in_box,Item placed in Checkout Box! Press BUY to confirm.,道具已放入结账箱，按下购买按钮结账。
 shop.bought_ok,Purchased! Collect your items from Sketchy Guy in the Elevator.,购买成功！请在电梯里找可疑家伙领取。
 shop.rerolled,Shop shelf rerolled!,货架已刷新！
@@ -351,6 +352,7 @@ elevator.sketchy_delivered,Sketchy Guy handed over your goods!,可疑家伙把�
 elevator.sketchy_done,Sketchy Guy already gave you today's goods.,可疑家伙已经把今天的货给你了。
 elevator.sketchy_empty,No purchased items waiting in the elevator.,电梯里没有待领取的已购道具。
 lobby.ball_return,Return Basketball,归还篮球
+lobby.ball_picked_hint,"Hold Q to charge throw, release to shoot!",长按 Q 蓄力投篮，松开投出！
 lobby.ball_returned,Basketball returned to the court.,篮球已归还至球场。
 lobby.hoop_swish,SWISH!,空心入网！
 lobby.test_buddy,Whack Test Buddy,挥击测试假人
@@ -434,3 +436,4 @@ save.day_floor,Day %d · %dF,第 %d 天 · %d 层
 save.tickets_fmt,TKT,奖券
 roulette.ready,READY,准备就绪
 roulette.spinning,SPINNING...,旋转中……
+hud.throw_charge,THROW POWER,投篮蓄力

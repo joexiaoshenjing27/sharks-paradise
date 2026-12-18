@@ -29,6 +29,8 @@ var _trailer_root: Node3D = null
 var _slot_nodes: Array[Node3D] = []
 var _slot_item_visuals: Dictionary = {} # slot_idx -> Node3D
 var _checkout_anchor: Node3D = null
+var _checkout_proxy: InteractProxy = null
+var _checkout_lbl: Label3D = null
 var _shredder_rollers: Array[Node3D] = []
 var _hoop_sensor_pos: Vector3 = Vector3.ZERO
 var _has_hoop_sensor: bool = false
@@ -68,6 +70,7 @@ func roll_shop_stock(day_seed: String) -> Array[Dictionary]:
 	shop_stock = ItemRegistry.roll_shop_stock(_rng, ItemRegistry.SHOP_SHELF_SLOTS)
 	held_shop_slot = -1
 	_rebuild_trailer_slot_visuals()
+	_refresh_checkout_label()
 	shop_stock_changed.emit(shop_stock)
 	return shop_stock
 
@@ -96,10 +99,14 @@ func drop_held_item_into_checkout(player: Node = null) -> Dictionary:
 	entry["in_box"] = true
 	shop_stock[slot_idx] = entry
 	held_shop_slot = -1
-	if player != null and player.has_method("drop_held_item"):
-		player.set("held_item_type", "")
-		player.set("held_item_scene", "")
+	if player != null:
+		if player.has_method("clear_held_item"):
+			player.call("clear_held_item")
+		else:
+			player.set("held_item_type", "")
+			player.set("held_item_scene", "")
 	_refresh_slot_visual_transform(slot_idx)
+	_refresh_checkout_label()
 	shop_stock_changed.emit(shop_stock)
 	return {"ok": true, "slot": slot_idx, "id": str(entry["id"])}
 
@@ -110,10 +117,37 @@ func return_held_shop_item(player: Node = null) -> bool:
 	held_shop_slot = -1
 	shop_stock[slot_idx]["in_box"] = false
 	if player != null:
-		player.set("held_item_type", "")
-		player.set("held_item_scene", "")
+		if player.has_method("clear_held_item"):
+			player.call("clear_held_item")
+		else:
+			player.set("held_item_type", "")
+			player.set("held_item_scene", "")
 	_refresh_slot_visual_transform(slot_idx)
+	_refresh_checkout_label()
 	return true
+
+func handle_q_on_shop_item(player: Node, hovered_node: Node = null) -> Dictionary:
+	if held_shop_slot < 0 or held_shop_slot >= shop_stock.size():
+		return {"ok": false, "action": "none"}
+	var near_box := (hovered_node != null and hovered_node == _checkout_proxy)
+	if not near_box and player is Node3D:
+		var ref_node: Node3D = _checkout_anchor if _checkout_anchor != null else _trailer_root
+		if ref_node != null and is_instance_valid(ref_node):
+			var dist := (player as Node3D).global_position.distance_to(ref_node.global_position)
+			if dist <= 5.2:
+				near_box = true
+	if near_box:
+		var res := drop_held_item_into_checkout(player)
+		if bool(res.get("ok", false)):
+			_play_sfx("btn_press")
+			toast_requested.emit(tr("shop.placed_in_box"))
+			res["action"] = "checkout"
+		return res
+	var ret := return_held_shop_item(player)
+	if ret:
+		_play_sfx("key_click")
+		toast_requested.emit(tr("shop.returned_to_shelf"))
+	return {"ok": ret, "action": "returned"}
 
 func get_checkout_total_cost() -> int:
 	var total: int = 0
@@ -144,6 +178,7 @@ func buy_checkout_items(current_tickets: int) -> Dictionary:
 		_refresh_slot_visual_transform(int(entry["slot"]))
 
 	sketchy_collected = false
+	_refresh_checkout_label()
 	checkout_completed.emit(bought_ids, total_cost)
 	shop_stock_changed.emit(shop_stock)
 	return {
@@ -212,7 +247,7 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 
 	var checkout_box := trailer_root.find_child("CheckoutBox", true, false) as Node3D
 	if checkout_box != null:
-		InteractProxy.attach(checkout_box, Vector3(0.95, 0.55, 0.75), "shop.checkout_box", func(p):
+		_checkout_proxy = InteractProxy.attach(checkout_box, Vector3(0.95, 0.55, 0.75), "shop.checkout_box", func(p):
 			var res := drop_held_item_into_checkout(p)
 			if bool(res["ok"]):
 				_play_sfx("btn_press")
@@ -221,6 +256,16 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 				_play_sfx("key_click")
 				toast_requested.emit(tr(str(res["error_key"])))
 		)
+		_checkout_lbl = Label3D.new()
+		_checkout_lbl.font = UiFonts.main_font()
+		_checkout_lbl.font_size = 34
+		_checkout_lbl.pixel_size = 0.0028
+		_checkout_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_checkout_lbl.modulate = Color("#FFD23F")
+		_checkout_lbl.outline_size = 6
+		_checkout_lbl.outline_modulate = Color("#0F0C18")
+		_checkout_lbl.position = Vector3(0.0, 0.55, 0.0)
+		checkout_box.add_child(_checkout_lbl)
 
 	var buy_btn := trailer_root.find_child("BuyButton", true, false) as Node3D
 	if buy_btn != null:
@@ -236,6 +281,17 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 				_play_sfx("lose")
 				toast_requested.emit(tr(str(res["error_key"])))
 		)
+		var buy_lbl := Label3D.new()
+		buy_lbl.font = UiFonts.main_font()
+		buy_lbl.font_size = 30
+		buy_lbl.pixel_size = 0.0025
+		buy_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		buy_lbl.modulate = Color("#4ADE80")
+		buy_lbl.outline_size = 6
+		buy_lbl.outline_modulate = Color("#0F0C18")
+		buy_lbl.position = Vector3(0.0, 0.28, 0.0)
+		buy_lbl.text = tr("shop.buy_btn")
+		buy_btn.add_child(buy_lbl)
 
 	var reroll_btn := trailer_root.find_child("RerollButton", true, false) as Node3D
 	if reroll_btn != null:
@@ -304,6 +360,20 @@ func _refresh_slot_visual_transform(slot_idx: int) -> void:
 	else:
 		n.position = Vector3.ZERO
 		n.scale = Vector3.ONE
+
+func _refresh_checkout_label() -> void:
+	if _checkout_lbl == null or not is_instance_valid(_checkout_lbl):
+		return
+	var cnt := 0
+	var total := 0
+	for entry in shop_stock:
+		if bool(entry["in_box"]) and not bool(entry["purchased"]):
+			cnt += 1
+			total += int(entry["ticket_cost"])
+	if cnt > 0:
+		_checkout_lbl.text = "%s (%d · %d %s)" % [tr("shop.checkout_box"), cnt, total, tr("save.tickets_fmt")]
+	else:
+		_checkout_lbl.text = tr("shop.checkout_box")
 
 # ── 3D Wiring: Body Shredder + Terminal Modal ────────────────────────────────
 func wire_body_shredder(shredder_root: Node3D, body_effects: BodyPartEffects, ticket_getter: Callable, ticket_delta_cb: Callable) -> void:

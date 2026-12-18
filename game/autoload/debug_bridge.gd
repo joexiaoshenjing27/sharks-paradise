@@ -272,6 +272,84 @@ func _dispatch_debug(args: Array) -> String:
 			var iid := str(d.get("id", "taser")) if not d.is_empty() else str(parsed)
 			var entry := GameState.item_manager.grant_item(iid) if GameState.item_manager != null else {}
 			return JSON.stringify({"ok": not entry.is_empty(), "entry": entry})
+		"test_shop_ball":
+			var cur := get_tree().current_scene
+			if cur == null or cur.get("props_ctrl") == null or cur.get("player") == null:
+				return JSON.stringify({"ok": false, "error": "not in lobby"})
+			var pl := cur.get("player") as PlayerController
+			var props := cur.get("props_ctrl") as LobbyPropsController
+			GameState.tickets = 50
+			var trailer: Node3D = props._trailer_root
+			var cur3d := cur as Node3D
+			var space: PhysicsDirectSpaceState3D = cur3d.get_world_3d().direct_space_state
+			var ray_ok := true
+			var ray_detail := {}
+			var slot0_vis: Node3D = props._slot_item_visuals.get(0, null)
+			var slot0_proxy: InteractProxy = null
+			if slot0_vis != null:
+				for c in slot0_vis.get_children():
+					if c is InteractProxy:
+						slot0_proxy = c as InteractProxy
+						break
+			var buy_node := trailer.find_child("BuyButton", true, false) as Node3D if trailer != null else null
+			var buy_proxy: InteractProxy = null
+			if buy_node != null:
+				for c in buy_node.get_children():
+					if c is InteractProxy:
+						buy_proxy = c as InteractProxy
+						break
+			for pair in [["slot0", slot0_proxy], ["checkout", props._checkout_proxy], ["buy", buy_proxy]]:
+				var pr: InteractProxy = pair[1]
+				if pr == null:
+					ray_ok = false
+					ray_detail[pair[0]] = "missing"
+					continue
+				var ppos := pr.global_position
+				var cam_from := ppos + trailer.global_transform.basis.z.normalized() * 1.5 + Vector3(0.0, 0.35, 0.0)
+				var q := PhysicsRayQueryParameters3D.create(cam_from, ppos, 1 | InteractProxy.INTERACT_COLLISION_LAYER)
+				q.collide_with_areas = true
+				q.collide_with_bodies = true
+				var hit: Dictionary = space.intersect_ray(q)
+				var ok_hit: bool = (not hit.is_empty()) and (hit["collider"] is InteractProxy)
+				ray_detail[pair[0]] = "OK" if ok_hit else str(hit.get("collider", null))
+				if not ok_hit:
+					ray_ok = false
+			var cost0 := int(props.shop_stock[0]["ticket_cost"])
+			slot0_proxy.interact(pl)
+			var picked_shop := pl.held_item_type.begins_with("shop_item:") and props.held_shop_slot == 0
+			pl.global_position = props._checkout_anchor.global_position + trailer.global_transform.basis.z.normalized() * 1.8
+			cur.call("on_player_q_shop_item", pl, null)
+			var in_box_q := bool(props.shop_stock[0]["in_box"]) and props.held_shop_slot == -1 and pl.held_item_type == ""
+			buy_proxy.interact(pl)
+			var bought_ok := bool(props.shop_stock[0]["purchased"]) and GameState.tickets == (50 - cost0) and GameState.purchased_for_elevator.size() >= 1
+			# Basketball pickup + short Q vs full Q charge throw
+			var ball := props._tracked_ball
+			var ball_proxy: InteractProxy = null
+			if ball != null:
+				for c in ball.get_children():
+					if c is InteractProxy:
+						ball_proxy = c as InteractProxy
+						break
+			ball_proxy.interact(pl)
+			var picked_ball := (pl.held_item_type == "basketball")
+			pl._throw_basketball(0.05)
+			var speed_short := (props._tracked_ball as RigidBody3D).linear_velocity.length() if props._tracked_ball is RigidBody3D else 0.0
+			var b2 := props._tracked_ball
+			var b2_proxy: InteractProxy = null
+			if b2 != null:
+				for c in b2.get_children():
+					if c is InteractProxy:
+						b2_proxy = c as InteractProxy
+						break
+			b2_proxy.interact(pl)
+			pl._throw_basketball(1.0)
+			var speed_full := (props._tracked_ball as RigidBody3D).linear_velocity.length() if props._tracked_ball is RigidBody3D else 0.0
+			return JSON.stringify({
+				"ok": ray_ok and picked_shop and in_box_q and bought_ok and picked_ball and (speed_full > speed_short * 2.0),
+				"rayOk": ray_ok, "rayDetail": ray_detail,
+				"pickedShop": picked_shop, "inBoxQ": in_box_q, "boughtOk": bought_ok,
+				"pickedBall": picked_ball, "speedShort": speed_short, "speedFull": speed_full,
+			})
 		"state":
 			var cur_scene := get_tree().current_scene
 			var pl_node := cur_scene.get("player") as PlayerController if cur_scene != null else null

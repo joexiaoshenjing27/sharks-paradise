@@ -364,6 +364,10 @@ func on_player_drop_shop_item(p: Node) -> void:
 	if props_ctrl != null:
 		props_ctrl.return_held_shop_item(p)
 
+func on_player_q_shop_item(p: Node, hovered_node: Node = null) -> void:
+	if props_ctrl != null:
+		props_ctrl.handle_q_on_shop_item(p, hovered_node)
+
 func on_player_bat_swing(origin: Vector3, forward: Vector3) -> void:
 	if props_ctrl != null:
 		props_ctrl.try_bat_whack(origin, forward)
@@ -398,6 +402,8 @@ func spawn_dropped_item(item_type: String, pos: Vector3, impulse: Vector3) -> vo
 	InteractProxy.attach(rb, hit_sz, lkey, func(p):
 		if p != null and p.has_method("pickup_item"):
 			p.call("pickup_item", item_type, model_path)
+			if item_type == "basketball" and hud != null:
+				hud.show_toast(tr("lobby.ball_picked_hint"))
 			rb.queue_free()
 	)
 	add_child(rb)
@@ -418,6 +424,8 @@ func _spawn_player_and_hud() -> void:
 		add_child(hud)
 	if player != null and hud != null:
 		player.hover_changed.connect(hud.set_hover)
+		if player.has_signal("throw_charge_changed") and hud.has_method("set_throw_charge"):
+			player.throw_charge_changed.connect(hud.set_throw_charge)
 
 func _process(delta: float) -> void:
 	if not GameState.phone_answered:

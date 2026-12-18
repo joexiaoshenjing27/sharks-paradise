@@ -2,6 +2,7 @@ class_name PlayerController
 extends CharacterBody3D
 
 signal hover_changed(target_name: String, can_interact: bool)
+signal throw_charge_changed(ratio: float, charging: bool)
 
 const WALK_SPEED := 5.6
 const SPRINT_SPEED := 8.8
@@ -12,6 +13,7 @@ const STAND_EYE_Y := 1.36
 const CROUCH_EYE_Y := 0.86
 const SEATED_EYE_Y := 0.92
 const KNOCKDOWN_EYE_Y := 0.36
+const THROW_CHARGE_MAX_SEC := 1.15
 const SETTINGS_PATH := "user://settings.cfg"
 
 var mouse_sensitivity: float = 0.0024
@@ -39,6 +41,8 @@ var _knockdown_roll_sign: float = 1.0
 var _seat_node: Node3D = null
 var _seat_exit_pos: Vector3 = Vector3.ZERO
 var _seat_exit_cb: Callable = Callable()
+var _throw_charging: bool = false
+var _throw_charge: float = 0.0
 
 func _ready() -> void:
 	_load_controls()
@@ -160,17 +164,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _ray != null and _ray.is_colliding():
 				_dragging_proxy.drag_to_world(_ray.get_collision_point())
 			return
-		# Left-click while holding bat or basketball always swings/throws directly
+		# Left-click while holding bat always swings directly
 		if held_item_type == "bat":
 			_swing_bat()
 			return
-		if held_item_type == "basketball":
-			_throw_basketball()
-			return
 		_try_interact_or_use()
-	elif event is InputEventKey and event.pressed and not event.echo:
+	elif event is InputEventKey:
 		var k := event as InputEventKey
 		var kc := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		if not event.pressed:
+			if (k.keycode == KEY_Q or kc == KEY_Q) and _throw_charging and held_item_type == "basketball":
+				var pwr := _throw_charge
+				_throw_charging = false
+				_throw_charge = 0.0
+				throw_charge_changed.emit(0.0, false)
+				_throw_basketball(pwr)
+			return
+		if event.echo:
+			return
 		if is_seated:
 			if (k.keycode == KEY_E or kc == KEY_E or k.keycode == KEY_Q or kc == KEY_Q or k.keycode == KEY_SPACE or kc == KEY_SPACE) and not seat_locked:
 				exit_limo_seat()
@@ -180,12 +191,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k.keycode == KEY_E or kc == KEY_E:
 			_try_interact_or_use()
 		elif k.keycode == KEY_Q or kc == KEY_Q:
-			drop_held_item()
+			if held_item_type == "basketball":
+				_throw_charging = true
+				_throw_charge = 0.0
+				throw_charge_changed.emit(0.0, true)
+			elif held_item_type.begins_with("shop_item:"):
+				var cur := get_tree().current_scene
+				if cur != null and cur.has_method("on_player_q_shop_item"):
+					cur.call("on_player_q_shop_item", self, _hovered_node)
+				else:
+					drop_held_item()
+			else:
+				drop_held_item()
 		elif k.keycode == KEY_F or kc == KEY_F:
 			if held_item_type == "bat":
 				_swing_bat()
 			elif held_item_type == "basketball":
-				_throw_basketball()
+				_throw_basketball(0.55)
 			else:
 				_use_held_active_item()
 		elif k.keycode >= KEY_1 and k.keycode <= KEY_5:
@@ -304,6 +326,22 @@ func _physics_process(delta: float) -> void:
 
 	_update_hover(blocked)
 
+	# Basketball Q-hold charge update
+	if _throw_charging:
+		if blocked or held_item_type != "basketball" or is_seated or _knockdown_timer > 0.0:
+			_throw_charging = false
+			_throw_charge = 0.0
+			throw_charge_changed.emit(0.0, false)
+		elif not _is_key_down(KEY_Q):
+			var pwr := _throw_charge
+			_throw_charging = false
+			_throw_charge = 0.0
+			throw_charge_changed.emit(0.0, false)
+			_throw_basketball(pwr)
+		else:
+			_throw_charge = minf(1.0, _throw_charge + delta / THROW_CHARGE_MAX_SEC)
+			throw_charge_changed.emit(_throw_charge, true)
+
 	# Continuous drag on Hi-Lo slider disc while LMB held
 	if not blocked and _dragging_proxy != null and is_instance_valid(_dragging_proxy) and _ray != null and _ray.is_colliding():
 		_dragging_proxy.drag_to_world(_ray.get_collision_point())
@@ -347,9 +385,7 @@ func _try_interact_or_use() -> void:
 			_hands.trigger_poke()
 		_hovered_node.call("interact", self)
 		return
-	if held_item_type == "basketball":
-		_throw_basketball()
-	elif held_item_type == "bat":
+	if held_item_type == "bat":
 		_swing_bat()
 	elif held_item_type.begins_with("item:"):
 		_use_held_active_item()
@@ -439,15 +475,22 @@ func pickup_item(item_type: String, visual_path: String) -> void:
 		_hands.set_held_item(clean_id, visual_path)
 	Audio.play_sfx("btn_press")
 
+func clear_held_item() -> void:
+	held_item_type = ""
+	held_item_scene = ""
+	held_item_uid = ""
+	if _throw_charging:
+		_throw_charging = false
+		_throw_charge = 0.0
+		throw_charge_changed.emit(0.0, false)
+	if _hands != null:
+		_hands.set_held_item("", "")
+
 func drop_held_item() -> void:
 	if held_item_type.is_empty():
 		return
 	var drop_type := held_item_type
-	held_item_type = ""
-	held_item_scene = ""
-	held_item_uid = ""
-	if _hands != null:
-		_hands.set_held_item("", "")
+	clear_held_item()
 	var cur := get_tree().current_scene
 	if drop_type.begins_with("shop_item:"):
 		if cur != null and cur.has_method("on_player_drop_shop_item"):
@@ -460,16 +503,16 @@ func drop_held_item() -> void:
 		var drop_pos := _camera.global_position + (-_camera.global_transform.basis.z * 1.2)
 		cur.call("spawn_dropped_item", drop_type, drop_pos, Vector3.ZERO)
 
-func _throw_basketball() -> void:
-	held_item_type = ""
-	held_item_scene = ""
-	if _hands != null:
-		if _hands.has_method("trigger_use_item"):
-			_hands.trigger_use_item()
-		_hands.set_held_item("", "")
+func _throw_basketball(charge: float = 0.5) -> void:
+	var pwr := clampf(charge, 0.0, 1.0)
+	clear_held_item()
+	if _hands != null and _hands.has_method("trigger_use_item"):
+		_hands.trigger_use_item()
 	var cur := get_tree().current_scene
 	if cur != null and cur.has_method("spawn_dropped_item"):
 		var forward := -_camera.global_transform.basis.z
-		var drop_pos := _camera.global_position + forward * 1.15 + Vector3(0.0, 0.12, 0.0)
-		cur.call("spawn_dropped_item", "basketball", drop_pos, forward * 13.5 + Vector3(0.0, 5.2, 0.0))
-	Audio.play_sfx("btn_press", 0.1)
+		var drop_pos := _camera.global_position + forward * 1.05 + Vector3(0.0, 0.10, 0.0)
+		var fwd_speed := lerpf(5.8, 17.8, pwr)
+		var up_speed := lerpf(2.8, 7.6, pwr)
+		cur.call("spawn_dropped_item", "basketball", drop_pos, forward * fwd_speed + Vector3(0.0, up_speed, 0.0))
+	Audio.play_sfx("btn_press", lerpf(-0.15, 0.25, pwr))

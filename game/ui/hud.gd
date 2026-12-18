@@ -17,6 +17,9 @@ var _toast_timer: float = 0.0
 var _hover_box: HBoxContainer
 var _hover_name: Label
 var _hover_key: Label
+var _charge_box: VBoxContainer
+var _charge_bar: ProgressBar
+var _charge_lbl: Label
 var _conn_lbl: Label
 var _footer_lbl: Label
 var _gear_btn: Button
@@ -138,6 +141,17 @@ func set_hover(target_name: String, can_interact: bool) -> void:
 		_hover_box.visible = true
 	else:
 		_hover_box.visible = false
+
+func set_throw_charge(ratio: float, charging: bool) -> void:
+	if _charge_box == null:
+		return
+	_charge_box.visible = charging and not is_menu_open()
+	if _charge_box.visible:
+		var pct := int(round(clampf(ratio, 0.0, 1.0) * 100.0))
+		_charge_bar.value = float(pct)
+		_charge_lbl.text = "%s %d%%" % [tr("hud.throw_charge"), pct]
+		var col := ThemeBuilder.COL_GREEN if ratio < 0.5 else (ThemeBuilder.COL_YELLOW if ratio < 0.85 else ThemeBuilder.COL_RED)
+		_charge_bar.modulate = col
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -395,6 +409,32 @@ func _build_center_crosshair() -> void:
 	_hover_key.add_theme_font_size_override("font_size", 16)
 	_hover_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	kp.add_child(_hover_key)
+
+	_charge_box = VBoxContainer.new()
+	_charge_box.set_anchors_preset(Control.PRESET_CENTER)
+	_charge_box.offset_left = -90
+	_charge_box.offset_top = 28
+	_charge_box.offset_right = 90
+	_charge_box.offset_bottom = 70
+	_charge_box.add_theme_constant_override("separation", 4)
+	_charge_box.visible = false
+	_charge_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_charge_box)
+
+	_charge_lbl = Label.new()
+	_charge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_charge_lbl.add_theme_font_size_override("font_size", 14)
+	_charge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_charge_box.add_child(_charge_lbl)
+
+	_charge_bar = ProgressBar.new()
+	_charge_bar.min_value = 0.0
+	_charge_bar.max_value = 100.0
+	_charge_bar.value = 0.0
+	_charge_bar.show_percentage = false
+	_charge_bar.custom_minimum_size = Vector2(180, 14)
+	_charge_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_charge_box.add_child(_charge_bar)
 
 func _make_centered_modal(mname: String, min_sz: Vector2) -> VBoxContainer:
 	var wrap := CenterContainer.new()
