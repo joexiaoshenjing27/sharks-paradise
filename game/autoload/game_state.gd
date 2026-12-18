@@ -266,10 +266,13 @@ func jump_to_floor(target_floor: int) -> void:
 	day = (fl - 1) * int(Config.CAMPAIGN["days_per_floor"]) + 1
 	day_seed = SeededRNG.generate_day_seed(day)
 	var fc := Config.get_floor_config(floor_num)
-	var min_b := int(fc["min_bet"])
-	if bank < min_b * 4:
-		bank = min_b * 10
+	var floor_min := int(fc["min_bet"])
+	if bank < floor_min * 4:
+		bank = floor_min * 10
 	quota = _compute_quota_for_day(day, bank)
+	var dyn_min := get_effective_min_bet()
+	if bank < dyn_min * 4:
+		bank = dyn_min * 10
 	enter_casino()
 
 func jump_to_day13() -> void:
@@ -298,9 +301,56 @@ func add_tickets(delta: int, reason: String = "", by_player: String = "") -> voi
 	bank_changed.emit(bank, tickets, 0, reason, by_player)
 	state_changed.emit()
 
+static func _round_nice_money(raw_val: float, min_val: int = 10) -> int:
+	if raw_val <= float(min_val):
+		return min_val
+	var mag := pow(10.0, floor(log(raw_val) / log(10.0)))
+	var norm := raw_val / mag
+	var snapped := 1.0
+	if norm < 1.25:
+		snapped = 1.0
+	elif norm < 1.75:
+		snapped = 1.5
+	elif norm < 2.25:
+		snapped = 2.0
+	elif norm < 2.75:
+		snapped = 2.5
+	elif norm < 3.5:
+		snapped = 3.0
+	elif norm < 4.5:
+		snapped = 4.0
+	elif norm < 5.75:
+		snapped = 5.0
+	elif norm < 7.0:
+		snapped = 6.0
+	elif norm < 8.75:
+		snapped = 7.5
+	else:
+		snapped = 10.0
+	return maxi(min_val, int(round(snapped * mag)))
+
+static func compute_bet_limits_for_quota(target_quota: int, fl: int = 1) -> Dictionary:
+	var q: float = float(maxi(500, target_quota))
+	var fl_clamped := FloorThemes.clamp_floor(fl)
+	var floor_mults := {1: 1.0, 2: 1.25, 3: 1.5, 4: 2.0}
+	var fm: float = float(floor_mults.get(fl_clamped, 1.0))
+	var min_b: int = _round_nice_money(q * 0.04 * fm, 10)
+	var max_b: int = _round_nice_money(q * 0.80 * fm, min_b * 10)
+	max_b = maxi(max_b, min_b * 10)
+	return {
+		"min_bet": min_b,
+		"max_bet": max_b,
+	}
+
+func get_bet_limits_for_floor(fl: int = -1) -> Dictionary:
+	var use_fl := floor_num if fl <= 0 else fl
+	return compute_bet_limits_for_quota(quota, use_fl)
+
+func get_effective_min_bet() -> int:
+	return int(get_bet_limits_for_floor(floor_num)["min_bet"])
+
 func get_effective_max_bet(machine_id: String) -> int:
-	var fc := Config.get_floor_config(floor_num)
-	var base_max := int(fc["max_bet"])
+	var base_max: int = int(get_bet_limits_for_floor(floor_num)["max_bet"])
 	if taser_machines.has(machine_id):
 		return int(round(float(base_max) * float(taser_machines[machine_id])))
 	if item_manager != null:
@@ -310,8 +360,7 @@ func get_effective_max_bet(machine_id: String) -> int:
 func set_machine_saved_bet(machine_id: String, amount: int) -> Dictionary:
 	if not assert_authority("set_machine_saved_bet"):
 		return {}
-	var fc: Dictionary = Config.get_floor_config(floor_num)
-	var min_bet: int = int(fc["min_bet"])
+	var min_bet: int = get_effective_min_bet()
 	var max_bet: int = get_effective_max_bet(machine_id)
 	var clamped: int = clampi(amount, min_bet, max_bet)
 	var clamp_note := ""
@@ -667,8 +716,7 @@ func _roll_shop_stock() -> void:
 func _rebuild_floor_layout_and_machines() -> void:
 	var n: int = maxi(1, players.size())
 	floor_layout = FloorLayout.generate(day_seed, n, floor_num)
-	var fc: Dictionary = Config.get_floor_config(floor_num)
-	var min_bet: int = int(fc["min_bet"])
+	var min_bet: int = get_effective_min_bet()
 	machines = {}
 	for m in floor_layout["machines"]:
 		var mid: String = str(m["id"])
@@ -681,9 +729,8 @@ func _rebuild_floor_layout_and_machines() -> void:
 func _ensure_machine(machine_id: String) -> Dictionary:
 	if machines.has(machine_id):
 		return machines[machine_id]
-	var fc: Dictionary = Config.get_floor_config(floor_num)
 	return {
-		"saved_bet": int(fc["min_bet"]),
+		"saved_bet": get_effective_min_bet(),
 		"choice": null,
 		"round_state": "IDLE",
 	}

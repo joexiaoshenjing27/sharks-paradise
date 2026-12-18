@@ -265,6 +265,11 @@ func set_saved_bet(amount: int, clamp_note: String = "") -> void:
 		show_message(tr("keypad.set_max"), false, 2.0)
 	_refresh_screen()
 
+func set_limits(new_min: int, new_max: int) -> void:
+	min_bet = maxi(10, new_min)
+	max_bet = maxi(min_bet, new_max)
+	_refresh_screen()
+
 func set_modifiers(effective_max: int, taser_active: bool, golden_chip_active: bool) -> void:
 	max_bet = maxi(min_bet, effective_max)
 	if golden_chip_active:

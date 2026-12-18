@@ -367,6 +367,8 @@ func _dispatch_debug(args: Array) -> String:
 				"daySeed": GameState.day_seed,
 				"bank": GameState.bank,
 				"quota": GameState.quota,
+				"minBet": GameState.get_effective_min_bet(),
+				"maxBet": GameState.get_effective_max_bet(""),
 				"tickets": GameState.tickets,
 				"timer": GameState.timer_remaining,
 				"phoneAnswered": GameState.phone_answered,

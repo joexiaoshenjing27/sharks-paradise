@@ -161,12 +161,13 @@ func _build_floor_selector() -> void:
 		lbl.outline_size = 4
 		lbl.outline_modulate = Color("#0F0C18")
 		lbl.position = Vector3(0.0, 0.0, 0.036)
+		var dyn_lim := GameState.get_bet_limits_for_floor(fl)
 		lbl.text = "%d%s · %s (%s-%s)" % [
 			fl,
 			tr("elevator.floor_unit"),
 			tr(str(fc["name_key"])),
-			MoneyFmt.format_compact(int(fc["min_bet"])),
-			MoneyFmt.format_compact(int(fc["max_bet"])),
+			MoneyFmt.format_compact(int(dyn_lim["min_bet"])),
+			MoneyFmt.format_compact(int(dyn_lim["max_bet"])),
 		]
 		btn.add_child(lbl)
 

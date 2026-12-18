@@ -781,7 +781,9 @@ func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 	if str(mstate.get("round_state", "IDLE")) != "IDLE":
 		return
 	var game_type := _game_type_for_machine(machine_id)
-	var wager := int(mstate.get("saved_bet", int(Config.get_floor_config(GameState.floor_num)["min_bet"])))
+	var min_b := GameState.get_effective_min_bet()
+	var max_b := GameState.get_effective_max_bet(machine_id)
+	var wager := clampi(int(mstate.get("saved_bet", min_b)), min_b, max_b)
 	var choice: Variant = mstate.get("choice", null)
 
 	if not _is_choice_valid_for_game(game_type, choice):

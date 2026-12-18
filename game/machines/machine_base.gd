@@ -125,8 +125,10 @@ func _ready() -> void:
 				_ctrl.call("setup", self, _model, machine_id, fl_num)
 
 	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
+	var eff_min_init: int = int(gs.call("get_effective_min_bet")) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
+	var eff_max_init: int = int(gs.call("get_effective_max_bet", machine_id)) if gs != null else int(fc["max_bet"])
 	var all_m: Dictionary = gs.get("machines") if gs != null else {}
-	var mstate: Dictionary = all_m.get(machine_id, {"saved_bet": int(fc["min_bet"]), "choice": null, "round_state": "IDLE"})
+	var mstate: Dictionary = all_m.get(machine_id, {"saved_bet": eff_min_init, "choice": null, "round_state": "IDLE"})
 	choice = mstate.get("choice", null)
 	if choice == null and _ctrl != null and _ctrl.has_method("get_default_choice"):
 		var def_c: Variant = _ctrl.call("get_default_choice")
@@ -139,9 +141,9 @@ func _ready() -> void:
 	if kp_anchor != null:
 		keypad = BetKeypad.new()
 		keypad.machine_id = machine_id
-		keypad.min_bet = int(fc["min_bet"])
-		keypad.max_bet = int(gs.call("get_effective_max_bet", machine_id)) if gs != null else int(fc["max_bet"])
-		keypad.saved_bet = int(mstate.get("saved_bet", int(fc["min_bet"])))
+		keypad.min_bet = eff_min_init
+		keypad.max_bet = eff_max_init
+		keypad.saved_bet = int(mstate.get("saved_bet", eff_min_init))
 		kp_anchor.add_child(keypad)
 
 	# Mount dedicated BetButton
@@ -154,7 +156,7 @@ func _ready() -> void:
 		bet_button.action_key = act_key
 		bet_button.on_pressed = _on_bet_button_pressed
 		bb_anchor.add_child(bet_button)
-		bet_button.set_bet_display(int(mstate.get("saved_bet", int(fc["min_bet"]))))
+		bet_button.set_bet_display(int(mstate.get("saved_bet", eff_min_init)))
 
 	# Mount Marquee Sign
 	var s_anchor := _model.find_child("SignAnchor", true, false) as Node3D
@@ -219,7 +221,8 @@ func _on_machine_state_changed(mid: String, mstate: Dictionary) -> void:
 	var cfg := _cfg()
 	var fl_num: int = int(gs.get("floor_num")) if gs != null else 1
 	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
-	var sb := int(mstate.get("saved_bet", int(fc["min_bet"])))
+	var eff_min: int = int(gs.call("get_effective_min_bet")) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
+	var sb := int(mstate.get("saved_bet", eff_min))
 	choice = mstate.get("choice", choice)
 	round_state = str(mstate.get("round_state", "IDLE"))
 	if keypad != null and gs != null:
@@ -228,6 +231,8 @@ func _on_machine_state_changed(mid: String, mstate: Dictionary) -> void:
 		var has_taser := tm.has(machine_id)
 		var gcm: String = str(gs.get("golden_chip_machine"))
 		var has_gold := bool(gs.get("golden_chip_armed")) and (gcm.is_empty() or gcm == machine_id)
+		if keypad.min_bet != eff_min:
+			keypad.set_limits(eff_min, eff_max)
 		if keypad.max_bet != eff_max or has_taser or has_gold:
 			keypad.set_modifiers(eff_max, has_taser, has_gold)
 		keypad.set_saved_bet(sb, str(mstate.get("clamped", "")))

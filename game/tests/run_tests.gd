@@ -238,8 +238,13 @@ func _test_game_state() -> void:
 	var q_low: int = gs._compute_quota_for_day(2, 1600)
 	var q_high: int = gs._compute_quota_for_day(2, 5000)
 	_assert(q_high > q_low * 2, "higher previous day balance yields proportionally higher next-day quota")
+	var lim_low: Dictionary = gs.compute_bet_limits_for_quota(1250, 1)
+	var lim_high: Dictionary = gs.compute_bet_limits_for_quota(25000, 1)
+	_assert(int(lim_low["min_bet"]) == 50 and int(lim_low["max_bet"]) == 1000, "Day 1 quota=1250 yields clean 50..1000 limits")
+	_assert(int(lim_high["min_bet"]) > int(lim_low["min_bet"]) * 10 and int(lim_high["max_bet"]) > int(lim_low["max_bet"]) * 10, "bet min/max scale dynamically with daily quota")
+	var expected_min: int = gs.get_effective_min_bet()
 	for mid in gs.machines.keys():
-		_assert(int(gs.machines[mid]["saved_bet"]) == 50, "new day resets saved_bet to min")
+		_assert(int(gs.machines[mid]["saved_bet"]) == expected_min, "new day resets saved_bet to dynamic quota-based min")
 		_assert(gs.machines[mid]["choice"] == null, "new day clears choice")
 	print("[OK] GameState authority, snapshot, checksum, settlement verified")
 

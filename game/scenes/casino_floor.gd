@@ -7,6 +7,7 @@ var _remote_avatars: Dictionary = {}
 var _hall_root: Node3D
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
+var _fill_light: DirectionalLight3D
 var _built_seed: String = ""
 var _built_floor: int = -1
 
@@ -44,9 +45,18 @@ func _build_environment() -> void:
 	_sun.light_color = t["sun_color"]
 	_sun.light_energy = float(t["sun_energy"])
 	_sun.shadow_enabled = true
-	_sun.directional_shadow_max_distance = 16.0
-	_sun.rotation_degrees = Vector3(-65.0, 22.0, 0.0)
+	_sun.directional_shadow_max_distance = 18.0
+	_sun.rotation_degrees = Vector3(-62.0, 24.0, 0.0)
 	add_child(_sun)
+
+	# Secondary opposite-angle fill light (non-shadow) so back-facing machines & corners stay evenly lit
+	_fill_light = DirectionalLight3D.new()
+	_fill_light.name = "FillLight"
+	_fill_light.light_color = t["chandelier_primary"]
+	_fill_light.light_energy = 0.62
+	_fill_light.shadow_enabled = false
+	_fill_light.rotation_degrees = Vector3(-42.0, -156.0, 0.0)
+	add_child(_fill_light)
 
 func rebuild_floor() -> void:
 	for c in _hall_root.get_children():
@@ -68,6 +78,8 @@ func rebuild_floor() -> void:
 	if _sun != null:
 		_sun.light_color = t["sun_color"]
 		_sun.light_energy = float(t["sun_energy"])
+	if _fill_light != null:
+		_fill_light.light_color = t["chandelier_primary"]
 
 	if GameState.item_manager != null:
 		GameState.item_manager.configure(GameState.day_seed, GameState.body_effects, _hall_root)
@@ -119,26 +131,30 @@ func rebuild_floor() -> void:
 		walls_sb.add_child(mi)
 	_hall_root.add_child(walls_sb)
 
-	# Batched ceiling neon globes (MultiMesh = 1 draw call!) + <= 6 non-shadow OmniLights
+	# Batched ceiling neon globes (MultiMesh = 1 draw call!) + full 3x3 hall-coverage non-shadow OmniLights
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	var bmesh := SphereMesh.new(); bmesh.radius = 0.26; bmesh.height = 0.52; bmesh.radial_segments = 8; bmesh.rings = 4
+	var bmesh := SphereMesh.new(); bmesh.radius = 0.30; bmesh.height = 0.60; bmesh.radial_segments = 8; bmesh.rings = 4
 	var bmat := StandardMaterial3D.new()
 	bmat.albedo_color = t["accent_color"]
 	bmat.emission_enabled = true
 	bmat.emission = t["accent_color"]
-	bmat.emission_energy_multiplier = 1.6
+	bmat.emission_energy_multiplier = 2.0
 	bmesh.material = bmat
 	mm.mesh = bmesh
 	var lamp_pts: Array[Vector3] = []
-	for gx in [-10.0, 0.0, 10.0]:
-		for gz in [-9.0, 3.0]:
+	var hx := rw * 0.31
+	var hz := rd * 0.31
+	var light_range := maxf(rw, rd) * 0.62
+	for gx in [-hx, 0.0, hx]:
+		for gz in [-hz, 0.0, hz]:
 			lamp_pts.append(Vector3(gx, rh - 0.55, gz))
 			var ol := OmniLight3D.new()
-			ol.position = Vector3(gx, rh - 1.2, gz)
-			ol.light_color = t["chandelier_primary"] if int(abs(gx)) == 0 else t["chandelier_secondary"]
+			ol.position = Vector3(gx, rh - 1.35, gz)
+			ol.light_color = t["chandelier_primary"] if (absf(gx) < 0.5 or absf(gz) < 0.5) else t["chandelier_secondary"]
 			ol.light_energy = float(t["chandelier_energy"])
-			ol.omni_range = 19.0
+			ol.omni_range = light_range
+			ol.omni_attenuation = 0.65
 			ol.shadow_enabled = false
 			_hall_root.add_child(ol)
 	mm.instance_count = lamp_pts.size()
@@ -147,6 +163,27 @@ func rebuild_floor() -> void:
 	var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hall_root.add_child(mmi)
+
+	# Perimeter emissive wall neon trim strips so outer walls & corners stay vibrant
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = t["trim_color"]
+	trim_mat.emission_enabled = true
+	trim_mat.emission = t["trim_color"]
+	trim_mat.emission_energy_multiplier = 1.4
+	var trim_specs := [
+		[Vector3(0.0, rh - 0.85, -rd * 0.5 + 0.24), Vector3(rw - 1.2, 0.16, 0.10)],
+		[Vector3(0.0, rh - 0.85, rd * 0.5 - 0.24), Vector3(rw - 1.2, 0.16, 0.10)],
+		[Vector3(-rw * 0.5 + 0.24, rh - 0.85, 0.0), Vector3(0.10, 0.16, rd - 1.2)],
+		[Vector3(rw * 0.5 - 0.24, rh - 0.85, 0.0), Vector3(0.10, 0.16, rd - 1.2)],
+	]
+	for ts in trim_specs:
+		var tmi := MeshInstance3D.new()
+		var tbm := BoxMesh.new(); tbm.size = ts[1]
+		tmi.mesh = tbm
+		tmi.position = ts[0]
+		tmi.material_override = trim_mat
+		tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_hall_root.add_child(tmi)
 
 	# Exit door (Cash Out Early) at +Z wall near elevator entrance
 	var exit_door := MeshInstance3D.new()
