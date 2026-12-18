@@ -178,7 +178,8 @@ func _build_props() -> void:
 
 func _build_end_overlay() -> void:
 	_end_overlay = CanvasLayer.new()
-	_end_overlay.layer = 96
+	# Keep below GameHUD (layer 10) so Pause / Host-Left modals are never obscured
+	_end_overlay.layer = 8
 	_end_rect = ColorRect.new()
 	_end_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_end_rect.color = Color(0.08, 0.05, 0.03, 0.0)

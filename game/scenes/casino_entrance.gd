@@ -33,6 +33,7 @@ func _ready() -> void:
 		Net.remote_pose_received.connect(_on_remote_pose)
 	if Net.has_signal("players_changed"):
 		Net.players_changed.connect(_sync_remote_avatars)
+	GameState.phase_changed.connect(_on_phase_changed)
 	_sync_remote_avatars()
 
 	if _limo != null:
@@ -304,6 +305,11 @@ func _on_limo_departing(zone: String, next_phase: String) -> void:
 		else:
 			hud.show_toast(tr("lobby.limo_departing"))
 	_limo.play_drive_off(Callable())
+
+func _on_phase_changed(new_phase: String) -> void:
+	if (new_phase == "summary" or new_phase == "punishment") and _limo != null:
+		# Dim gracefully behind the HUD summary modal instead of staying pitch black
+		_limo.clear_fade(0.65, 0.35)
 
 func _on_ready_state(ready_count: int, total: int, countdown: float) -> void:
 	if _elev_sign != null:

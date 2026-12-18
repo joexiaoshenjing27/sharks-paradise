@@ -74,6 +74,13 @@ func _ready() -> void:
 
 	_refresh_all()
 	_apply_saved_quality()
+	if GameState.phase == "summary":
+		open_modal("summary")
+	elif GameState.phase == "punishment":
+		if _punishment_overlay != null:
+			_punishment_overlay.show_punishment(GameState.last_summary)
+		else:
+			open_modal("summary")
 
 func _apply_saved_quality() -> void:
 	var cfg := ConfigFile.new()
@@ -604,8 +611,7 @@ func _build_modals() -> void:
 		if met:
 			Net.request_lobby_action("next_day")
 		else:
-			if GameState.is_authority():
-				GameState.start_new_run(GameState.local_player_name)
+			Net.request_lobby_action("restart_run")
 	)
 	sm.add_child(_summary_next_btn)
 

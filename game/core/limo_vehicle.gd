@@ -14,6 +14,7 @@ var _door_collider: CollisionShape3D = null
 var _board_proxy: InteractProxy = null
 var _fade_layer: CanvasLayer = null
 var _fade_rect: ColorRect = null
+var _fade_tween: Tween = null
 var _base_pos: Vector3 = Vector3.ZERO
 var _on_board_cb: Callable = Callable()
 var _wheels: Array[Node3D] = []
@@ -79,7 +80,10 @@ func play_drive_off(on_done: Callable) -> void:
 	set_door_open(false, true)
 	_play_sfx("door", 0.0)
 	_ensure_fade_overlay()
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
 	var tw := create_tween()
+	_fade_tween = tw
 	tw.tween_interval(0.45)
 	tw.tween_callback(func():
 		_play_sfx("win", -0.25)
@@ -96,15 +100,31 @@ func play_drive_off(on_done: Callable) -> void:
 func play_arrival_fade_in() -> void:
 	_ensure_fade_overlay()
 	if _fade_rect != null:
+		if _fade_tween != null and _fade_tween.is_valid():
+			_fade_tween.kill()
 		_fade_rect.color.a = 1.0
 		var tw := create_tween()
+		_fade_tween = tw
 		tw.tween_property(_fade_rect, "color:a", 0.0, 0.65).set_trans(Tween.TRANS_SINE)
+
+func clear_fade(target_alpha: float = 0.0, duration: float = 0.30) -> void:
+	if _fade_rect == null or not is_instance_valid(_fade_rect):
+		return
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	if duration <= 0.01 or not is_inside_tree():
+		_fade_rect.color.a = target_alpha
+		return
+	var tw := create_tween()
+	_fade_tween = tw
+	tw.tween_property(_fade_rect, "color:a", target_alpha, duration).set_trans(Tween.TRANS_SINE)
 
 func _ensure_fade_overlay() -> void:
 	if _fade_layer != null and is_instance_valid(_fade_layer):
 		return
 	_fade_layer = CanvasLayer.new()
-	_fade_layer.layer = 95
+	# Keep below GameHUD (layer 10) and PunishmentOverlay (layer 65) so summary/pause/host-left modals are NEVER hidden!
+	_fade_layer.layer = 5
 	_fade_rect = ColorRect.new()
 	_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade_rect.color = Color(0.03, 0.02, 0.06, 0.0)

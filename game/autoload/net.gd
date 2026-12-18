@@ -954,7 +954,7 @@ func _auth_round_action(sender_id: int, machine_id: String, action_var: Variant)
 		)
 
 func _settle_machine_round(machine_id: String, game_type: String, owner_id: int, pname: String, wager: int, actual_deduct: int, raw_payout: int, outcome: Dictionary) -> void:
-	if not GameState.is_authority():
+	if not GameState.is_authority() or GameState.phase != "casino":
 		return
 	var final_payout := raw_payout
 	if GameState.item_manager != null:
@@ -1108,6 +1108,8 @@ func _auth_limo_seat(sender_id: int, zone: String, seated: bool) -> void:
 				if met_now:
 					var reason := "timer" if GameState.entrance_mode == "return_timeout" else "early_exit"
 					GameState.settle_day(reason)
+					for pid in GameState.players.keys():
+						GameState.players[pid]["phase"] = GameState.phase
 					if GameState.network_role == "host":
 						cl_phase.rpc(GameState.phase, GameState.to_snapshot())
 				else:
@@ -1183,6 +1185,8 @@ func _switch_phase_for_all(new_phase: String) -> void:
 	_limo_zone = ""
 	_limo_seated.clear()
 	_limo_departing_lock = false
+	if new_phase != "casino":
+		_active_rounds.clear()
 	for pid in GameState.players.keys():
 		GameState.players[pid]["phase"] = new_phase
 	if GameState.network_role == "host":
@@ -1199,6 +1203,7 @@ func _load_phase_scene(p: String) -> void:
 		"day13": "res://scenes/day13_penthouse.tscn",
 	}
 	if map.has(p):
+		GameState.ui_modal_open = false
 		get_tree().change_scene_to_file(map[p])
 
 func _emit_reject(sender_id: int, machine_id: String, reason_key: String) -> void:
