@@ -15,7 +15,7 @@ func _ready() -> void:
 		return
 	var model := sc.instantiate()
 	add_child(model)
-	ColliderUtil.add_cylinder_collider(self, 0.12, 0.95, Vector3(0.0, 0.48, 0.0), 1, "BetBtnPedestalCol")
+	ColliderUtil.add_cylinder_collider(self, 0.12, 0.95, Vector3(0.0, 0.48, 0.0), ColliderUtil.PROP_LAYER, "BetBtnPedestalCol")
 	_apply_cull(model)
 	_btn_mesh = model.find_child("Btn_Main", true, false) as MeshInstance3D
 	if _btn_mesh != null:

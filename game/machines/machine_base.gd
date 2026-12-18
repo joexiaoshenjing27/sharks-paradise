@@ -326,7 +326,7 @@ func _build_cabinet_collider() -> void:
 	center.y = sy * 0.5
 	var body := StaticBody3D.new()
 	body.name = "CabinetCollider"
-	body.collision_layer = 1
+	body.collision_layer = ColliderUtil.PROP_LAYER
 	body.collision_mask = 0
 	var cs := CollisionShape3D.new()
 	var bx := BoxShape3D.new()

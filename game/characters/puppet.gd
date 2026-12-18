@@ -213,7 +213,7 @@ func _ready() -> void:
 	# Solid Layer-1 capsule collider so players collide with each other & can be hit
 	_collider_body = StaticBody3D.new()
 	_collider_body.name = "PuppetCollider"
-	_collider_body.collision_layer = 1
+	_collider_body.collision_layer = ColliderUtil.PROP_LAYER
 	_collider_body.collision_mask = 0
 	_collider_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()

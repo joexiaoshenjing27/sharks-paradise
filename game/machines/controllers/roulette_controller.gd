@@ -41,19 +41,19 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 
 	# Wire outside & zero spots
 	var outside_specs: Array = [
-		["Choice_zero", "num:0", "roulette.zero", Vector3(0.08, 0.05, 0.34)],
-		["Choice_red", "red", "roulette.red", Vector3(0.14, 0.05, 0.15)],
-		["Choice_black", "black", "roulette.black", Vector3(0.14, 0.05, 0.15)],
-		["Choice_even", "even", "roulette.even", Vector3(0.14, 0.05, 0.15)],
-		["Choice_odd", "odd", "roulette.odd", Vector3(0.14, 0.05, 0.15)],
-		["Choice_low", "low", "roulette.low", Vector3(0.14, 0.05, 0.15)],
-		["Choice_high", "high", "roulette.high", Vector3(0.14, 0.05, 0.15)],
-		["Choice_dozen1", "dozen1", "roulette.dozen1", Vector3(0.28, 0.05, 0.12)],
-		["Choice_dozen2", "dozen2", "roulette.dozen2", Vector3(0.28, 0.05, 0.12)],
-		["Choice_dozen3", "dozen3", "roulette.dozen3", Vector3(0.28, 0.05, 0.12)],
-		["Choice_col1", "col1", "roulette.col1", Vector3(0.08, 0.05, 0.10)],
-		["Choice_col2", "col2", "roulette.col2", Vector3(0.08, 0.05, 0.10)],
-		["Choice_col3", "col3", "roulette.col3", Vector3(0.08, 0.05, 0.10)],
+		["Choice_zero", "num:0", "roulette.zero", Vector3(0.072, 0.008, 0.30)],
+		["Choice_red", "red", "roulette.red", Vector3(0.13, 0.008, 0.13)],
+		["Choice_black", "black", "roulette.black", Vector3(0.13, 0.008, 0.13)],
+		["Choice_even", "even", "roulette.even", Vector3(0.13, 0.008, 0.13)],
+		["Choice_odd", "odd", "roulette.odd", Vector3(0.13, 0.008, 0.13)],
+		["Choice_low", "low", "roulette.low", Vector3(0.13, 0.008, 0.13)],
+		["Choice_high", "high", "roulette.high", Vector3(0.13, 0.008, 0.13)],
+		["Choice_dozen1", "dozen1", "roulette.dozen1", Vector3(0.26, 0.008, 0.10)],
+		["Choice_dozen2", "dozen2", "roulette.dozen2", Vector3(0.26, 0.008, 0.10)],
+		["Choice_dozen3", "dozen3", "roulette.dozen3", Vector3(0.26, 0.008, 0.10)],
+		["Choice_col1", "col1", "roulette.col1", Vector3(0.072, 0.008, 0.09)],
+		["Choice_col2", "col2", "roulette.col2", Vector3(0.072, 0.008, 0.09)],
+		["Choice_col3", "col3", "roulette.col3", Vector3(0.072, 0.008, 0.09)],
 	]
 	for spec in outside_specs:
 		var node := _model.find_child(str(spec[0]), true, false) as Node3D
@@ -73,7 +73,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 		if node != null:
 			var spot_id := "num:%d" % num
 			_spot_nodes[spot_id] = node
-			_attach_choice_proxy(node, Vector3(0.070, 0.05, 0.100), "", str(num), func(_p): _toggle_spot(spot_id))
+			_attach_choice_proxy(node, Vector3(0.062, 0.008, 0.090), "", str(num), func(_p): _toggle_spot(spot_id))
 			var lbl := _make_felt_label(str(num), 20, 0.0010, 6.5)
 			node.add_child(lbl)
 

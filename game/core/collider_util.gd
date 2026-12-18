@@ -1,13 +1,17 @@
 class_name ColliderUtil
 extends RefCounted
 
-## Utility for adding solid Layer-1 StaticBody3D colliders to any 3D prop/model.
+## Utility for adding solid StaticBody3D colliders to any 3D prop/model.
+## Layer 1 (bit 1): world walls/floors (blocks Player AND InteractRay).
+## Layer 4 (bit 8): solid props/cabinets/puppets (blocks Player & physics, NEVER occludes surface InteractProxies).
+const WORLD_LAYER := 1
+const PROP_LAYER := 8
 
 static func add_box_collider(
 	parent: Node3D,
 	size: Vector3,
 	offset: Vector3 = Vector3.ZERO,
-	layer: int = 1,
+	layer: int = PROP_LAYER,
 	body_name: String = "SolidCollider"
 ) -> StaticBody3D:
 	var sb := StaticBody3D.new()
@@ -28,7 +32,7 @@ static func add_cylinder_collider(
 	radius: float,
 	height: float,
 	offset: Vector3 = Vector3.ZERO,
-	layer: int = 1,
+	layer: int = PROP_LAYER,
 	body_name: String = "SolidCollider"
 ) -> StaticBody3D:
 	var sb := StaticBody3D.new()
@@ -48,7 +52,7 @@ static func add_cylinder_collider(
 static func add_mesh_aabb_collider(
 	root: Node3D,
 	inset_xz: float = 0.04,
-	layer: int = 1,
+	layer: int = PROP_LAYER,
 	body_name: String = "SolidCollider"
 ) -> StaticBody3D:
 	if root == null:

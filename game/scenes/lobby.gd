@@ -376,7 +376,7 @@ func spawn_dropped_item(item_type: String, pos: Vector3, impulse: Vector3) -> vo
 	rb.mass = 0.65 if item_type == "basketball" else 1.1
 	# Layer 2 (props) so thrown balls don't collide with player's Layer-1 capsule right in front of camera
 	rb.collision_layer = 2
-	rb.collision_mask = 1
+	rb.collision_mask = ColliderUtil.WORLD_LAYER | ColliderUtil.PROP_LAYER
 	rb.continuous_cd = true
 	if item_type == "basketball":
 		var pm := PhysicsMaterial.new()
