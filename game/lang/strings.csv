@@ -437,3 +437,8 @@ save.tickets_fmt,TKT,奖券
 roulette.ready,READY,准备就绪
 roulette.spinning,SPINNING...,旋转中……
 hud.throw_charge,THROW POWER,投篮蓄力
+casino.elevator_switch_door,Elevator (Switch Floor),乘坐电梯（切换楼层）
+elevator.switch_floor_sign,Quota Not Met — Select Floor,未完成目标 — 请选择楼层
+elevator.cannot_leave_early,"Reach today's quota first! You can only switch floors in the elevator.",未完成今日目标，不能提前离开！只能在电梯里选择楼层。
+elevator.leave_locked_btn,Leave Casino (Quota Required),离开赌场（需先完成目标）
+elevator.go_selected_floor,Go to Selected Floor,前往所选楼层

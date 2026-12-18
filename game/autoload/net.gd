@@ -1034,7 +1034,11 @@ func _auth_lobby_action(_sender_id: int, action: String) -> void:
 			if GameState.network_role == "host":
 				cl_snapshot.rpc(GameState.to_snapshot())
 		"early_exit":
-			GameState.enter_elevator_mode("down")
+			if GameState.is_quota_met():
+				GameState.enter_elevator_mode("down")
+			else:
+				# Quota not met: cannot leave early, only enter elevator to switch floors
+				GameState.enter_elevator_mode("switch")
 			_switch_phase_for_all("elevator")
 		"next_day":
 			GameState.advance_next_day()
@@ -1145,6 +1149,9 @@ func _auth_pit_fallen(sender_id: int) -> void:
 func _auth_ready(sender_id: int, zone: String) -> void:
 	if not GameState.assert_authority("ready"):
 		return
+	# Strict rule: cannot leave casino early before meeting today's quota
+	if zone == "elevator_to_entrance" and not GameState.is_quota_met():
+		return
 	if _ready_zone != zone:
 		_ready_zone = zone
 		_ready_peers.clear()
@@ -1174,9 +1181,12 @@ func _execute_group_travel() -> void:
 		GameState.enter_elevator_mode("up")
 		_switch_phase_for_all("elevator")
 	elif z == "elevator_exit":
-		GameState.enter_casino()
+		var resume_day := (GameState.elevator_mode == "switch")
+		GameState.enter_casino(resume_day)
 		_switch_phase_for_all("casino")
 	elif z == "elevator_to_entrance":
+		if not GameState.is_quota_met():
+			return
 		GameState.enter_casino_entrance("return_early")
 		_switch_phase_for_all("casino_entrance")
 

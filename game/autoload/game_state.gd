@@ -29,7 +29,7 @@ var body_effects: BodyPartEffects = null
 # Host-owned shared state
 var phase: String = "main_menu" # main_menu | lobby | casino_entrance | elevator | casino | summary | punishment | burial_pit | day13
 var entrance_mode: String = "arrive" # arrive | return_early | return_timeout
-var elevator_mode: String = "up" # up | down
+var elevator_mode: String = "up" # up | switch | down
 var day: int = 1
 var floor_num: int = 1
 var day_seed: String = ""
@@ -237,21 +237,25 @@ func enter_burial_pit() -> void:
 	phase_changed.emit(phase)
 	state_changed.emit()
 
-func enter_casino() -> void:
+func is_quota_met() -> bool:
+	return bank >= quota and bank > 0
+
+func enter_casino(resume_day: bool = false) -> void:
 	if not assert_authority("enter_casino"):
 		return
-	day_start_bank = bank
-	taser_machines = {}
-	golden_chip_machine = ""
-	golden_chip_armed = false
-	_win_streak = 0
-	_games_played_today = {}
-	_reset_daily_player_stats()
+	if not resume_day:
+		day_start_bank = bank
+		taser_machines = {}
+		golden_chip_machine = ""
+		golden_chip_armed = false
+		_win_streak = 0
+		_games_played_today = {}
+		_reset_daily_player_stats()
+		if item_manager != null:
+			item_manager.reset_day_effects()
+			item_manager.configure(day_seed, body_effects, null)
+		timer_remaining = float(rules["timer_seconds"])
 	_rebuild_floor_layout_and_machines()
-	if item_manager != null:
-		item_manager.reset_day_effects()
-		item_manager.configure(day_seed, body_effects, null)
-	timer_remaining = float(rules["timer_seconds"])
 	timer_running = bool(rules["timer_enabled"])
 	phase = "casino"
 	phase_changed.emit(phase)

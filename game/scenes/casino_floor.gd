@@ -8,6 +8,9 @@ var _hall_root: Node3D
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
 var _fill_light: DirectionalLight3D
+var _exit_door_lbl: Label3D
+var _exit_door_mat: StandardMaterial3D
+var _exit_door_proxy: InteractProxy
 var _built_seed: String = ""
 var _built_floor: int = -1
 
@@ -30,6 +33,8 @@ func _ready() -> void:
 		Net.round_ended.connect(_on_round_ended)
 	if Net.has_signal("bet_rejected"):
 		Net.bet_rejected.connect(_on_bet_rejected)
+	GameState.state_changed.connect(_refresh_exit_door)
+	I18n.locale_changed.connect(func(_l): _refresh_exit_door())
 	_sync_remote_avatars()
 
 func _build_environment() -> void:
@@ -185,26 +190,30 @@ func rebuild_floor() -> void:
 		tmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_hall_root.add_child(tmi)
 
-	# Exit door (Cash Out Early) at +Z wall near elevator entrance
+	# Elevator door (Switch Floor when quota not met; Cash Out Early when quota met)
 	var exit_door := MeshInstance3D.new()
 	var edm := BoxMesh.new(); edm.size = Vector3(2.6, 3.2, 0.22)
 	exit_door.mesh = edm
 	exit_door.position = Vector3(0.0, 1.6, rd * 0.5 - 0.35)
 	exit_door.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var edmat := StandardMaterial3D.new(); edmat.albedo_color = Color("#3EE06B"); edmat.emission_enabled = true; edmat.emission = Color("#3EE06B"); edmat.emission_energy_multiplier = 0.65
-	exit_door.material_override = edmat
-	var elbl := Label3D.new()
-	elbl.text = tr("casino.exit_door")
-	elbl.font = UiFonts.main_font()
-	elbl.font_size = 52
-	elbl.pixel_size = 0.004
-	elbl.position = Vector3(0, 1.9, -0.20)
-	elbl.rotation.y = PI
-	exit_door.add_child(elbl)
-	InteractProxy.attach(exit_door, Vector3(2.8, 3.2, 0.5), "casino.exit_door", func(_p):
+	_exit_door_mat = StandardMaterial3D.new()
+	_exit_door_mat.emission_enabled = true
+	_exit_door_mat.emission_energy_multiplier = 0.65
+	exit_door.material_override = _exit_door_mat
+	_exit_door_lbl = Label3D.new()
+	_exit_door_lbl.font = UiFonts.main_font()
+	_exit_door_lbl.font_size = 48
+	_exit_door_lbl.pixel_size = 0.004
+	_exit_door_lbl.position = Vector3(0, 1.9, -0.20)
+	_exit_door_lbl.rotation.y = PI
+	exit_door.add_child(_exit_door_lbl)
+	_exit_door_proxy = InteractProxy.attach(exit_door, Vector3(2.8, 3.2, 0.5), "casino.elevator_switch_door", func(_p):
 		Audio.play_sfx("door")
+		if not GameState.is_quota_met() and hud != null:
+			hud.show_toast(tr("elevator.cannot_leave_early"))
 		Net.request_lobby_action("early_exit")
 	)
+	_refresh_exit_door()
 	_hall_root.add_child(exit_door)
 
 	# Spawn all seeded back-to-back machines
@@ -216,6 +225,18 @@ func rebuild_floor() -> void:
 		m.rotation.y = float(spec["rot_y"])
 		_hall_root.add_child(m)
 		machines_by_id[str(spec["id"])] = m
+
+func _refresh_exit_door() -> void:
+	var met := GameState.is_quota_met()
+	var key := "casino.exit_door" if met else "casino.elevator_switch_door"
+	var col := Color("#3EE06B") if met else Color("#38BDF8")
+	if _exit_door_lbl != null and is_instance_valid(_exit_door_lbl):
+		_exit_door_lbl.text = tr(key)
+	if _exit_door_mat != null:
+		_exit_door_mat.albedo_color = col
+		_exit_door_mat.emission = col
+	if _exit_door_proxy != null and is_instance_valid(_exit_door_proxy):
+		_exit_door_proxy.label_key = key
 
 func find_nearest_machine_id(pos: Vector3, max_dist: float = 7.5) -> String:
 	var best_id := ""

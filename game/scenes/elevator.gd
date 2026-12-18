@@ -59,13 +59,24 @@ func _build_cabin() -> void:
 		_door_r = elev.find_child("Door_R", true, false) as Node3D
 		var dbtn := elev.find_child("DoorButton", true, false) as Node3D
 		if dbtn != null:
-			var btn_key := "elevator.exit_to_entrance" if GameState.elevator_mode == "down" else "elevator.door_btn"
+			var btn_key := "elevator.door_btn"
+			if GameState.elevator_mode == "down" and GameState.is_quota_met():
+				btn_key = "elevator.exit_to_entrance"
+			elif GameState.elevator_mode == "switch":
+				btn_key = "elevator.go_selected_floor"
 			InteractProxy.attach(dbtn, Vector3(0.32, 0.32, 0.24), btn_key, func(_p):
-				Audio.play_sfx("door")
-				_animate_doors_open()
 				if GameState.elevator_mode == "down":
+					if not GameState.is_quota_met():
+						Audio.play_sfx("lose")
+						if hud != null:
+							hud.show_toast(tr("elevator.cannot_leave_early"))
+						return
+					Audio.play_sfx("door")
+					_animate_doors_open()
 					Net.request_travel_ready("elevator_to_entrance")
 				else:
+					Audio.play_sfx("door")
+					_animate_doors_open()
 					Net.request_travel_ready("elevator_exit")
 			)
 		var fsa := elev.find_child("FloorSignAnchor", true, false) as Node3D
@@ -96,19 +107,51 @@ func _build_cabin() -> void:
 		sb.add_child(cs)
 	add_child(sb)
 
-	# Sketchy Guy puppet NPC (delivers lobby purchases!)
-	var p_sc: PackedScene = load("res://characters/puppet.tscn")
-	if p_sc != null:
-		var sg := p_sc.instantiate() as PuppetAvatar
-		sg.position = Vector3(-1.35, 0.0, -1.15)
-		sg.rotation.y = 0.65
-		sg.body_color = Color("#B794F4")
-		sg.hat_id = "beanie"
-		sg.outfit_id = "cloak_cape"
-		sg.accessory_id = "shades"
-		sg.set_display_name(tr("elevator.sketchy"))
-		add_child(sg)
-		props_ctrl.wire_sketchy_guy(sg, GameState.item_manager)
+	# Sketchy Guy puppet NPC (only when arriving / uncollected items)
+	if GameState.elevator_mode == "up" or not GameState.sketchy_collected:
+		var p_sc: PackedScene = load("res://characters/puppet.tscn")
+		if p_sc != null:
+			var sg := p_sc.instantiate() as PuppetAvatar
+			sg.position = Vector3(-1.35, 0.0, -1.15)
+			sg.rotation.y = 0.65
+			sg.body_color = Color("#B794F4")
+			sg.hat_id = "beanie"
+			sg.outfit_id = "cloak_cape"
+			sg.accessory_id = "shades"
+			sg.set_display_name(tr("elevator.sketchy"))
+			add_child(sg)
+			props_ctrl.wire_sketchy_guy(sg, GameState.item_manager)
+
+	# In switch mode (quota not met), show locked "Leave Casino" button so rule is explicit
+	if GameState.elevator_mode == "switch":
+		var lock_btn := MeshInstance3D.new()
+		var lbm := BoxMesh.new(); lbm.size = Vector3(0.96, 0.22, 0.06)
+		lock_btn.mesh = lbm
+		lock_btn.position = Vector3(-2.08, 1.38, 0.0)
+		lock_btn.rotation.y = PI * 0.5
+		var lmat := StandardMaterial3D.new()
+		lmat.albedo_color = Color("#4B1D24")
+		lmat.roughness = 0.65
+		lmat.emission_enabled = true
+		lmat.emission = Color("#EF4444")
+		lmat.emission_energy_multiplier = 0.35
+		lock_btn.material_override = lmat
+		var llbl := Label3D.new()
+		llbl.font = UiFonts.main_font()
+		llbl.font_size = 24
+		llbl.pixel_size = 0.0022
+		llbl.modulate = Color("#FCA5A5")
+		llbl.outline_size = 4
+		llbl.outline_modulate = Color("#0F0C18")
+		llbl.position = Vector3(0.0, 0.0, 0.036)
+		llbl.text = tr("elevator.leave_locked_btn")
+		lock_btn.add_child(llbl)
+		InteractProxy.attach(lock_btn, Vector3(0.98, 0.24, 0.14), "elevator.leave_locked_btn", func(_p):
+			Audio.play_sfx("lose")
+			if hud != null:
+				hud.show_toast(tr("elevator.cannot_leave_early"))
+		)
+		add_child(lock_btn)
 
 func _on_sketchy_delivered(_delivered: Array) -> void:
 	GameState.purchased_for_elevator.clear()
@@ -200,6 +243,9 @@ func _refresh_floor_sign() -> void:
 	if _floor_sign != null:
 		if GameState.elevator_mode == "down":
 			_floor_sign.text = tr("elevator.returning_lobby")
+		elif GameState.elevator_mode == "switch":
+			var fc := Config.get_floor_config(GameState.floor_num)
+			_floor_sign.text = "%s %d — %s\n%s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"])), tr("elevator.switch_floor_sign")]
 		else:
 			var fc := Config.get_floor_config(GameState.floor_num)
 			_floor_sign.text = "%s %d — %s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]

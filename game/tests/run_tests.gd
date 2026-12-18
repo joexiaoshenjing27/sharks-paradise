@@ -211,6 +211,15 @@ func _test_game_state() -> void:
 	_assert(gs.phase == "elevator", "enter_elevator sets phase")
 	gs.enter_casino()
 	_assert(gs.phase == "casino" and gs.timer_running, "enter_casino sets phase and timer")
+	_assert(not gs.is_quota_met(), "Day 1 initial bank < quota so is_quota_met() is false")
+	gs.timer_remaining = 187.5
+	gs.enter_elevator_mode("switch")
+	_assert(gs.phase == "elevator" and gs.elevator_mode == "switch", "unmet quota enters elevator in switch mode")
+	gs.select_floor(2)
+	gs.enter_casino(true)
+	_assert(gs.phase == "casino" and gs.floor_num == 2 and absf(gs.timer_remaining - 187.5) < 0.01, "floor switch resumes casino without resetting timer")
+	gs.select_floor(1)
+	gs.enter_casino(false)
 
 	# Checksum stability + snapshot round-trip
 	var c1: String = gs.get_checksum()
