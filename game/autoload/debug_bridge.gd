@@ -252,6 +252,26 @@ func _dispatch_debug(args: Array) -> String:
 				hud.call("open_modal", str(parsed))
 				return JSON.stringify({"ok": true})
 			return JSON.stringify({"ok": false})
+		"save_slot":
+			var sid := str(d.get("slot", "1")) if not d.is_empty() else str(parsed)
+			var ok_sv := GameState.save_to_slot(sid)
+			return JSON.stringify({"ok": ok_sv, "slot": sid})
+		"load_slot":
+			var sid := str(d.get("slot", "1")) if not d.is_empty() else str(parsed)
+			var lres := GameState.load_from_slot(sid)
+			if bool(lres.get("ok", false)):
+				get_tree().change_scene_to_file(GameState.get_scene_path_for_phase(str(lres.get("phase", "lobby"))))
+			return JSON.stringify(lres)
+		"list_saves":
+			return JSON.stringify({"ok": true, "slots": SaveManager.list_slots()})
+		"set_player_name":
+			var nm := str(d.get("name", "")) if not d.is_empty() else str(parsed)
+			var final_nm := GameState.set_player_name_from_input(nm)
+			return JSON.stringify({"ok": true, "name": final_nm, "custom": GameState.has_custom_player_name})
+		"grant_item":
+			var iid := str(d.get("id", "taser")) if not d.is_empty() else str(parsed)
+			var entry := GameState.item_manager.grant_item(iid) if GameState.item_manager != null else {}
+			return JSON.stringify({"ok": not entry.is_empty(), "entry": entry})
 		"state":
 			var cur_scene := get_tree().current_scene
 			var pl_node := cur_scene.get("player") as PlayerController if cur_scene != null else null
@@ -262,6 +282,8 @@ func _dispatch_debug(args: Array) -> String:
 				"phase": GameState.phase,
 				"entranceMode": GameState.entrance_mode,
 				"elevatorMode": GameState.elevator_mode,
+				"playerName": GameState.local_player_name,
+				"hasCustomName": GameState.has_custom_player_name,
 				"day": GameState.day,
 				"floor": GameState.floor_num,
 				"daySeed": GameState.day_seed,

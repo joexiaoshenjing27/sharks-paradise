@@ -44,6 +44,8 @@ var _summary_title_lbl: Label
 var _summary_meta_lbl: Label
 var _summary_rows: VBoxContainer
 var _summary_next_btn: Button
+var _saves_rows: VBoxContainer
+var _saves_note_lbl: Label
 
 func _ready() -> void:
 	layer = 10
@@ -414,6 +416,7 @@ func _build_modals() -> void:
 	p.add_child(pt)
 	for pair in [
 		["menu.resume", func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)],
+		["menu.saves", func(): open_modal("saves")],
 		["menu.settings", func(): open_modal("settings")],
 		["menu.coop", func(): open_modal("coop")],
 		["menu.back_to_menu", func(): close_modal(); Net.leave_room(); GameState.phase = "main_menu"; get_tree().change_scene_to_file("res://scenes/main_menu.tscn")],
@@ -492,16 +495,18 @@ func _build_modals() -> void:
 	_coop_name_edit = LineEdit.new(); _coop_name_edit.placeholder_text = tr("menu.player_name"); _coop_name_edit.text = GameState.local_player_name; c.add_child(_coop_name_edit)
 	var b_host := Button.new(); b_host.text = tr("coop.create")
 	b_host.pressed.connect(func():
-		GameState.local_player_name = _coop_name_edit.text.strip_edges() if not _coop_name_edit.text.strip_edges().is_empty() else "Host"
-		Net.host_room(GameState.local_player_name)
+		var nm := GameState.set_player_name_from_input(_coop_name_edit.text)
+		_coop_name_edit.text = nm
+		Net.host_room(nm)
 	)
 	c.add_child(b_host)
 	var jrow := HBoxContainer.new(); jrow.add_theme_constant_override("separation", 8); c.add_child(jrow)
 	_coop_code_edit = LineEdit.new(); _coop_code_edit.placeholder_text = tr("menu.room_code"); _coop_code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL; jrow.add_child(_coop_code_edit)
 	var b_join := Button.new(); b_join.text = tr("coop.join")
 	b_join.pressed.connect(func():
-		GameState.local_player_name = _coop_name_edit.text.strip_edges() if not _coop_name_edit.text.strip_edges().is_empty() else "Guest"
-		Net.join_room(_coop_code_edit.text.strip_edges().to_upper(), GameState.local_player_name)
+		var nm := GameState.set_player_name_from_input(_coop_name_edit.text)
+		_coop_name_edit.text = nm
+		Net.join_room(_coop_code_edit.text.strip_edges().to_upper(), nm)
 	)
 	jrow.add_child(b_join)
 	_coop_room_lbl = Label.new(); _coop_room_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _coop_room_lbl.add_theme_color_override("font_color", ThemeBuilder.COL_YELLOW); c.add_child(_coop_room_lbl)
@@ -613,6 +618,13 @@ func _build_modals() -> void:
 	var b_mm := Button.new(); b_mm.text = tr("menu.back_to_menu")
 	b_mm.pressed.connect(func(): close_modal(); Net.leave_room(); GameState.phase = "main_menu"; get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
 	hl.add_child(b_mm)
+
+	# 8. Save / Load Slots Modal
+	var sv := _make_centered_modal("saves", Vector2(580, 400))
+	var svt := Label.new(); svt.text = tr("save.title"); svt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; svt.add_theme_font_size_override("font_size", 28); sv.add_child(svt)
+	_saves_note_lbl = Label.new(); _saves_note_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _saves_note_lbl.add_theme_color_override("font_color", ThemeBuilder.COL_YELLOW); _saves_note_lbl.visible = false; sv.add_child(_saves_note_lbl)
+	_saves_rows = VBoxContainer.new(); _saves_rows.add_theme_constant_override("separation", 10); sv.add_child(_saves_rows)
+	var sv_close := Button.new(); sv_close.text = tr("settings.close"); sv_close.pressed.connect(func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)); sv.add_child(sv_close)
 
 func _build_scoreboard() -> void:
 	_scoreboard_panel = PanelContainer.new()
@@ -742,12 +754,16 @@ func _refresh_modal_contents(mname: String) -> void:
 				_phone_desc_lbl.text = tr(str(GameState.challenge["desc_key"]))
 			_phone_accept_btn.visible = not GameState.phone_answered
 		"coop":
+			if _coop_name_edit != null:
+				_coop_name_edit.text = GameState.local_player_name
 			if not GameState.room_code.is_empty():
 				_coop_room_lbl.text = "%s: %s" % [tr("menu.room_code"), GameState.room_code]
 				_coop_copy_btn.visible = true
 			else:
 				_coop_room_lbl.text = ""
 				_coop_copy_btn.visible = false
+		"saves":
+			_refresh_saves_modal()
 		"summary":
 			var s: Dictionary = GameState.last_summary
 			var met := bool(s.get("met", false))
@@ -838,3 +854,82 @@ func _on_ready_state(ready_count: int, total: int, countdown: float) -> void:
 			_ready_lbl.text = "%s %d/%d" % [tr("hud.waiting_players"), ready_count, total]
 	else:
 		_ready_lbl.visible = false
+
+func _refresh_saves_modal() -> void:
+	if _saves_rows == null:
+		return
+	for c in _saves_rows.get_children():
+		c.queue_free()
+	var can_manage := GameState.is_authority()
+	if _saves_note_lbl != null:
+		_saves_note_lbl.visible = not can_manage
+		_saves_note_lbl.text = tr("save.host_only")
+	var slots := SaveManager.list_slots()
+	for entry in slots:
+		var sid: String = str(entry["slot_id"])
+		var exists: bool = bool(entry["exists"])
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		var slot_title := tr("save.slot_auto") if sid == "auto" else ("%s %s" % [tr("save.slot_manual"), sid])
+		var info_lbl := Label.new()
+		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.add_theme_font_size_override("font_size", 15)
+		if exists:
+			var sm: Dictionary = entry.get("summary", {})
+			var df := tr("save.day_floor") % [int(sm.get("day", 1)), int(sm.get("floor_num", 1))]
+			info_lbl.text = "[%s] %s | %s / %s | %d %s\n%s" % [
+				slot_title,
+				df,
+				MoneyFmt.format_compact(int(sm.get("bank", 0))),
+				MoneyFmt.format_compact(int(sm.get("quota", 0))),
+				int(sm.get("tickets", 0)),
+				tr("save.tickets_fmt"),
+				str(entry.get("saved_at", "")),
+			]
+		else:
+			info_lbl.text = "[%s] %s" % [slot_title, tr("save.empty")]
+			info_lbl.modulate = Color(1, 1, 1, 0.55)
+		hb.add_child(info_lbl)
+		if sid != "auto":
+			var b_save := Button.new()
+			b_save.text = tr("save.btn_save")
+			b_save.disabled = not can_manage
+			b_save.custom_minimum_size = Vector2(72, 36)
+			b_save.pressed.connect(func():
+				Audio.play_sfx("btn_press")
+				if GameState.save_to_slot(sid):
+					show_toast(tr("save.saved_toast"))
+				else:
+					show_toast(tr("save.failed_toast"))
+				_refresh_saves_modal()
+			)
+			hb.add_child(b_save)
+		if exists:
+			var b_load := Button.new()
+			b_load.text = tr("save.btn_load")
+			b_load.disabled = not can_manage
+			b_load.custom_minimum_size = Vector2(72, 36)
+			b_load.pressed.connect(func():
+				Audio.play_sfx("btn_press")
+				var res := GameState.load_from_slot(sid)
+				if bool(res.get("ok", false)):
+					close_modal()
+					show_toast(tr("save.loaded_toast"))
+					if GameState.network_role == "host":
+						Net.sync_loaded_save_to_peers()
+					else:
+						get_tree().change_scene_to_file(GameState.get_scene_path_for_phase(str(res.get("phase", "lobby"))))
+			)
+			hb.add_child(b_load)
+			var b_del := Button.new()
+			b_del.text = tr("save.btn_delete")
+			b_del.disabled = not can_manage
+			b_del.custom_minimum_size = Vector2(72, 36)
+			b_del.pressed.connect(func():
+				Audio.play_sfx("key_click")
+				SaveManager.delete_slot(sid)
+				show_toast(tr("save.deleted_toast"))
+				_refresh_saves_modal()
+			)
+			hb.add_child(b_del)
+		_saves_rows.add_child(hb)

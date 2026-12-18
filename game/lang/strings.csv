@@ -415,3 +415,20 @@ pit.progress,In pit:,已跳入坑中：
 pit.no_escape,NO ESCAPE,无路可逃
 pit.intro_toast,You failed the quota! Everyone must jump into the pit to end the run.,未能完成今日目标！所有玩家跳入坑中后结束本局。
 pit.all_fallen_reset,ALL PLAYERS BURIED — RETURNING TO DAY 1...,全员入坑 — 游戏结束，正在返回第1天……
+player.default_prefix,Player,玩家
+menu.continue_save,CONTINUE / LOAD SAVE,继续游戏 / 读取存档
+menu.saves,SAVE / LOAD,存档 / 读档
+save.title,SAVE SLOTS,存档管理
+save.slot_auto,Auto Save,自动存档
+save.slot_manual,Slot,存档位
+save.empty,Empty Slot,空存档位
+save.btn_save,Save,保存
+save.btn_load,Load,读取
+save.btn_delete,Delete,删除
+save.saved_toast,Game saved!,存档成功！
+save.loaded_toast,Save loaded!,读档成功！
+save.deleted_toast,Save deleted.,已删除存档。
+save.failed_toast,Save failed!,存档失败！
+save.host_only,Only the Host can save or load the room progress.,仅房主可保存或读取房间进度。
+save.day_floor,Day %d · %dF,第 %d 天 · %d 层
+save.tickets_fmt,TKT,奖券

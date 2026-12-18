@@ -1453,3 +1453,11 @@ func rpc_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
 	if pid == GameState.local_peer_id:
 		return
 	remote_pose_received.emit(pid, pos, rot_y, p_phase)
+
+func sync_loaded_save_to_peers() -> void:
+	if not GameState.is_authority():
+		return
+	_active_rounds.clear()
+	_limo_seated.clear()
+	_pit_fallen.clear()
+	_switch_phase_for_all(GameState.phase)

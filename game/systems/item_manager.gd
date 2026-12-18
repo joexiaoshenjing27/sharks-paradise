@@ -517,3 +517,36 @@ static func _disable_shadows_recursive(node: Node) -> void:
 		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for ch in node.get_children():
 		_disable_shadows_recursive(ch)
+
+func to_save_dict() -> Dictionary:
+	var inv_out: Array = []
+	for it in inventory:
+		inv_out.append({"uid": str(it.get("uid", "")), "id": str(it.get("id", ""))})
+	return {
+		"inventory": inv_out,
+		"uid_counter": _uid_counter,
+		"taser_machines": taser_machines.duplicate(true),
+		"golden_chip_armed": golden_chip_armed,
+		"golden_chip_machine": golden_chip_machine,
+	}
+
+func from_save_dict(d: Dictionary) -> void:
+	reset_run()
+	_uid_counter = int(d.get("uid_counter", 0))
+	var inv_in = d.get("inventory", [])
+	if typeof(inv_in) == TYPE_ARRAY:
+		for entry in inv_in:
+			if typeof(entry) == TYPE_DICTIONARY:
+				var iid := str(entry.get("id", ""))
+				if ItemRegistry.has_item(iid):
+					var uid := str(entry.get("uid", ""))
+					if uid.is_empty():
+						_uid_counter += 1
+						uid = "it_%d_%s" % [_uid_counter, iid]
+					inventory.append({"uid": uid, "id": iid})
+	var tm = d.get("taser_machines", {})
+	if typeof(tm) == TYPE_DICTIONARY:
+		taser_machines = (tm as Dictionary).duplicate(true)
+	golden_chip_armed = bool(d.get("golden_chip_armed", false))
+	golden_chip_machine = str(d.get("golden_chip_machine", ""))
+	inventory_changed.emit()

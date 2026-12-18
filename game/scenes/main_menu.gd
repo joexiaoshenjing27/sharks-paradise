@@ -7,9 +7,14 @@ var _code_edit: LineEdit
 var _status_lbl: Label
 var _title_lbl: Label
 var _btn_solo: Button
+var _btn_continue: Button
 var _btn_host: Button
 var _btn_join: Button
 var _btn_lang: Button
+var _saves_overlay: CenterContainer
+var _saves_rows: VBoxContainer
+var _saves_title_lbl: Label
+var _saves_close_btn: Button
 
 func _ready() -> void:
 	GameState.phase = "main_menu"
@@ -123,7 +128,15 @@ func _build_menu_ui() -> void:
 	_name_edit = LineEdit.new()
 	_name_edit.text = GameState.local_player_name
 	_name_edit.custom_minimum_size = Vector2(0, 44)
+	_name_edit.text_submitted.connect(func(txt: String): _name_edit.text = GameState.set_player_name_from_input(txt))
 	vb.add_child(_name_edit)
+
+	_btn_continue = Button.new()
+	_btn_continue.custom_minimum_size = Vector2(0, 50)
+	_btn_continue.add_theme_stylebox_override("normal", ThemeBuilder.make_box(Color("#1B4332"), ThemeBuilder.COL_GREEN, 2, 10, 8))
+	_btn_continue.pressed.connect(_on_open_saves)
+	_btn_continue.visible = SaveManager.has_any_save()
+	vb.add_child(_btn_continue)
 
 	_btn_solo = Button.new()
 	_btn_solo.custom_minimum_size = Vector2(0, 54)
@@ -163,20 +176,129 @@ func _build_menu_ui() -> void:
 		_btn_join.disabled = true
 		_status_lbl.text = tr("coop.web_only")
 
+	# Load Save modal overlay
+	_saves_overlay = CenterContainer.new()
+	_saves_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_saves_overlay.visible = false
+	root.add_child(_saves_overlay)
+
+	var sp := PanelContainer.new()
+	sp.custom_minimum_size = Vector2(560, 380)
+	_saves_overlay.add_child(sp)
+	var svb := VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 12)
+	sp.add_child(svb)
+
+	_saves_title_lbl = Label.new()
+	_saves_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_saves_title_lbl.add_theme_font_size_override("font_size", 28)
+	svb.add_child(_saves_title_lbl)
+
+	_saves_rows = VBoxContainer.new()
+	_saves_rows.add_theme_constant_override("separation", 10)
+	svb.add_child(_saves_rows)
+
+	_saves_close_btn = Button.new()
+	_saves_close_btn.custom_minimum_size = Vector2(0, 42)
+	_saves_close_btn.pressed.connect(func(): _saves_overlay.visible = false)
+	svb.add_child(_saves_close_btn)
+
 func _retranslate(_loc: String) -> void:
+	if not GameState.has_custom_player_name:
+		var digits := ""
+		for i in range(GameState.local_player_name.length()):
+			var ch := GameState.local_player_name.substr(i, 1)
+			if ch >= "0" and ch <= "9":
+				digits += ch
+		if not digits.is_empty():
+			var updated := "%s%s" % [tr("player.default_prefix"), digits]
+			GameState.local_player_name = updated
+			GameState._auto_player_name = updated
+			if _name_edit != null:
+				_name_edit.text = updated
 	_title_lbl.text = tr("app.title")
 	_name_edit.placeholder_text = tr("menu.player_name")
 	_code_edit.placeholder_text = tr("menu.room_code")
+	_btn_continue.text = tr("menu.continue_save")
 	_btn_solo.text = tr("menu.solo")
 	_btn_host.text = tr("menu.host")
 	_btn_join.text = tr("menu.join")
 	_btn_lang.text = "%s: %s" % [tr("menu.language"), "简体中文" if I18n.current_locale == "zh_CN" else "English"]
+	if _saves_title_lbl != null:
+		_saves_title_lbl.text = tr("save.title")
+	if _saves_close_btn != null:
+		_saves_close_btn.text = tr("settings.close")
+	if _saves_overlay != null and _saves_overlay.visible:
+		_refresh_save_rows()
 	if not OS.has_feature("web"):
 		_status_lbl.text = tr("coop.web_only")
 
 func _get_clean_name() -> String:
-	var n := _name_edit.text.strip_edges()
-	return n if not n.is_empty() else "Player"
+	var n := GameState.set_player_name_from_input(_name_edit.text)
+	_name_edit.text = n
+	return n
+
+func _on_open_saves() -> void:
+	Audio.play_sfx("btn_press")
+	_refresh_save_rows()
+	_saves_overlay.visible = true
+
+func _refresh_save_rows() -> void:
+	for c in _saves_rows.get_children():
+		c.queue_free()
+	var slots := SaveManager.list_slots()
+	for entry in slots:
+		var sid: String = str(entry["slot_id"])
+		var exists: bool = bool(entry["exists"])
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		var slot_title := tr("save.slot_auto") if sid == "auto" else ("%s %s" % [tr("save.slot_manual"), sid])
+		var info_lbl := Label.new()
+		info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_lbl.add_theme_font_size_override("font_size", 16)
+		if exists:
+			var sm: Dictionary = entry.get("summary", {})
+			var df := tr("save.day_floor") % [int(sm.get("day", 1)), int(sm.get("floor_num", 1))]
+			info_lbl.text = "[%s] %s | %s / %s | %d %s\n%s" % [
+				slot_title,
+				df,
+				MoneyFmt.format_compact(int(sm.get("bank", 0))),
+				MoneyFmt.format_compact(int(sm.get("quota", 0))),
+				int(sm.get("tickets", 0)),
+				tr("save.tickets_fmt"),
+				str(entry.get("saved_at", "")),
+			]
+		else:
+			info_lbl.text = "[%s] %s" % [slot_title, tr("save.empty")]
+			info_lbl.modulate = Color(1, 1, 1, 0.55)
+		hb.add_child(info_lbl)
+		if exists:
+			var b_load := Button.new()
+			b_load.text = tr("save.btn_load")
+			b_load.custom_minimum_size = Vector2(76, 38)
+			b_load.pressed.connect(func(): _on_load_slot(sid))
+			hb.add_child(b_load)
+			var b_del := Button.new()
+			b_del.text = tr("save.btn_delete")
+			b_del.custom_minimum_size = Vector2(76, 38)
+			b_del.pressed.connect(func():
+				Audio.play_sfx("key_click")
+				SaveManager.delete_slot(sid)
+				_btn_continue.visible = SaveManager.has_any_save()
+				_refresh_save_rows()
+			)
+			hb.add_child(b_del)
+		_saves_rows.add_child(hb)
+
+func _on_load_slot(slot_id: String) -> void:
+	Audio.play_sfx("btn_press")
+	_get_clean_name()
+	GameState.network_role = "solo"
+	GameState.room_code = ""
+	var res := GameState.load_from_slot(slot_id)
+	if bool(res.get("ok", false)):
+		_saves_overlay.visible = false
+		get_tree().change_scene_to_file(GameState.get_scene_path_for_phase(str(res.get("phase", "lobby"))))
 
 func _on_solo() -> void:
 	Audio.play_sfx("btn_press")

@@ -10,7 +10,9 @@ signal timer_expired
 # Authority mode: true when solo/offline or host; false when guest
 var network_role: String = "solo" # "solo" | "host" | "guest"
 var local_peer_id: int = 1
-var local_player_name: String = "Player"
+var local_player_name: String = ""
+var has_custom_player_name: bool = false
+var _auto_player_name: String = ""
 var local_color_hex: String = "#EFA3B4"
 var local_hat: String = "none"
 var local_outfit: String = "none"
@@ -60,7 +62,34 @@ var _games_played_today: Dictionary = {}
 
 func _ready() -> void:
 	rules = Config.DEFAULT_RULES.duplicate(true)
+	_init_player_name()
 	ensure_subsystems()
+
+func _init_player_name() -> void:
+	var saved := SaveManager.load_custom_player_name()
+	if not saved.is_empty():
+		local_player_name = saved
+		has_custom_player_name = true
+	else:
+		_auto_player_name = SaveManager.generate_random_player_name(tr("player.default_prefix"))
+		local_player_name = _auto_player_name
+		has_custom_player_name = false
+
+func set_player_name_from_input(raw_name: String) -> String:
+	var clean := raw_name.strip_edges()
+	if clean.length() > 24:
+		clean = clean.left(24)
+	if clean.is_empty():
+		if _auto_player_name.is_empty():
+			_auto_player_name = SaveManager.generate_random_player_name(tr("player.default_prefix"))
+		local_player_name = _auto_player_name
+		has_custom_player_name = false
+		return local_player_name
+	local_player_name = clean
+	if has_custom_player_name or clean != _auto_player_name:
+		has_custom_player_name = true
+		SaveManager.save_custom_player_name(clean)
+	return local_player_name
 
 func ensure_subsystems() -> void:
 	if body_effects == null:
@@ -96,11 +125,14 @@ func get_local_appearance() -> Dictionary:
 		"body_parts": body_effects.to_dict() if body_effects != null else {"eye": true, "mouth": true, "body": true},
 	}
 
-func start_new_run(player_name: String = "Player", custom_rules: Dictionary = {}) -> void:
+func start_new_run(player_name: String = "", custom_rules: Dictionary = {}) -> void:
 	if not assert_authority("start_new_run"):
 		return
 	ensure_subsystems()
-	local_player_name = player_name if not player_name.is_empty() else "Player"
+	if not player_name.strip_edges().is_empty():
+		local_player_name = player_name.strip_edges()
+	elif local_player_name.is_empty():
+		_init_player_name()
 	rules = Config.DEFAULT_RULES.duplicate(true)
 	for k in custom_rules.keys():
 		rules[k] = custom_rules[k]
@@ -142,6 +174,7 @@ func start_new_run(player_name: String = "Player", custom_rules: Dictionary = {}
 	phase = "lobby"
 	phase_changed.emit(phase)
 	state_changed.emit()
+	auto_save()
 
 func answer_phone() -> bool:
 	if not assert_authority("answer_phone"):
@@ -150,6 +183,7 @@ func answer_phone() -> bool:
 		return false
 	phone_answered = true
 	state_changed.emit()
+	auto_save()
 	return true
 
 func reroll_challenge() -> bool:
@@ -222,6 +256,7 @@ func enter_casino() -> void:
 	phase = "casino"
 	phase_changed.emit(phase)
 	state_changed.emit()
+	auto_save()
 
 func jump_to_floor(target_floor: int) -> void:
 	if not assert_authority("jump_to_floor"):
@@ -433,6 +468,8 @@ func settle_day(reason: String = "timer") -> Dictionary:
 	phase = "summary" if met else "punishment"
 	phase_changed.emit(phase)
 	state_changed.emit()
+	if met:
+		auto_save()
 	return last_summary
 
 func advance_next_day() -> void:
@@ -471,6 +508,7 @@ func advance_next_day() -> void:
 	phase = "lobby"
 	phase_changed.emit(phase)
 	state_changed.emit()
+	auto_save()
 
 func compute_checksum() -> Dictionary:
 	var t_round: int = int(round(timer_remaining))
@@ -669,3 +707,100 @@ func _reset_daily_player_stats() -> void:
 		st["day_won"] = 0
 		st["day_net"] = 0
 		player_stats[pid] = st
+
+# ── Persistent Save / Load ───────────────────────────────────────────────────
+
+func save_to_slot(slot_id: String = "1") -> bool:
+	if not is_authority():
+		return false
+	if phase == "main_menu":
+		return false
+	ensure_subsystems()
+	var safe_phase := phase
+	if safe_phase == "summary" or safe_phase == "punishment" or safe_phase == "burial_pit":
+		safe_phase = "lobby"
+	var snap := to_snapshot()
+	snap["phase"] = safe_phase
+	# Ensure saved machines are never stuck in PLAYING on reload
+	if snap.has("machines") and typeof(snap["machines"]) == TYPE_DICTIONARY:
+		var ms: Dictionary = snap["machines"]
+		for mid in ms.keys():
+			if typeof(ms[mid]) == TYPE_DICTIONARY:
+				ms[mid]["round_state"] = "IDLE"
+	var payload := {
+		"summary": {
+			"day": day,
+			"floor_num": floor_num,
+			"bank": bank,
+			"quota": quota,
+			"tickets": tickets,
+			"phase": safe_phase,
+			"player_name": local_player_name,
+		},
+		"snapshot": snap,
+		"inventory": item_manager.to_save_dict() if item_manager != null else {},
+		"body_parts": body_effects.to_dict() if body_effects != null else {"eye": true, "mouth": true, "body": true},
+		"appearance": {
+			"color": local_color_hex,
+			"hat": local_hat,
+			"outfit": local_outfit,
+			"accessory": local_accessory,
+			"neck_accessory": local_neck_accessory,
+		},
+	}
+	return SaveManager.save_slot(slot_id, payload)
+
+func auto_save() -> bool:
+	if not is_authority():
+		return false
+	if phase in ["main_menu", "burial_pit", "punishment"]:
+		return false
+	return save_to_slot("auto")
+
+func load_from_slot(slot_id: String) -> Dictionary:
+	if not assert_authority("load_from_slot"):
+		return {"ok": false}
+	var data := SaveManager.load_slot(slot_id)
+	if data.is_empty() or not data.has("snapshot"):
+		return {"ok": false}
+	ensure_subsystems()
+	var snap: Dictionary = data["snapshot"]
+	apply_snapshot(snap)
+	# Reset any mid-round machine locks safely
+	for mid in machines.keys():
+		if typeof(machines[mid]) == TYPE_DICTIONARY:
+			machines[mid]["round_state"] = "IDLE"
+	if data.has("body_parts") and typeof(data["body_parts"]) == TYPE_DICTIONARY and body_effects != null:
+		body_effects.from_dict(data["body_parts"])
+	if data.has("inventory") and typeof(data["inventory"]) == TYPE_DICTIONARY and item_manager != null:
+		item_manager.configure(day_seed, body_effects, null)
+		item_manager.from_save_dict(data["inventory"])
+	if data.has("appearance") and typeof(data["appearance"]) == TYPE_DICTIONARY:
+		var ap: Dictionary = data["appearance"]
+		local_color_hex = str(ap.get("color", local_color_hex))
+		local_hat = str(ap.get("hat", local_hat))
+		local_outfit = str(ap.get("outfit", local_outfit))
+		local_accessory = str(ap.get("accessory", local_accessory))
+		local_neck_accessory = str(ap.get("neck_accessory", local_neck_accessory))
+		appearance_changed.emit()
+	if phase == "main_menu" or phase == "summary" or phase == "punishment" or phase == "burial_pit":
+		phase = "lobby"
+	_ensure_player_stats(str(local_peer_id), local_player_name)
+	state_changed.emit()
+	phase_changed.emit(phase)
+	return {"ok": true, "phase": phase}
+
+static func get_scene_path_for_phase(p: String) -> String:
+	match p:
+		"casino_entrance":
+			return "res://scenes/casino_entrance.tscn"
+		"elevator":
+			return "res://scenes/elevator.tscn"
+		"casino":
+			return "res://scenes/casino_floor.tscn"
+		"day13":
+			return "res://scenes/day13_penthouse.tscn"
+		"burial_pit":
+			return "res://scenes/burial_pit.tscn"
+		_:
+			return "res://scenes/lobby.tscn"
