@@ -24,6 +24,12 @@ const CAMPAIGN := {
 	"final_day": 13,
 	"final_debt": 14000000,
 	"endless_growth_mult": 2.2,
+	"daily_growth_rates": [
+		1.25, 1.35, 1.45,
+		1.55, 1.65, 1.75,
+		1.85, 1.95, 2.05,
+		2.15, 2.25, 2.40,
+	],
 	"base_quotas": [
 		1200, 1600, 2400,
 		4100, 7800, 16000,

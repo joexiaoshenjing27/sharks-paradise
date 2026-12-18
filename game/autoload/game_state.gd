@@ -144,7 +144,7 @@ func start_new_run(player_name: String = "", custom_rules: Dictionary = {}) -> v
 	bank = int(rules["starting_money"])
 	day_start_bank = bank
 	tickets = int(rules["starting_tickets"])
-	quota = _compute_quota_for_day(day, 0)
+	quota = _compute_quota_for_day(day, bank)
 	day_seed = SeededRNG.generate_day_seed(day)
 	timer_remaining = float(rules["timer_seconds"])
 	timer_running = false
@@ -264,12 +264,12 @@ func jump_to_floor(target_floor: int) -> void:
 	var fl := FloorThemes.clamp_floor(target_floor)
 	floor_num = fl
 	day = (fl - 1) * int(Config.CAMPAIGN["days_per_floor"]) + 1
-	quota = _compute_quota_for_day(day, 0)
 	day_seed = SeededRNG.generate_day_seed(day)
 	var fc := Config.get_floor_config(floor_num)
 	var min_b := int(fc["min_bet"])
 	if bank < min_b * 4:
 		bank = min_b * 10
+	quota = _compute_quota_for_day(day, bank)
 	enter_casino()
 
 func jump_to_day13() -> void:
@@ -486,7 +486,7 @@ func advance_next_day() -> void:
 		return
 
 	floor_num = FloorThemes.day_to_floor(day)
-	quota = _compute_quota_for_day(day, carry_excess)
+	quota = _compute_quota_for_day(day, bank)
 	day_seed = SeededRNG.generate_day_seed(day)
 	phone_answered = false
 	challenge_rerolls = 0
@@ -632,18 +632,28 @@ func _on_item_golden_chip_changed(mid: String, armed: bool) -> void:
 		machine_state_changed.emit(mid, m)
 	state_changed.emit()
 
-func _compute_quota_for_day(day_num: int, carry_excess: int) -> int:
-	var quotas: Array = Config.CAMPAIGN["base_quotas"]
-	var base_q: float = 0.0
-	if day_num <= quotas.size():
-		base_q = float(quotas[maxi(0, day_num - 1)])
+func _compute_quota_for_day(day_num: int, prev_bank: int) -> int:
+	# Dynamic quota strictly based on the player's previous day ending balance (never fixed)
+	var base_bank: int = maxi(prev_bank, int(rules.get("starting_money", 1000)))
+	var rates: Array = Config.CAMPAIGN.get("daily_growth_rates", [1.25, 1.35, 1.45, 1.55, 1.65, 1.75])
+	var rate: float = 1.25
+	if day_num <= rates.size():
+		rate = float(rates[maxi(0, day_num - 1)])
 	else:
-		var last_q := float(quotas[quotas.size() - 1])
-		base_q = last_q * pow(float(Config.CAMPAIGN["endless_growth_mult"]), float(day_num - quotas.size()))
+		rate = minf(3.0, float(rates[rates.size() - 1]) + float(day_num - rates.size()) * 0.15)
 	var diff_key: String = str(rules.get("difficulty", "normal"))
 	var diff_mult: float = float(Config.DIFFICULTIES.get(diff_key, {"quota_growth_mult": 1.0})["quota_growth_mult"])
-	var carry: float = float(carry_excess) * float(Config.CAMPAIGN["excess_carry_factor"])
-	return int(round(base_q * diff_mult + carry))
+	var eff_rate: float = maxf(1.12, 1.0 + (rate - 1.0) * diff_mult)
+	var raw: float = float(base_bank) * eff_rate
+	var step: int = 50
+	if raw >= 1000000.0:
+		step = 50000
+	elif raw >= 100000.0:
+		step = 5000
+	elif raw >= 10000.0:
+		step = 500
+	var rounded: int = int(ceil(raw / float(step))) * step
+	return maxi(base_bank + step, rounded)
 
 func _roll_daily_challenge() -> void:
 	var rng := SeededRNG.new("%s::challenge::%d" % [day_seed, challenge_rerolls])

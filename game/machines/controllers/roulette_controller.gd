@@ -9,7 +9,11 @@ var _floor_num: int = 1
 var _rotor: Node3D
 var _ball_pivot: Node3D
 var _ball: Node3D
+var _ball_halo: MeshInstance3D
 var _dolly: Node3D
+var _result_lbl: Label3D
+var _pocket_angles: Array[float] = []
+var _pocket_radius: float = 0.335
 var _spot_nodes: Dictionary = {}
 var _spot_chips: Dictionary = {}
 var _spot_labels: Array[Dictionary] = []
@@ -39,21 +43,82 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 	if _dolly != null:
 		_dolly_home = _dolly.position
 
-	# Wire outside & zero spots
+	# Build 37 pocket number labels on Rotor & capture exact Godot-space pocket angles
+	_pocket_angles.clear()
+	if _rotor != null:
+		for i in range(RouletteLogic.ROULETTE_WHEEL.size()):
+			var pa := _rotor.find_child("PocketAnchor_%d" % i, true, false) as Node3D
+			if pa != null:
+				var lp := pa.position
+				_pocket_radius = maxf(0.20, Vector2(lp.x, lp.z).length())
+				# Ball at (+R, 0, 0) rotated around +Y by theta lands at (R*cos(theta), 0, -R*sin(theta))
+				_pocket_angles.append(atan2(-lp.z, lp.x))
+				var plbl := Label3D.new()
+				plbl.font = UiFonts.main_font()
+				plbl.font_size = 24
+				plbl.pixel_size = 0.0012
+				plbl.text = str(RouletteLogic.ROULETTE_WHEEL[i])
+				plbl.modulate = Color("#FFFDF7")
+				plbl.outline_size = 3
+				plbl.outline_modulate = Color("#0F0C18")
+				plbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				plbl.visibility_range_end = 8.5
+				plbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+				plbl.position = Vector3(0.0, 0.008, 0.0)
+				pa.add_child(plbl)
+			else:
+				_pocket_angles.append(RouletteLogic.pocket_local_angle(i))
+
+	# Glowing halo ring on Ball so players immediately spot where it landed
+	if _ball != null:
+		_ball_halo = MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.032
+		torus.outer_radius = 0.048
+		torus.rings = 16
+		torus.ring_segments = 6
+		_ball_halo.mesh = torus
+		var hmat := StandardMaterial3D.new()
+		hmat.albedo_color = Color("#FFE047")
+		hmat.emission_enabled = true
+		hmat.emission = Color("#FFE047")
+		hmat.emission_energy_multiplier = 2.2
+		hmat.roughness = 0.25
+		_ball_halo.material_override = hmat
+		_ball_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ball_halo.visible = false
+		_ball.add_child(_ball_halo)
+
+	# Large result display board directly above the wheel
+	var res_anch := _model.find_child("ResultAnchor", true, false) as Node3D
+	if res_anch != null:
+		_result_lbl = Label3D.new()
+		_result_lbl.font = UiFonts.main_font()
+		_result_lbl.font_size = 48
+		_result_lbl.pixel_size = 0.0028
+		_result_lbl.modulate = Color("#FFD23F")
+		_result_lbl.outline_size = 6
+		_result_lbl.outline_modulate = Color("#0F0C18")
+		_result_lbl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_result_lbl.visibility_range_end = 14.0
+		_result_lbl.text = tr("roulette.ready")
+		res_anch.add_child(_result_lbl)
+
+	# Wire outside & zero spots (slightly wider to match roomier 32-deg tilted desk)
 	var outside_specs: Array = [
-		["Choice_zero", "num:0", "roulette.zero", Vector3(0.072, 0.008, 0.30)],
-		["Choice_red", "red", "roulette.red", Vector3(0.13, 0.008, 0.13)],
-		["Choice_black", "black", "roulette.black", Vector3(0.13, 0.008, 0.13)],
-		["Choice_even", "even", "roulette.even", Vector3(0.13, 0.008, 0.13)],
-		["Choice_odd", "odd", "roulette.odd", Vector3(0.13, 0.008, 0.13)],
-		["Choice_low", "low", "roulette.low", Vector3(0.13, 0.008, 0.13)],
-		["Choice_high", "high", "roulette.high", Vector3(0.13, 0.008, 0.13)],
-		["Choice_dozen1", "dozen1", "roulette.dozen1", Vector3(0.26, 0.008, 0.10)],
-		["Choice_dozen2", "dozen2", "roulette.dozen2", Vector3(0.26, 0.008, 0.10)],
-		["Choice_dozen3", "dozen3", "roulette.dozen3", Vector3(0.26, 0.008, 0.10)],
-		["Choice_col1", "col1", "roulette.col1", Vector3(0.072, 0.008, 0.09)],
-		["Choice_col2", "col2", "roulette.col2", Vector3(0.072, 0.008, 0.09)],
-		["Choice_col3", "col3", "roulette.col3", Vector3(0.072, 0.008, 0.09)],
+		["Choice_zero", "num:0", "roulette.zero", Vector3(0.076, 0.008, 0.34)],
+		["Choice_red", "red", "roulette.red", Vector3(0.15, 0.008, 0.13)],
+		["Choice_black", "black", "roulette.black", Vector3(0.15, 0.008, 0.13)],
+		["Choice_even", "even", "roulette.even", Vector3(0.15, 0.008, 0.13)],
+		["Choice_odd", "odd", "roulette.odd", Vector3(0.15, 0.008, 0.13)],
+		["Choice_low", "low", "roulette.low", Vector3(0.15, 0.008, 0.13)],
+		["Choice_high", "high", "roulette.high", Vector3(0.15, 0.008, 0.13)],
+		["Choice_dozen1", "dozen1", "roulette.dozen1", Vector3(0.30, 0.008, 0.11)],
+		["Choice_dozen2", "dozen2", "roulette.dozen2", Vector3(0.30, 0.008, 0.11)],
+		["Choice_dozen3", "dozen3", "roulette.dozen3", Vector3(0.30, 0.008, 0.11)],
+		["Choice_col1", "col1", "roulette.col1", Vector3(0.076, 0.008, 0.10)],
+		["Choice_col2", "col2", "roulette.col2", Vector3(0.076, 0.008, 0.10)],
+		["Choice_col3", "col3", "roulette.col3", Vector3(0.076, 0.008, 0.10)],
 	]
 	for spec in outside_specs:
 		var node := _model.find_child(str(spec[0]), true, false) as Node3D
@@ -73,7 +138,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 		if node != null:
 			var spot_id := "num:%d" % num
 			_spot_nodes[spot_id] = node
-			_attach_choice_proxy(node, Vector3(0.062, 0.008, 0.090), "", str(num), func(_p): _toggle_spot(spot_id))
+			_attach_choice_proxy(node, Vector3(0.072, 0.008, 0.105), "", str(num), func(_p): _toggle_spot(spot_id))
 			var lbl := _make_felt_label(str(num), 20, 0.0010, 6.5)
 			node.add_child(lbl)
 
@@ -183,6 +248,11 @@ func apply_choice_visual(choice: Variant) -> void:
 		node.add_child(mi)
 		_spot_chips[spot_id] = mi
 
+func _pocket_angle_for(idx: int) -> float:
+	if idx >= 0 and idx < _pocket_angles.size():
+		return _pocket_angles[idx]
+	return RouletteLogic.pocket_local_angle(idx)
+
 func on_round_start(round_data: Dictionary) -> void:
 	_animating = true
 	_anim_t = 0.0
@@ -191,10 +261,15 @@ func on_round_start(round_data: Dictionary) -> void:
 	_start_rotor_y = _rotor.rotation.y if _rotor != null else 0.0
 	_target_rotor_y = _start_rotor_y + TAU * 3.5
 	_start_ball_y = _ball_pivot.rotation.y if _ball_pivot != null else 0.0
-	# Ball orbits opposite direction then locks into exact pocket angle on rotor
-	var pocket_ang := RouletteLogic.pocket_local_angle(_target_pocket)
+	# Ball orbits opposite direction then locks into the exact PocketAnchor angle on Rotor
+	var pocket_ang := _pocket_angle_for(_target_pocket)
 	var final_world_ang := _target_rotor_y + pocket_ang
 	_target_ball_y = final_world_ang - TAU * 6.0
+	if _ball_halo != null:
+		_ball_halo.visible = false
+	if _result_lbl != null:
+		_result_lbl.text = tr("roulette.spinning")
+		_result_lbl.modulate = Color("#FFD23F")
 	if _dolly != null:
 		_dolly.position = _dolly_home
 
@@ -208,10 +283,16 @@ func on_round_end(end_data: Dictionary) -> void:
 	if _rotor != null:
 		_rotor.rotation.y = _target_rotor_y
 	if _ball_pivot != null:
-		_ball_pivot.rotation.y = _target_rotor_y + RouletteLogic.pocket_local_angle(_target_pocket)
+		_ball_pivot.rotation.y = _target_rotor_y + _pocket_angle_for(_target_pocket)
 	if _ball != null:
-		_ball.position = Vector3(0.275, 0.0, 0.0)
-	# Move glass dolly onto winning number spot
+		_ball.position = Vector3(_pocket_radius, -0.005, 0.0)
+	if _ball_halo != null:
+		_ball_halo.visible = true
+	if _result_lbl != null:
+		var col_key := "roulette.zero" if _target_number == 0 else ("roulette.red" if RouletteLogic.ROULETTE_RED.has(_target_number) else "roulette.black")
+		_result_lbl.text = "%d  %s" % [_target_number, tr(col_key)]
+		_result_lbl.modulate = Color("#3EE06B") if _target_number == 0 else (Color("#FF5252") if RouletteLogic.ROULETTE_RED.has(_target_number) else Color("#E2E8F0"))
+	# Move glass dolly onto winning number spot on the tilted BetBoard
 	if _dolly != null:
 		var win_key := "num:%d" % _target_number
 		var spot: Node3D = _spot_nodes.get(win_key, null)
@@ -222,8 +303,15 @@ func tick(delta: float, is_active: bool, dist_to_player: float) -> void:
 	if not _animating:
 		if not is_active and dist_to_player > 16.0:
 			return
+		# Keep ball locked with rotor as it gently idles
 		if _rotor != null:
-			_rotor.rotation.y += delta * 0.22
+			var step_y := delta * 0.22
+			_rotor.rotation.y += step_y
+			if _ball_pivot != null:
+				_ball_pivot.rotation.y += step_y
+		if _ball_halo != null and _ball_halo.visible:
+			var s := 1.0 + sin(Time.get_ticks_msec() * 0.008) * 0.16
+			_ball_halo.scale = Vector3(s, 1.0, s)
 		return
 
 	_anim_t += delta
@@ -234,13 +322,14 @@ func tick(delta: float, is_active: bool, dist_to_player: float) -> void:
 	if _ball_pivot != null:
 		_ball_pivot.rotation.y = lerpf(_start_ball_y, _target_ball_y, ease_u)
 	if _ball != null:
-		# Outer track (0.37) for first 55%, then drop across deflectors to pocket (0.275) with tiny bounce
-		var rad := 0.37
-		var by := 0.035
-		if u > 0.55:
-			var du := clampf((u - 0.55) / 0.35, 0.0, 1.0)
-			rad = lerpf(0.37, 0.275, du)
-			by = lerpf(0.035, 0.0, du) + absf(sin(du * PI * 3.0)) * 0.018 * (1.0 - du)
+		# Outer track (0.44) for first 52%, then drop across deflectors directly into pocket (_pocket_radius) with crisp bounce
+		var outer_r := 0.44
+		var rad := outer_r
+		var by := 0.036
+		if u > 0.52:
+			var du := clampf((u - 0.52) / 0.38, 0.0, 1.0)
+			rad = lerpf(outer_r, _pocket_radius, du)
+			by = lerpf(0.036, -0.005, du) + absf(sin(du * PI * 3.0)) * 0.022 * (1.0 - du)
 		_ball.position = Vector3(rad, by, 0.0)
 
 func refresh_language() -> void:

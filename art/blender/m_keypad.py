@@ -25,17 +25,17 @@ def build_keypad(out_dir: str):
 
     root = create_empty("KeypadRoot")
 
-    # Pedestal post + base plate (static joined)
+    # Pedestal post + base plate (static joined) — lowered to comfortable eye height (0.86m)
     base_parts = [
         cylinder("BasePlate", radius=0.16, depth=0.035, vertices=12, loc=(0, 0, 0.018), bevel=0.008, material=m_post),
-        rounded_box("Post", size=(0.08, 0.08, 0.88), loc=(0, 0.03, 0.45), bevel_ratio=0.12, segments=1, material=m_post),
+        rounded_box("Post", size=(0.08, 0.08, 0.72), loc=(0, 0.03, 0.37), bevel_ratio=0.12, segments=1, material=m_post),
     ]
     join_objects(base_parts, "Pedestal", parent=root)
 
     # Tilted console head (face normal points along -Y/+Z at ~32 deg)
     # In local head space: X=right, Y=up along face, Z=outward from face (wait: rotate X by +58 deg so +Z points toward -Y/+Z!)
     # Check: vector (0, 0, 1) rotated around +X by +58 deg -> (0, -sin(58), cos(58)) = (0, -0.848, +0.530) -> faces -Y (front) and tilted 32 deg up!
-    head = create_empty("Head", loc=(0, 0.0, 1.02), rot=(math.radians(58.0), 0.0, 0.0), parent=root)
+    head = create_empty("Head", loc=(0, 0.0, 0.86), rot=(math.radians(58.0), 0.0, 0.0), parent=root)
 
     # Main terminal casing
     w_total = 0.70
@@ -110,11 +110,11 @@ def build_bet_button(out_dir: str):
     root = create_empty("BetButtonRoot")
     static_parts = [
         cylinder("Base", radius=0.13, depth=0.03, vertices=12, loc=(0, 0, 0.015), bevel=0.006, material=m_post),
-        rounded_box("Post", size=(0.07, 0.07, 0.86), loc=(0, 0, 0.44), bevel_ratio=0.14, segments=1, material=m_post),
+        rounded_box("Post", size=(0.07, 0.07, 0.70), loc=(0, 0, 0.36), bevel_ratio=0.14, segments=1, material=m_post),
     ]
     join_objects(static_parts, "Stand", parent=root)
 
-    head = create_empty("Head", loc=(0, 0, 0.95), rot=(math.radians(52.0), 0.0, 0.0), parent=root)
+    head = create_empty("Head", loc=(0, 0, 0.80), rot=(math.radians(52.0), 0.0, 0.0), parent=root)
     head_parts = [
         rounded_box("Housing", size=(0.32, 0.22, 0.07), loc=(0, 0, 0), bevel_ratio=0.09, segments=2, material=m_housing),
         rounded_box("Trim", size=(0.28, 0.18, 0.02), loc=(0, 0, 0.034), bevel_ratio=0.08, segments=1, material=m_trim),

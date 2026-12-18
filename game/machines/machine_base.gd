@@ -39,6 +39,25 @@ const CONTROLLER_MAP := {
 	"baccarat": "res://machines/controllers/baccarat_controller.gd",
 }
 
+const TABLE_HEIGHT_DROP := {
+	"roulette": 0.0, # Rebuilt with low 0.68m wheel + 0.78m tilted desk
+	"blackjack": 0.15,
+	"street_craps": 0.15,
+	"duck_race": 0.14,
+	"penguin_cross": 0.14,
+	"poker_1p": 0.14,
+	"baccarat": 0.15,
+	"keno": 0.14,
+	"mine_sweeper": 0.14,
+	"hilo": 0.14,
+	"slots": 0.10,
+	"wheel_of_fortune": 0.10,
+	"money_wheel": 0.10,
+	"plinko": 0.10,
+	"crash": 0.10,
+	"dragon_tower": 0.10,
+}
+
 var machine_id: String = ""
 var game_type: String = "roulette"
 var copy_index: int = 1
@@ -84,6 +103,13 @@ func _ready() -> void:
 
 	if _model == null:
 		return
+	var height_drop: float = float(TABLE_HEIGHT_DROP.get(game_type, 0.12))
+	if height_drop > 0.0:
+		_model.position.y = -height_drop
+		for anchor_name in ["KeypadAnchor", "BetButtonAnchor", "DealerAnchor"]:
+			var anch := _model.find_child(anchor_name, true, false) as Node3D
+			if anch != null:
+				anch.position.y += height_drop
 	_optimize_machine_perf(_model)
 	_build_cabinet_collider()
 

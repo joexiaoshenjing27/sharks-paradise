@@ -234,6 +234,10 @@ func _test_game_state() -> void:
 	_assert(bool(summary["met"]) == true and int(summary["bank_delta"]) == 600, "settle_day met quota")
 	gs.advance_next_day()
 	_assert(gs.day == 2 and gs.phase == "lobby", "advance_next_day increments day")
+	_assert(gs.quota > gs.bank and gs.quota == gs._compute_quota_for_day(2, gs.bank), "next day quota scales dynamically from previous day balance")
+	var q_low: int = gs._compute_quota_for_day(2, 1600)
+	var q_high: int = gs._compute_quota_for_day(2, 5000)
+	_assert(q_high > q_low * 2, "higher previous day balance yields proportionally higher next-day quota")
 	for mid in gs.machines.keys():
 		_assert(int(gs.machines[mid]["saved_bet"]) == 50, "new day resets saved_bet to min")
 		_assert(gs.machines[mid]["choice"] == null, "new day clears choice")

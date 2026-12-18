@@ -432,3 +432,5 @@ save.failed_toast,Save failed!,存档失败！
 save.host_only,Only the Host can save or load the room progress.,仅房主可保存或读取房间进度。
 save.day_floor,Day %d · %dF,第 %d 天 · %d 层
 save.tickets_fmt,TKT,奖券
+roulette.ready,READY,准备就绪
+roulette.spinning,SPINNING...,旋转中……
