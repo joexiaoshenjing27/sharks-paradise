@@ -429,13 +429,13 @@ func record_player_payout(player_id: String, player_name: String, payout: int) -
 	player_stats[player_id] = st
 	state_changed.emit()
 
-func check_daily_challenge_progress(game_type: String, wager: int, payout: int) -> void:
+func check_daily_challenge_progress(game_type: String, wager: int, payout: int, loss_avoided: bool = false) -> void:
 	if not is_authority() or challenge.is_empty() or bool(challenge.get("completed", false)):
 		return
 	var won := payout > wager
 	if won:
 		_win_streak += 1
-	elif payout < wager:
+	elif payout < wager and not loss_avoided:
 		_win_streak = 0
 	_games_played_today[game_type] = true
 

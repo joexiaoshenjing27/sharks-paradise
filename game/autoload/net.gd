@@ -1052,16 +1052,15 @@ func _settle_machine_round(machine_id: String, game_type: String, owner_id: int,
 	if not GameState.is_authority() or GameState.phase != "casino":
 		return
 	var final_payout := raw_payout
+	var loss_avoided := false
 	if GameState.item_manager != null:
 		var ppos := Vector3.ZERO
 		var cur := get_tree().current_scene
 		if cur != null and cur.get("player") != null:
 			ppos = (cur.get("player") as Node3D).global_position
-		var mod := GameState.item_manager.apply_bet_modifiers(wager, raw_payout, raw_payout > wager, ppos, machine_id)
+		var mod := GameState.item_manager.apply_bet_modifiers(wager, raw_payout, raw_payout > wager, ppos, machine_id, actual_deduct)
 		final_payout = int(mod.get("final_payout", raw_payout))
-		# If bet was free via Golden Chip, don't double-refund wager on a loss
-		if actual_deduct == 0 and raw_payout < wager:
-			final_payout = 0
+		loss_avoided = bool(mod.get("loss_avoided", false))
 		var t_drops := int(mod.get("ticket_drops", 0))
 		if t_drops > 0:
 			GameState.add_tickets(t_drops, "bonus_draw", pname)
@@ -1069,7 +1068,7 @@ func _settle_machine_round(machine_id: String, game_type: String, owner_id: int,
 	if final_payout > 0:
 		GameState.add_balance(final_payout, "payout", pname)
 	GameState.record_player_payout(str(owner_id), pname, final_payout)
-	GameState.check_daily_challenge_progress(game_type, wager, final_payout)
+	GameState.check_daily_challenge_progress(game_type, wager, final_payout, loss_avoided)
 	GameState.set_machine_round_state(machine_id, "IDLE")
 	_broadcast_bank(final_payout, "payout", pname)
 	var net_delta := final_payout - actual_deduct
@@ -1090,8 +1089,12 @@ func _auth_use_item(sender_id: int, item_id: String, ctx: Dictionary) -> Diction
 	if bool(res.get("ok", false)):
 		var bdelta := int(res.get("bank_delta", 0))
 		if bdelta != 0:
-			GameState.add_balance(bdelta, "item_" + item_id, _player_name_for(sender_id))
-			_broadcast_bank(bdelta, "item_" + item_id, _player_name_for(sender_id))
+			var uname := _player_name_for(sender_id)
+			GameState.add_balance(bdelta, "item_" + item_id, uname)
+			# Angel's Reel refunds a prior loss: credit player_stats so avoided/refunded loss is not counted
+			if item_id == "angels_reel" and bdelta > 0:
+				GameState.record_player_payout(str(sender_id), uname, bdelta)
+			_broadcast_bank(bdelta, "item_" + item_id, uname)
 		if item_id == "time_machine" and res.has("snapshot"):
 			# Clear in-flight rounds so rewinding cannot double-payout an active round
 			_active_rounds.clear()

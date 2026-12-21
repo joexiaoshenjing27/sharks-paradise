@@ -235,6 +235,9 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 	var notes: Array[String] = []
 
 	var chip_applies := is_golden_chip_armed_for(machine_id)
+	var effective_cost: int = actual_deduct if actual_deduct >= 0 else wager
+	var loss_avoided: bool = false
+	var avoided_amount: int = 0
 
 	if payout < wager:
 		var loss: int = wager - payout
@@ -245,6 +248,7 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 				final_payout = mini(wager, maxi(payout, actual_deduct))
 			else:
 				final_payout = wager
+			avoided_amount = loss if actual_deduct == 0 else maxi(0, final_payout - payout)
 			notes.append("golden_chip_saved")
 			golden_chip_changed.emit(machine_id, false)
 		else:
@@ -252,6 +256,7 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 			if not statue.is_empty():
 				statue["charges"] = int(statue["charges"]) - 1
 				final_payout = wager
+				avoided_amount = maxi(0, final_payout - payout)
 				notes.append("holy_statue_blocked")
 				if int(statue["charges"]) <= 0:
 					_remove_holy_statue(statue)
@@ -261,8 +266,10 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 					var pct: float = minf(float(T["insurance_cap"]), float(T["insurance_loss_reduction"]) * float(ins_stacks) * power)
 					var saved: int = int(round(float(loss) * pct))
 					final_payout += saved
+					avoided_amount = saved
 					notes.append("insurance_saved")
-		var net_loss: int = maxi(0, wager - final_payout)
+		var net_loss: int = maxi(0, effective_cost - final_payout)
+		loss_avoided = (net_loss == 0)
 		if net_loss > 0:
 			last_loss = net_loss
 	elif payout == wager:
@@ -317,6 +324,8 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 		"ticket_drops": ticket_drops,
 		"notes": notes,
 		"power": power,
+		"loss_avoided": loss_avoided,
+		"avoided_amount": avoided_amount,
 	}
 
 # ── Host-Authoritative Active Item Execution (All 11 Active Items) ───────────

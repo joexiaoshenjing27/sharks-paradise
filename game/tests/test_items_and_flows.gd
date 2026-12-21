@@ -77,27 +77,38 @@ func _test_all_15_items() -> void:
 	_assert(bool(t_res["ok"]) and mgr.get_effective_max_bet("roulette_0", 1000) == 6000,
 		"Taser with 1.2x power must boost 1000 -> 6000, got %d" % mgr.get_effective_max_bet("roulette_0", 1000))
 
-	# 3. Golden Chip (free bet / loss protection)
+	# 3. Golden Chip (free bet / loss protection — avoided loss must NOT set last_loss)
+	mgr.last_loss = 0
 	mgr.grant_item("golden_chip")
 	var gc_res := mgr.use_item("golden_chip", {"in_casino": true, "machine_id": "slots_0"})
 	_assert(bool(gc_res["ok"]) and mgr.is_golden_chip_armed_for("slots_0"), "Golden Chip armed on slots_0")
 	var mod_gc := mgr.apply_bet_modifiers(500, 0, false, Vector3.ZERO, "slots_0")
-	_assert(int(mod_gc["final_payout"]) == 500 and not mgr.golden_chip_armed, "Golden Chip must refund 500 loss and disarm")
+	_assert(int(mod_gc["final_payout"]) == 500 and not mgr.golden_chip_armed and mgr.last_loss == 0 and bool(mod_gc["loss_avoided"]),
+		"Golden Chip must refund 500 loss, disarm, and not record last_loss")
+	# Free bet with actual_deduct=0: final_payout=0, avoided_amount=500, last_loss still 0
+	mgr.grant_item("golden_chip")
+	mgr.use_item("golden_chip", {"in_casino": true, "machine_id": "slots_0"})
+	var mod_gc_free := mgr.apply_bet_modifiers(500, 0, false, Vector3.ZERO, "slots_0", 0)
+	_assert(int(mod_gc_free["final_payout"]) == 0 and mgr.last_loss == 0 and bool(mod_gc_free["loss_avoided"]) and int(mod_gc_free["avoided_amount"]) == 500,
+		"Golden Chip free bet loss (actual_deduct=0) must keep last_loss=0 and mark loss_avoided")
 
 	# 4. Holy Statue (aura radius & charges block loss inside radius)
 	mgr.grant_item("holy_statue")
 	var hs_res := mgr.use_item("holy_statue", {"in_casino": true, "player_pos": Vector3(10, 0, 10)})
 	_assert(bool(hs_res["ok"]) and int(hs_res["charges"]) == 4, "Holy Statue charges with 1.2x power = round(3.6)=4")
 	var mod_hs_in := mgr.apply_bet_modifiers(400, 0, false, Vector3(11, 0, 10), "roulette_0")
-	_assert(int(mod_hs_in["final_payout"]) == 400, "Holy Statue blocks loss inside radius")
+	_assert(int(mod_hs_in["final_payout"]) == 400 and mgr.last_loss == 0 and bool(mod_hs_in["loss_avoided"]),
+		"Holy Statue blocks loss inside radius without setting last_loss")
 	var mod_hs_out := mgr.apply_bet_modifiers(400, 0, false, Vector3(50, 0, 50), "roulette_0")
-	_assert(int(mod_hs_out["final_payout"]) == 0 and mgr.last_loss == 400, "Outside Holy Statue radius takes full loss")
+	_assert(int(mod_hs_out["final_payout"]) == 0 and mgr.last_loss == 400 and not bool(mod_hs_out["loss_avoided"]),
+		"Outside Holy Statue radius takes full loss")
 
-	# 5. Insurance (25% * stacks * power, capped at 75%)
+	# 5. Insurance (25% * stacks * power, capped at 75% — last_loss only counts un-avoided portion)
 	mgr.grant_item("insurance")
 	var mod_ins := mgr.apply_bet_modifiers(1000, 0, false, Vector3(50, 0, 50), "roulette_0")
-	# 1 stack * 0.25 * 1.2 = 0.30 -> saves 300
-	_assert(int(mod_ins["final_payout"]) == 300, "1x Insurance @ 1.2x power saves 300/1000, got %d" % int(mod_ins["final_payout"]))
+	# 1 stack * 0.25 * 1.2 = 0.30 -> saves 300, net loss = 700
+	_assert(int(mod_ins["final_payout"]) == 300 and mgr.last_loss == 700 and int(mod_ins["avoided_amount"]) == 300,
+		"1x Insurance @ 1.2x power saves 300/1000 and records last_loss=700, got payout=%d last_loss=%d" % [int(mod_ins["final_payout"]), mgr.last_loss])
 	mgr.grant_item("insurance")
 	mgr.grant_item("insurance")
 	mgr.grant_item("insurance")

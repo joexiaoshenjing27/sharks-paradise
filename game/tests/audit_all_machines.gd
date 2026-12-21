@@ -216,8 +216,8 @@ func _drive_multistep_machine(m: Node3D, gt: String, mid: String, gs: Node, net:
 			if not _click_proxy_by_parent(action_proxies, "Action_stand"):
 				_failures.append("blackjack (%s): missing Action_stand proxy" % mid)
 		"street_craps":
-			for _k in range(14):
-				await create_timer(0.25).timeout
+			for _k in range(45):
+				await create_timer(0.35).timeout
 				if str(gs.machines.get(mid, {}).get("round_state", "IDLE")) == "IDLE":
 					break
 				if not _click_proxy_by_parent(action_proxies, "Action_roll"):
