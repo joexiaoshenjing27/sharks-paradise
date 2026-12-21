@@ -11,6 +11,8 @@ var _btn_continue: Button
 var _btn_host: Button
 var _btn_join: Button
 var _btn_lang: Button
+var _btn_feedback: Button
+var _feedback_modal: FeedbackModal
 var _saves_overlay: CenterContainer
 var _saves_rows: VBoxContainer
 var _saves_title_lbl: Label
@@ -165,6 +167,15 @@ func _build_menu_ui() -> void:
 	_btn_lang.pressed.connect(func(): I18n.toggle_locale())
 	vb.add_child(_btn_lang)
 
+	_btn_feedback = Button.new()
+	_btn_feedback.custom_minimum_size = Vector2(0, 42)
+	_btn_feedback.pressed.connect(func():
+		Audio.play_sfx("btn_press")
+		if _feedback_modal != null:
+			_feedback_modal.open_panel()
+	)
+	vb.add_child(_btn_feedback)
+
 	_status_lbl = Label.new()
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -203,6 +214,9 @@ func _build_menu_ui() -> void:
 	_saves_close_btn.pressed.connect(func(): _saves_overlay.visible = false)
 	svb.add_child(_saves_close_btn)
 
+	_feedback_modal = FeedbackModal.new()
+	root.add_child(_feedback_modal)
+
 func _retranslate(_loc: String) -> void:
 	if not GameState.has_custom_player_name:
 		var digits := ""
@@ -224,6 +238,8 @@ func _retranslate(_loc: String) -> void:
 	_btn_host.text = tr("menu.host")
 	_btn_join.text = tr("menu.join")
 	_btn_lang.text = "%s: %s" % [tr("menu.language"), "简体中文" if I18n.current_locale == "zh_CN" else "English"]
+	if _btn_feedback != null:
+		_btn_feedback.text = tr("feedback.btn")
 	if _saves_title_lbl != null:
 		_saves_title_lbl.text = tr("save.title")
 	if _saves_close_btn != null:

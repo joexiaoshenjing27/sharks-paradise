@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sp-feedback-ai",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-21",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "FEEDBACK_KV",
+      "id": "f62c1b525c67466d9f0643419d857702"
+    }
+  ],
+  "vars": {
+    "GITHUB_REPO": "joexiaoshenjing27/sharks-paradise"
+  }
+}

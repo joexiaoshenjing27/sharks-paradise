@@ -449,3 +449,19 @@ casino.finish_active_bets,"Finish active bets before leaving the floor!",请先�
 elevator.bankrupt_exit,Exit to Limo (Bankrupt),前往礼宾车（已破产）
 casino.elevator_waiting,Waiting for all players at the elevator (%d/%d),等待全员进入电梯 (%d/%d)
 elevator.waiting_all,Waiting for all players to confirm (%d/%d),等待全员确认离开 (%d/%d)
+feedback.btn,Report Issue / Feedback,问题反馈
+feedback.title,Player Feedback (AI Review),玩家反馈（智能初审）
+feedback.category,Category,反馈类型
+feedback.cat_bug,Bug / Glitch,漏洞与异常
+feedback.cat_multiplayer,Multiplayer / Connection,联机与同步问题
+feedback.cat_suggestion,Gameplay Suggestion,玩法优化建议
+feedback.cat_other,Other,其他问题
+feedback.placeholder,"Describe what happened, where it occurred, and how to reproduce it...",请描述遇到的问题、所在场景或复现步骤……
+feedback.context_prefix,Auto Context,自动附带状态
+feedback.submit,Submit for AI Review,提交审核
+feedback.submitting,AI Reviewing...,正在智能审核……
+feedback.reviewing,AI is reviewing your report...,正在由智能助手初审您的反馈……
+feedback.too_short,Please write at least 4 characters.,请至少输入 4 个字描述问题。
+feedback.accepted,Approved by AI! Sent to the developer for review.,审核通过！已提交给开发者复核。
+feedback.rejected,Could not confirm an actionable issue. Please add more detail.,暂未识别到明确问题，请补充更详细的说明。
+feedback.net_err,Failed to submit feedback. Please try again later.,提交失败，请检查网络后稍后重试。

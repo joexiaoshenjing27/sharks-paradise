@@ -466,6 +466,7 @@ func _build_modals() -> void:
 		["menu.saves", func(): open_modal("saves")],
 		["menu.settings", func(): open_modal("settings")],
 		["menu.coop", func(): open_modal("coop")],
+		["feedback.btn", func(): open_modal("feedback")],
 		["menu.back_to_menu", func(): close_modal(); Net.leave_room(); GameState.phase = "main_menu"; get_tree().change_scene_to_file("res://scenes/main_menu.tscn")],
 	]:
 		var b := Button.new()
@@ -535,6 +536,15 @@ func _build_modals() -> void:
 	s_close.text = tr("settings.close")
 	s_close.pressed.connect(func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED))
 	s.add_child(s_close)
+
+	# 2b. Feedback Modal (AI Triage)
+	var fb_modal := FeedbackModal.new()
+	_root.add_child(fb_modal)
+	fb_modal.closed.connect(func():
+		close_modal()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	)
+	_modals["feedback"] = fb_modal
 
 	# 3. Co-op Menu
 	var c := _make_centered_modal("coop", Vector2(440, 340))
@@ -810,6 +820,10 @@ func _refresh_modal_contents(mname: String) -> void:
 				_coop_copy_btn.visible = false
 		"saves":
 			_refresh_saves_modal()
+		"feedback":
+			var fbm: Variant = _modals.get("feedback", null)
+			if fbm != null and fbm.has_method("open_panel"):
+				fbm.call("open_panel")
 		"summary":
 			var s: Dictionary = GameState.last_summary
 			var met := bool(s.get("met", false))

@@ -155,6 +155,7 @@ const NET := {
 		"wss://broker.emqx.io:8084/mqtt",
 	],
 	"turn_endpoint": "https://sp-turn-relay.joexiaoshenjing.workers.dev/api/turn",
+	"feedback_endpoint": "https://sp-feedback-ai.joexiaoshenjing.workers.dev/api/feedback",
 	"heartbeat_sec": 2.0,
 	"peerjs_heartbeat_sec": 5.0,
 	"guest_timeout_sec": 10.0,
