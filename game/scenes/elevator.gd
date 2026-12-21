@@ -59,14 +59,15 @@ func _build_cabin() -> void:
 		_door_r = elev.find_child("Door_R", true, false) as Node3D
 		var dbtn := elev.find_child("DoorButton", true, false) as Node3D
 		if dbtn != null:
+			var can_exit_down := GameState.is_quota_met() or GameState.bank <= 0
 			var btn_key := "elevator.door_btn"
-			if GameState.elevator_mode == "down" and GameState.is_quota_met():
-				btn_key = "elevator.exit_to_entrance"
+			if GameState.elevator_mode == "down" and can_exit_down:
+				btn_key = "elevator.bankrupt_exit" if (GameState.bank <= 0 and not GameState.is_quota_met()) else "elevator.exit_to_entrance"
 			elif GameState.elevator_mode == "switch":
 				btn_key = "elevator.go_selected_floor"
 			InteractProxy.attach(dbtn, Vector3(0.32, 0.32, 0.24), btn_key, func(_p):
 				if GameState.elevator_mode == "down":
-					if not GameState.is_quota_met():
+					if not GameState.is_quota_met() and GameState.bank > 0:
 						Audio.play_sfx("lose")
 						if hud != null:
 							hud.show_toast(tr("elevator.cannot_leave_early"))
@@ -122,31 +123,38 @@ func _build_cabin() -> void:
 			add_child(sg)
 			props_ctrl.wire_sketchy_guy(sg, GameState.item_manager)
 
-	# In switch mode (quota not met), show locked "Leave Casino" button so rule is explicit
+	# In switch mode (quota not met), show locked "Leave Casino" button (or unlocked exit if bankrupt at $0)
 	if GameState.elevator_mode == "switch":
+		var bankrupt_now := GameState.bank <= 0
 		var lock_btn := MeshInstance3D.new()
 		var lbm := BoxMesh.new(); lbm.size = Vector3(0.96, 0.22, 0.06)
 		lock_btn.mesh = lbm
 		lock_btn.position = Vector3(-2.08, 1.38, 0.0)
 		lock_btn.rotation.y = PI * 0.5
 		var lmat := StandardMaterial3D.new()
-		lmat.albedo_color = Color("#4B1D24")
+		lmat.albedo_color = Color("#1F4B32") if bankrupt_now else Color("#4B1D24")
 		lmat.roughness = 0.65
 		lmat.emission_enabled = true
-		lmat.emission = Color("#EF4444")
-		lmat.emission_energy_multiplier = 0.35
+		lmat.emission = Color("#22C55E") if bankrupt_now else Color("#EF4444")
+		lmat.emission_energy_multiplier = 0.55 if bankrupt_now else 0.35
 		lock_btn.material_override = lmat
 		var llbl := Label3D.new()
 		llbl.font = UiFonts.main_font()
 		llbl.font_size = 24
 		llbl.pixel_size = 0.0022
-		llbl.modulate = Color("#FCA5A5")
+		llbl.modulate = Color("#86EFAC") if bankrupt_now else Color("#FCA5A5")
 		llbl.outline_size = 4
 		llbl.outline_modulate = Color("#0F0C18")
 		llbl.position = Vector3(0.0, 0.0, 0.036)
-		llbl.text = tr("elevator.leave_locked_btn")
+		llbl.text = tr("elevator.bankrupt_exit") if bankrupt_now else tr("elevator.leave_locked_btn")
 		lock_btn.add_child(llbl)
-		InteractProxy.attach(lock_btn, Vector3(0.98, 0.24, 0.14), "elevator.leave_locked_btn", func(_p):
+		var lkey := "elevator.bankrupt_exit" if bankrupt_now else "elevator.leave_locked_btn"
+		InteractProxy.attach(lock_btn, Vector3(0.98, 0.24, 0.14), lkey, func(_p):
+			if GameState.bank <= 0 or GameState.is_quota_met():
+				Audio.play_sfx("door")
+				_animate_doors_open()
+				Net.request_travel_ready("elevator_to_entrance")
+				return
 			Audio.play_sfx("lose")
 			if hud != null:
 				hud.show_toast(tr("elevator.cannot_leave_early"))
@@ -159,12 +167,12 @@ func _on_sketchy_delivered(_delivered: Array) -> void:
 	GameState.state_changed.emit()
 
 func _build_floor_selector() -> void:
-	# Physical 3D Floor Selector Panel on right elevator wall (x = 2.08, facing -X)
+	# Physical 3D Floor Selector Panel on right elevator wall (x = 2.08, facing -X, y = 1.56 to clear RailR at y = 1.02)
 	if GameState.elevator_mode == "down":
 		return
 	var panel := Node3D.new()
 	panel.name = "FloorSelectorPanel"
-	panel.position = Vector3(2.08, 1.38, -0.15)
+	panel.position = Vector3(2.08, 1.56, -0.15)
 	panel.rotation.y = -PI * 0.5
 	add_child(panel)
 
@@ -197,6 +205,7 @@ func _build_floor_selector() -> void:
 		_floor_btn_meshes[fl] = btn
 
 		var lbl := Label3D.new()
+		lbl.name = "FloorBtnLbl"
 		lbl.font = UiFonts.main_font()
 		lbl.font_size = 24
 		lbl.pixel_size = 0.0023
@@ -204,18 +213,17 @@ func _build_floor_selector() -> void:
 		lbl.outline_size = 4
 		lbl.outline_modulate = Color("#0F0C18")
 		lbl.position = Vector3(0.0, 0.0, 0.036)
-		var dyn_lim := GameState.get_bet_limits_for_floor(fl)
-		lbl.text = "%d%s · %s (%s-%s)" % [
-			fl,
-			tr("elevator.floor_unit"),
-			tr(str(fc["name_key"])),
-			MoneyFmt.format_compact(int(dyn_lim["min_bet"])),
-			MoneyFmt.format_compact(int(dyn_lim["max_bet"])),
-		]
 		btn.add_child(lbl)
 
 		var target_fl: int = fl
 		InteractProxy.attach(btn, Vector3(1.04, 0.18, 0.14), "elevator.pick_floor", func(_p):
+			var max_fl: int = GameState.get_max_unlocked_floor()
+			if target_fl > max_fl:
+				Audio.play_sfx("lose")
+				var unlock_day: int = (target_fl - 1) * int(Config.CAMPAIGN.get("days_per_floor", 3)) + 1
+				if hud != null:
+					hud.show_toast(tr("elevator.floor_locked") % [target_fl, unlock_day])
+				return
 			Audio.play_sfx("key_click")
 			Net.request_select_floor(target_fl)
 			if hud != null:
@@ -225,19 +233,51 @@ func _build_floor_selector() -> void:
 	_refresh_floor_buttons()
 
 func _refresh_floor_buttons() -> void:
+	var max_fl: int = GameState.get_max_unlocked_floor()
+	var dpf: int = int(Config.CAMPAIGN.get("days_per_floor", 3))
 	for fl in _floor_btn_meshes.keys():
 		var mi := _floor_btn_meshes[fl] as MeshInstance3D
 		if mi == null or not is_instance_valid(mi):
 			continue
-		var selected := (int(fl) == GameState.floor_num)
+		var fl_int := int(fl)
+		var unlocked := fl_int <= max_fl
+		var selected := unlocked and (fl_int == GameState.floor_num)
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color("#22C55E") if selected else Color("#33294A")
-		m.roughness = 0.45
-		if selected:
+		if not unlocked:
+			m.albedo_color = Color("#1F1B2B")
+			m.roughness = 0.75
+		elif selected:
+			m.albedo_color = Color("#22C55E")
+			m.roughness = 0.45
 			m.emission_enabled = true
 			m.emission = Color("#22C55E")
 			m.emission_energy_multiplier = 0.85
+		else:
+			m.albedo_color = Color("#33294A")
+			m.roughness = 0.45
 		mi.material_override = m
+		var lbl := mi.get_node_or_null("FloorBtnLbl") as Label3D
+		if lbl != null:
+			var fc := Config.get_floor_config(fl_int)
+			if unlocked:
+				var dyn_lim := GameState.get_bet_limits_for_floor(fl_int)
+				lbl.modulate = Color.WHITE
+				lbl.text = "%d%s · %s (%s-%s)" % [
+					fl_int,
+					tr("elevator.floor_unit"),
+					tr(str(fc["name_key"])),
+					MoneyFmt.format_compact(int(dyn_lim["min_bet"])),
+					MoneyFmt.format_compact(int(dyn_lim["max_bet"])),
+				]
+			else:
+				var unlock_day := (fl_int - 1) * dpf + 1
+				lbl.modulate = Color("#94A3B8")
+				lbl.text = "%d%s · %s [%s]" % [
+					fl_int,
+					tr("elevator.floor_unit"),
+					tr(str(fc["name_key"])),
+					tr("elevator.floor_locked_tag") % unlock_day,
+				]
 
 func _refresh_floor_sign() -> void:
 	if _floor_sign != null:
@@ -300,6 +340,7 @@ func _sync_remote_avatars() -> void:
 		if not bp.is_empty():
 			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "")) == "elevator"
+		av.set_collider_enabled(av.visible)
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
 	if pid == GameState.local_peer_id:
@@ -307,5 +348,6 @@ func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> v
 	var av: PuppetAvatar = _remote_avatars.get(pid, null)
 	if av != null:
 		av.visible = (p_phase == "elevator")
+		av.set_collider_enabled(av.visible)
 		if av.visible:
 			av.push_remote_pose(pos, rot_y)

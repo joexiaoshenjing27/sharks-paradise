@@ -197,9 +197,11 @@ func _build_day13_props() -> void:
 		ItemManager._disable_shadows_recursive(atm)
 		add_child(atm)
 		ColliderUtil.add_mesh_aabb_collider(atm, 0.06)
-		InteractProxy.attach(atm, Vector3(2.8, 3.8, 2.0), "day13.atm_interact", func(_p):
+		var atm_proxy := InteractProxy.attach(atm, Vector3(2.8, 3.8, 2.0), "day13.atm_interact", func(_p):
 			_on_interact_debt_atm()
 		, "", Vector3(0.0, 1.9, 0.0))
+		if atm_proxy != null and atm_proxy.has_method("set_front_facing"):
+			atm_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.15)
 		var atm_lbl := Label3D.new()
 		atm_lbl.font = UiFonts.main_font()
 		atm_lbl.font_size = 48
@@ -220,7 +222,7 @@ func _build_day13_props() -> void:
 		coin_root.rotation.y = 0.45
 		ItemManager._disable_shadows_recursive(coin_root)
 		add_child(coin_root)
-		ColliderUtil.add_cylinder_collider(coin_root, 0.95, 1.35, Vector3(0.0, 0.68, 0.0))
+		ColliderUtil.add_cylinder_collider(coin_root, 1.22, 1.35, Vector3(0.0, 0.68, 0.0))
 		_coin_pivot = coin_root.find_child("CoinPivot", true, false) as Node3D
 		if _coin_pivot != null:
 			_coin_base_y = _coin_pivot.position.y
@@ -246,6 +248,7 @@ func _build_day13_props() -> void:
 		throne.position = Vector3(0.0, 0.0, -13.2)
 		ItemManager._disable_shadows_recursive(throne)
 		add_child(throne)
+		ColliderUtil.add_mesh_aabb_collider(throne, 0.06)
 
 func _on_interact_debt_atm() -> void:
 	if _ending_reached or _flip_active:
@@ -395,14 +398,22 @@ func _on_return_to_lobby() -> void:
 	var gs := _gs()
 	if gs != null:
 		gs.set("ui_modal_open", false)
-		if gs.call("is_authority"):
-			gs.call("start_new_run", str(gs.get("local_player_name")), gs.get("rules"))
+	var net_n := get_node_or_null("/root/Net") if is_inside_tree() else null
+	if net_n != null and net_n.has_method("request_lobby_action"):
+		net_n.call("request_lobby_action", "restart_run")
+		return
+	if gs != null and gs.call("is_authority"):
+		gs.call("start_new_run", str(gs.get("local_player_name")), gs.get("rules"))
 	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 func _on_back_to_menu() -> void:
 	var gs := _gs()
 	if gs != null:
 		gs.set("ui_modal_open", false)
+		gs.set("phase", "main_menu")
+	var net_n := get_node_or_null("/root/Net") if is_inside_tree() else null
+	if net_n != null and net_n.has_method("leave_room"):
+		net_n.call("leave_room")
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 func _spawn_player_and_hud() -> void:

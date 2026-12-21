@@ -33,11 +33,13 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 	_tray_anchor = _model.find_child("CoinTrayAnchor", true, false) as Node3D
 
 	if _lever != null:
-		var proxy := InteractProxy.attach(_lever, Vector3(0.28, 0.56, 0.28), "btn.spin", func(_p): _pull_lever())
+		var proxy := InteractProxy.attach(_lever, Vector3(0.32, 0.65, 0.32), "btn.spin", func(_p): _pull_lever(), "", Vector3(0.0, 0.25, 0.0))
 		proxy.set("proxy_kind", "action")
 		proxy.set_meta("proxy_kind", "action")
 
 func _pull_lever() -> void:
+	if _animating or (_machine != null and str(_machine.get("round_state")) != "IDLE"):
+		return
 	_lever_t = 0.32
 	Audio.play_sfx("btn_press")
 	if _machine != null and _machine.has_method("request_bet"):

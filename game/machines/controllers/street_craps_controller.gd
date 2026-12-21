@@ -119,7 +119,7 @@ func _pick_bet(cid: String) -> void:
 		Net.request_set_choice(_machine_id, cid)
 
 func _send_roll_action() -> void:
-	if not _needs_point_roll:
+	if not _needs_point_roll or _animating:
 		return
 	Audio.play_sfx("btn_press")
 	if _machine != null and _machine.has_method("request_action"):

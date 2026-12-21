@@ -56,7 +56,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 
 	# Draggable 3D SliderDisc (proxy_kind = "drag_slider"; click resets to 50:50)
 	if _slider_disc != null:
-		var pd := InteractProxy.attach(_slider_disc, Vector3(0.20, 0.12, 0.20), "hilo.drag_disc", func(_p): _set_dial_and_side(HiLoLogic.DEFAULT_DIAL, _side))
+		var pd := InteractProxy.attach(_slider_disc, Vector3(0.14, 0.12, 0.16), "hilo.drag_disc", func(_p): _set_dial_and_side(HiLoLogic.DEFAULT_DIAL, _side))
 		pd.set("proxy_kind", "drag_slider")
 		pd.set_meta("proxy_kind", "drag_slider")
 		pd.set_meta("slider_controller", self)
@@ -76,7 +76,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 	# Nudge end-caps (-5% / +5%)
 	var n_down := _model.find_child("NudgeDown", true, false) as Node3D
 	if n_down != null:
-		var pnd := InteractProxy.attach(n_down, Vector3(0.14, 0.10, 0.14), "hilo.nudge_down", func(_p): _set_dial_and_side(_dial - 5, _side))
+		var pnd := InteractProxy.attach(n_down, Vector3(0.10, 0.10, 0.12), "hilo.nudge_down", func(_p): _set_dial_and_side(_dial - 5, _side))
 		pnd.set("proxy_kind", "choice")
 		pnd.set_meta("proxy_kind", "choice")
 		var dl := _make_small_lbl("-5")
@@ -84,7 +84,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 
 	var n_up := _model.find_child("NudgeUp", true, false) as Node3D
 	if n_up != null:
-		var pnu := InteractProxy.attach(n_up, Vector3(0.14, 0.10, 0.14), "hilo.nudge_up", func(_p): _set_dial_and_side(_dial + 5, _side))
+		var pnu := InteractProxy.attach(n_up, Vector3(0.10, 0.10, 0.12), "hilo.nudge_up", func(_p): _set_dial_and_side(_dial + 5, _side))
 		pnu.set("proxy_kind", "choice")
 		pnu.set_meta("proxy_kind", "choice")
 		var ul := _make_small_lbl("+5")
@@ -166,7 +166,10 @@ func set_slider_from_world_x(world_hit_pos: Vector3) -> void:
 		return
 	var local_pos := _track.to_local(world_hit_pos)
 	var ratio := clampf((local_pos.x / TRACK_WIDTH) + 0.5, 0.05, 0.95)
-	_set_dial_and_side(int(round(ratio * 100.0)), _side)
+	var new_dial := HiLoLogic.clamp_dial(int(round(ratio * 100.0)))
+	if new_dial == _dial:
+		return
+	_set_dial_and_side(new_dial, _side)
 
 func _set_dial_and_side(new_dial: int, new_side: String) -> void:
 	var clamped := HiLoLogic.clamp_dial(new_dial)

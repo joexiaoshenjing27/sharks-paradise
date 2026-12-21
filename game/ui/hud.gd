@@ -533,7 +533,7 @@ func _build_modals() -> void:
 
 	var s_close := Button.new()
 	s_close.text = tr("settings.close")
-	s_close.pressed.connect(func(): close_modal())
+	s_close.pressed.connect(func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED))
 	s.add_child(s_close)
 
 	# 3. Co-op Menu
@@ -564,7 +564,7 @@ func _build_modals() -> void:
 	if not OS.has_feature("web"):
 		b_host.disabled = true; b_join.disabled = true
 		_coop_status_lbl.text = tr("coop.web_only")
-	var c_close := Button.new(); c_close.text = tr("settings.close"); c_close.pressed.connect(func(): close_modal()); c.add_child(c_close)
+	var c_close := Button.new(); c_close.text = tr("settings.close"); c_close.pressed.connect(func(): close_modal(); Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)); c.add_child(c_close)
 
 	# 4. Phone Modal
 	var ph := _make_centered_modal("phone", Vector2(440, 300))
@@ -740,13 +740,13 @@ func _refresh_all() -> void:
 	_bank_lbl.text = MoneyFmt.format_compact(GameState.bank)
 	_quota_lbl.text = "/ %s" % MoneyFmt.format_compact(GameState.quota)
 
-	# Refresh active item hotbar (keys 1-5)
+	# Refresh active item hotbar (keys 1-9)
 	if _hotbar_box != null:
 		for c in _hotbar_box.get_children():
 			c.queue_free()
 		if GameState.item_manager != null:
 			var actives := GameState.item_manager.get_active_items()
-			for i in range(mini(5, actives.size())):
+			for i in range(mini(9, actives.size())):
 				var it: Dictionary = actives[i]
 				var def := ItemRegistry.get_item(str(it["id"]))
 				var pill := PanelContainer.new()

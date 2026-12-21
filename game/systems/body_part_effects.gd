@@ -167,7 +167,8 @@ func _build_local_overlays() -> void:
 		return
 	_overlay_layer = CanvasLayer.new()
 	_overlay_layer.name = "BodyPartEffectsOverlay"
-	_overlay_layer.layer = 40
+	# Keep below GameHUD (layer 10) so Pause / Summary / Phone / Wardrobe modals are never obscured
+	_overlay_layer.layer = 9
 	add_child(_overlay_layer)
 
 	# Half-screen dark blackout covering the right half of the viewport when Eye is missing

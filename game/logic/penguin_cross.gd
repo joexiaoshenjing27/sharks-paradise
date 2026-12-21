@@ -77,7 +77,7 @@ static func step_round(state: Dictionary, action: String, _payload: Dictionary, 
 	var cur_step: int = int(s.get("current_step", 0))
 	var cur_mult: float = float(s.get("current_mult", 0.0))
 
-	if action == "cashout":
+	if action == "cashout" or action == "cash_out":
 		var payout: int = int(floor(float(wager) * cur_mult + 0.5))
 		var out_c: Dictionary = {
 			"step": cur_step,
@@ -96,37 +96,46 @@ static func step_round(state: Dictionary, action: String, _payload: Dictionary, 
 			"extra_wager": 0,
 		}
 
-	# Default action: "hop"
-	var next_step: int = cur_step + 1
-	var res: Dictionary = evaluate_step(max_safe, next_step, wager)
-	s["current_step"] = next_step
-	s["current_mult"] = float(res["mult"])
-	s["cracked"] = not bool(res["safe"])
+	if action == "hop":
+		var next_step: int = cur_step + 1
+		var res: Dictionary = evaluate_step(max_safe, next_step, wager)
+		s["current_step"] = next_step
+		s["current_mult"] = float(res["mult"])
+		s["cracked"] = not bool(res["safe"])
 
-	var finished: bool = (not bool(res["safe"])) or bool(res["reached_goal"])
-	var outcome: Dictionary = {}
-	if finished:
-		var payout: int = int(res["current_value"]) if bool(res["safe"]) else 0
-		outcome = {
-			"step": next_step,
-			"cracked": not bool(res["safe"]),
-			"reached_goal": bool(res["reached_goal"]),
-			"cashed_out": bool(res["reached_goal"]),
-			"mult": float(res["mult"]),
-			"payout": payout,
-			"won": payout > wager,
+		var finished: bool = (not bool(res["safe"])) or bool(res["reached_goal"])
+		var outcome: Dictionary = {}
+		if finished:
+			var payout: int = int(res["current_value"]) if bool(res["safe"]) else 0
+			outcome = {
+				"step": next_step,
+				"cracked": not bool(res["safe"]),
+				"reached_goal": bool(res["reached_goal"]),
+				"cashed_out": bool(res["reached_goal"]),
+				"mult": float(res["mult"]),
+				"payout": payout,
+				"won": payout > wager,
+			}
+		return {
+			"state": s,
+			"step_data": {
+				"action": "hop",
+				"step": next_step,
+				"safe": bool(res["safe"]),
+				"mult": float(res["mult"]),
+				"current_value": int(res["current_value"]),
+				"reached_goal": bool(res["reached_goal"]),
+			},
+			"finished": finished,
+			"outcome": outcome,
+			"extra_wager": 0,
 		}
+
+	# Reject unknown/invalid actions cleanly
 	return {
 		"state": s,
-		"step_data": {
-			"action": "hop",
-			"step": next_step,
-			"safe": bool(res["safe"]),
-			"mult": float(res["mult"]),
-			"current_value": int(res["current_value"]),
-			"reached_goal": bool(res["reached_goal"]),
-		},
-		"finished": finished,
-		"outcome": outcome,
+		"step_data": {},
+		"finished": false,
+		"outcome": {},
 		"extra_wager": 0,
 	}

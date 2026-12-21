@@ -66,7 +66,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 
 	# Wire pull handle
 	if _handle != null:
-		var ph := InteractProxy.attach(_handle, Vector3(0.28, 0.55, 0.28), "btn.spin", func(_p): _trigger_handle_spin())
+		var ph := InteractProxy.attach(_handle, Vector3(0.32, 0.65, 0.32), "btn.spin", func(_p): _trigger_handle_spin(), "", Vector3(0.0, 0.25, 0.0))
 		ph.set("proxy_kind", "action")
 		ph.set_meta("proxy_kind", "action")
 
@@ -108,6 +108,8 @@ func _pick_color(cid: String) -> void:
 		Net.request_set_choice(_machine_id, cid)
 
 func _trigger_handle_spin() -> void:
+	if _animating or (_machine != null and str(_machine.get("round_state")) != "IDLE"):
+		return
 	_handle_pull_t = 0.35
 	Audio.play_sfx("btn_press")
 	if _machine != null and _machine.has_method("request_bet"):

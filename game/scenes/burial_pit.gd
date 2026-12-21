@@ -265,6 +265,7 @@ func _sync_remote_avatars() -> void:
 		if not bp.is_empty():
 			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "")) == "burial_pit"
+		av.set_collider_enabled(av.visible)
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
 	if pid == GameState.local_peer_id:
@@ -272,5 +273,6 @@ func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> v
 	var av: PuppetAvatar = _remote_avatars.get(pid, null)
 	if av != null:
 		av.visible = (p_phase == "burial_pit")
+		av.set_collider_enabled(av.visible)
 		if av.visible:
 			av.push_remote_pose(pos, rot_y)

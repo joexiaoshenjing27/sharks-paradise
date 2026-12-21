@@ -40,22 +40,22 @@ const CONTROLLER_MAP := {
 }
 
 const TABLE_HEIGHT_DROP := {
-	"roulette": 0.0, # Rebuilt with low 0.68m wheel + 0.78m tilted desk
-	"blackjack": 0.15,
-	"street_craps": 0.15,
-	"duck_race": 0.14,
-	"penguin_cross": 0.14,
-	"poker_1p": 0.14,
-	"baccarat": 0.15,
-	"keno": 0.14,
-	"mine_sweeper": 0.14,
-	"hilo": 0.14,
-	"slots": 0.10,
-	"wheel_of_fortune": 0.10,
-	"money_wheel": 0.10,
-	"plinko": 0.10,
-	"crash": 0.10,
-	"dragon_tower": 0.10,
+	"roulette": 0.0,
+	"blackjack": 0.0,
+	"street_craps": 0.0,
+	"duck_race": 0.0,
+	"penguin_cross": 0.0,
+	"poker_1p": 0.0,
+	"baccarat": 0.0,
+	"keno": 0.0,
+	"mine_sweeper": 0.0,
+	"hilo": 0.0,
+	"slots": 0.0,
+	"wheel_of_fortune": 0.0,
+	"money_wheel": 0.0,
+	"plinko": 0.0,
+	"crash": 0.0,
+	"dragon_tower": 0.0,
 }
 
 var machine_id: String = ""
@@ -123,6 +123,7 @@ func _ready() -> void:
 			add_child(_ctrl)
 			if _ctrl.has_method("setup"):
 				_ctrl.call("setup", self, _model, machine_id, fl_num)
+	_apply_front_facing_to_proxies(_model)
 
 	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
 	var eff_min_init: int = int(gs.call("get_effective_min_bet")) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
@@ -224,7 +225,10 @@ func _on_machine_state_changed(mid: String, mstate: Dictionary) -> void:
 	var eff_min: int = int(gs.call("get_effective_min_bet")) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
 	var sb := int(mstate.get("saved_bet", eff_min))
 	choice = mstate.get("choice", choice)
+	var prev_round_state := round_state
 	round_state = str(mstate.get("round_state", "IDLE"))
+	if prev_round_state != "IDLE" and round_state == "IDLE" and _ctrl != null and _ctrl.has_method("on_round_end"):
+		_ctrl.call("on_round_end", {})
 	if keypad != null and gs != null:
 		var eff_max := int(gs.call("get_effective_max_bet", machine_id))
 		var tm: Dictionary = gs.get("taser_machines")
@@ -309,6 +313,16 @@ func _on_locale_changed(_loc: String) -> void:
 func _refresh_sign() -> void:
 	if _sign_lbl != null:
 		_sign_lbl.text = "%s #%d" % [tr("machine." + game_type), copy_index]
+
+func _apply_front_facing_to_proxies(node: Node) -> void:
+	if node == null:
+		return
+	if node is InteractProxy:
+		var proxy := node as InteractProxy
+		if not proxy.single_sided:
+			proxy.set_front_facing(Vector3(0.0, 0.0, 1.0), 0.05, self)
+	for c in node.get_children():
+		_apply_front_facing_to_proxies(c)
 
 func _optimize_machine_perf(node: Node) -> void:
 	if node is GeometryInstance3D:

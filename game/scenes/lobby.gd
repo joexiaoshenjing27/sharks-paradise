@@ -178,7 +178,7 @@ func _build_ground_and_scenery() -> void:
 		var sf := sf_sc.instantiate() as Node3D
 		sf.position = Vector3(0, 0, 2.0)
 		add_child(sf)
-		ColliderUtil.add_cylinder_collider(sf, 1.85, 2.4, Vector3(0.0, 1.2, 0.0))
+		ColliderUtil.add_cylinder_collider(sf, 2.18, 2.4, Vector3(0.0, 1.2, 0.0))
 
 func _build_interactables() -> void:
 	# 1. Loan Shark Phone Booth
@@ -189,10 +189,12 @@ func _build_interactables() -> void:
 		pb.rotation.y = 0.45
 		add_child(pb)
 		ColliderUtil.add_mesh_aabb_collider(pb, 0.06)
-		InteractProxy.attach(pb, Vector3(1.3, 2.4, 1.3), "lobby.phone", func(_p):
+		var pb_proxy := InteractProxy.attach(pb, Vector3(1.3, 2.4, 1.3), "lobby.phone", func(_p):
 			Audio.play_sfx("btn_press")
 			if hud != null: hud.open_modal("phone")
 		, "", Vector3(0.0, 1.2, 0.0))
+		if pb_proxy != null and pb_proxy.has_method("set_front_facing"):
+			pb_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.15)
 
 	# 2. Item Trailer (physical shelf -> checkout box -> BUY / REROLL)
 	var it_sc: PackedScene = load("res://assets/models/item_trailer.glb")
@@ -201,7 +203,11 @@ func _build_interactables() -> void:
 		it.position = Vector3(-10.5, 0, 7.5)
 		it.rotation.y = 0.5
 		add_child(it)
-		ColliderUtil.add_mesh_aabb_collider(it, 0.08)
+		# Hull & counter colliders exclude the protruding overhead awning (no 0.52m invisible wall)
+		ColliderUtil.add_box_collider(it, Vector3(5.8, 2.75, 2.50), Vector3(0.0, 1.38, 0.0), ColliderUtil.PROP_LAYER, "TrailerHullCol")
+		ColliderUtil.add_box_collider(it, Vector3(4.75, 1.02, 0.96), Vector3(0.0, 0.51, 1.48), ColliderUtil.PROP_LAYER, "TrailerCounterCol")
+		# Layer-1 back occluder behind counter so InteractRay cannot shop through the trailer's back wall
+		ColliderUtil.add_box_collider(it, Vector3(5.6, 2.5, 0.25), Vector3(0.0, 1.35, 0.95), ColliderUtil.WORLD_LAYER, "TrailerBackOccluder")
 		props_ctrl.wire_item_trailer(
 			it,
 			GameState.day_seed if not GameState.day_seed.is_empty() else "D1-SHOP",
@@ -237,10 +243,12 @@ func _build_interactables() -> void:
 		wd.rotation.y = -2.4
 		add_child(wd)
 		ColliderUtil.add_mesh_aabb_collider(wd, 0.06)
-		InteractProxy.attach(wd, Vector3(2.3, 2.5, 1.3), "lobby.wardrobe", func(_p):
+		var wd_proxy := InteractProxy.attach(wd, Vector3(2.3, 2.5, 1.3), "lobby.wardrobe", func(_p):
 			Audio.play_sfx("btn_press")
 			if hud != null: hud.open_modal("wardrobe")
 		, "", Vector3(0.0, 1.25, 0.0))
+		if wd_proxy != null and wd_proxy.has_method("set_front_facing"):
+			wd_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.15)
 
 	# 5. Basketball Hoop + Basketball + Baseball Bat + Test Buddy
 	var hoop_sc: PackedScene = load("res://assets/models/hoop.glb")
@@ -249,18 +257,27 @@ func _build_interactables() -> void:
 		hoop.position = Vector3(-1.5, 0, 13.5)
 		hoop.rotation.y = PI
 		add_child(hoop)
-		# Solid pole + backboard collider on Layer 1 so basketballs bounce naturally
+		# Shift ReturnButton slightly forward to clear Layer-1 pole collider
+		var ret_btn_n := hoop.find_child("ReturnButton", true, false) as Node3D
+		if ret_btn_n != null:
+			ret_btn_n.position.z = 0.22
+		# Solid pole, base pad, backboard & rim bars on Layer 1 so basketballs bounce naturally
 		var hbody := StaticBody3D.new()
 		hbody.collision_layer = 1
 		hbody.collision_mask = 0
-		var pole_cs := CollisionShape3D.new()
-		var pole_bx := BoxShape3D.new(); pole_bx.size = Vector3(0.32, 3.2, 0.32)
-		pole_cs.shape = pole_bx; pole_cs.position = Vector3(0.0, 1.6, 0.0)
-		hbody.add_child(pole_cs)
-		var board_cs := CollisionShape3D.new()
-		var board_bx := BoxShape3D.new(); board_bx.size = Vector3(1.85, 1.25, 0.14)
-		board_cs.shape = board_bx; board_cs.position = Vector3(0.0, 3.15, 0.42)
-		hbody.add_child(board_cs)
+		for hspec in [
+			[Vector3(0.32, 3.2, 0.32), Vector3(0.0, 1.6, 0.0)],
+			[Vector3(0.75, 0.24, 0.90), Vector3(0.0, 0.12, -0.10)],
+			[Vector3(1.85, 1.25, 0.14), Vector3(0.0, 3.15, 0.42)],
+			[Vector3(0.56, 0.06, 0.06), Vector3(0.0, 2.94, 1.00)],
+			[Vector3(0.56, 0.06, 0.06), Vector3(0.0, 2.94, 0.48)],
+			[Vector3(0.06, 0.06, 0.56), Vector3(-0.26, 2.94, 0.74)],
+			[Vector3(0.06, 0.06, 0.56), Vector3(0.26, 2.94, 0.74)],
+		]:
+			var hcs := CollisionShape3D.new()
+			var hbx := BoxShape3D.new(); hbx.size = hspec[0]
+			hcs.shape = hbx; hcs.position = hspec[1]
+			hbody.add_child(hcs)
 		hoop.add_child(hbody)
 		props_ctrl.wire_basketball_hoop(hoop, Vector3(-1.5, 0.4, 9.5), func(pos: Vector3):
 			spawn_dropped_item("basketball", pos, Vector3.ZERO)
@@ -472,6 +489,7 @@ func _sync_remote_avatars() -> void:
 		if not bp.is_empty():
 			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "lobby")) == "lobby"
+		av.set_collider_enabled(av.visible)
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
 	if pid == GameState.local_peer_id:
@@ -479,5 +497,6 @@ func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> v
 	var av: PuppetAvatar = _remote_avatars.get(pid, null)
 	if av != null:
 		av.visible = (p_phase == "lobby")
+		av.set_collider_enabled(av.visible)
 		if av.visible:
 			av.push_remote_pose(pos, rot_y)

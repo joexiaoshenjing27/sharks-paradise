@@ -442,3 +442,8 @@ elevator.switch_floor_sign,Quota Not Met — Select Floor,未完成目标 — �
 elevator.cannot_leave_early,"Reach today's quota first! You can only switch floors in the elevator.",未完成今日目标，不能提前离开！只能在电梯里选择楼层。
 elevator.leave_locked_btn,Leave Casino (Quota Required),离开赌场（需先完成目标）
 elevator.go_selected_floor,Go to Selected Floor,前往所选楼层
+hud.bankrupt_end,"BANKRUPT! Out of money — returning to Limo...",破产！资金归零，正在返回礼宾车……
+elevator.floor_locked,"Floor %d unlocks on Day %d!",第 %d 层将在第 %d 天解锁！
+elevator.floor_locked_tag,Day %d+,第%d天解锁
+casino.finish_active_bets,"Finish active bets before leaving the floor!",请先完成进行中的下注再离开楼层！
+elevator.bankrupt_exit,Exit to Limo (Bankrupt),前往礼宾车（已破产）

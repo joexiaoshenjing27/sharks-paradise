@@ -66,7 +66,7 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 
 	# Wire tactile pull handle to start spin
 	if _handle != null:
-		var proxy := InteractProxy.attach(_handle, Vector3(0.28, 0.55, 0.28), "btn.spin", func(_p): _trigger_handle_spin())
+		var proxy := InteractProxy.attach(_handle, Vector3(0.32, 0.65, 0.32), "btn.spin", func(_p): _trigger_handle_spin(), "", Vector3(0.0, 0.25, 0.0))
 		proxy.set("proxy_kind", "action")
 		proxy.set_meta("proxy_kind", "action")
 
@@ -98,6 +98,8 @@ func setup(machine: Node3D, model_root: Node3D, machine_id: String, floor_num: i
 		disp_anchor.add_child(_display_lbl)
 
 func _trigger_handle_spin() -> void:
+	if _animating or (_machine != null and str(_machine.get("round_state")) != "IDLE"):
+		return
 	_handle_pull_t = 0.35
 	Audio.play_sfx("btn_press")
 	if _machine != null and _machine.has_method("request_bet"):

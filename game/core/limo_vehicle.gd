@@ -33,12 +33,14 @@ func setup_boarding(on_board: Callable, label_key: String = "lobby.limo_board") 
 		return
 	var anchor := Node3D.new()
 	anchor.name = "BoardInteractAnchor"
-	anchor.position = Vector3(-0.2, 1.15, 1.18)
+	anchor.position = Vector3(-0.2, 1.25, 1.22)
 	add_child(anchor)
-	_board_proxy = InteractProxy.attach(anchor, Vector3(2.4, 1.7, 0.9), label_key, func(p):
+	_board_proxy = InteractProxy.attach(anchor, Vector3(1.9, 1.35, 0.45), label_key, func(p):
 		if _on_board_cb.is_valid():
 			_on_board_cb.call(p)
 	)
+	if _board_proxy != null and _board_proxy.has_method("set_front_facing"):
+		_board_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.25)
 
 func set_door_open(open_now: bool, animated: bool = true) -> void:
 	if door_open == open_now and animated:
@@ -251,6 +253,12 @@ func _build_limo_geometry() -> void:
 	add_child(cabin_light)
 
 func _build_colliders() -> void:
+	# Solid Layer-1 underbody/floor/chassis so players & basketballs can never clip underneath or walk through floor pan
+	ColliderUtil.add_box_collider(self, Vector3(7.0, 0.56, 2.24), Vector3(0.0, 0.28, 0.0), 1, "LimoChassisCol")
+	# Interior bench seat colliders so players cannot walk through leather seats when door is open
+	ColliderUtil.add_box_collider(self, Vector3(3.40, 0.85, 0.62), Vector3(-0.20, 0.98, -0.70), 1, "LimoBenchBackCol")
+	ColliderUtil.add_box_collider(self, Vector3(0.56, 0.65, 1.05), Vector3(1.36, 0.88, 0.32), 1, "LimoBenchFrontCol")
+	ColliderUtil.add_box_collider(self, Vector3(0.56, 0.65, 1.05), Vector3(-1.74, 0.88, 0.32), 1, "LimoBenchRearCol")
 	# Front hood, rear trunk, roof, far side wall, and pillars
 	ColliderUtil.add_box_collider(self, Vector3(1.90, 1.40, 2.26), Vector3(2.58, 0.95, 0.0), 1, "LimoHoodCol")
 	ColliderUtil.add_box_collider(self, Vector3(1.50, 1.40, 2.26), Vector3(-2.78, 0.95, 0.0), 1, "LimoTrunkCol")
@@ -272,14 +280,14 @@ func _build_colliders() -> void:
 	add_child(dsb)
 
 func _build_seats() -> void:
-	# 6 seats inside the limo cabin, facing toward the center aisle
+	# 6 seats inside the limo cabin, all placed on actual leather benches (no floating aisle seat)
 	var specs := [
-		[Vector3(-1.05, 0.56, -0.52), 0.0],
-		[Vector3(-0.20, 0.56, -0.52), 0.0],
-		[Vector3( 0.65, 0.56, -0.52), 0.0],
-		[Vector3( 1.22, 0.56,  0.30), -PI * 0.5],
-		[Vector3(-1.60, 0.56,  0.30),  PI * 0.5],
-		[Vector3(-0.20, 0.56,  0.35),  PI],
+		[Vector3(-1.25, 0.52, -0.58), 0.0],
+		[Vector3(-0.45, 0.52, -0.58), 0.0],
+		[Vector3( 0.35, 0.52, -0.58), 0.0],
+		[Vector3( 1.05, 0.52, -0.58), 0.0],
+		[Vector3( 1.28, 0.52,  0.30), -PI * 0.5],
+		[Vector3(-1.66, 0.52,  0.30),  PI * 0.5],
 	]
 	for i in range(specs.size()):
 		var sn := Node3D.new()

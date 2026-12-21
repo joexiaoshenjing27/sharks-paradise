@@ -87,6 +87,12 @@ func rebuild_floor() -> void:
 		_fill_light.light_color = t["chandelier_primary"]
 
 	if GameState.item_manager != null:
+		# Clear old-floor deployed holy statues so freed nodes never remain as invisible ghost auras
+		for st in GameState.item_manager.holy_statues:
+			var n := st.get("node", null) as Node
+			if is_instance_valid(n):
+				n.queue_free()
+		GameState.item_manager.holy_statues.clear()
 		GameState.item_manager.configure(GameState.day_seed, GameState.body_effects, _hall_root)
 
 	var rw: float = float(GameState.floor_layout.get("room_width", 42.0))
@@ -204,7 +210,7 @@ func rebuild_floor() -> void:
 	_exit_door_lbl.font = UiFonts.main_font()
 	_exit_door_lbl.font_size = 48
 	_exit_door_lbl.pixel_size = 0.004
-	_exit_door_lbl.position = Vector3(0, 1.9, -0.20)
+	_exit_door_lbl.position = Vector3(0, 1.25, -0.20)
 	_exit_door_lbl.rotation.y = PI
 	exit_door.add_child(_exit_door_lbl)
 	_exit_door_proxy = InteractProxy.attach(exit_door, Vector3(2.8, 3.2, 0.5), "casino.elevator_switch_door", func(_p):
@@ -326,6 +332,7 @@ func _sync_remote_avatars() -> void:
 		if not bp.is_empty():
 			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "")) == "casino"
+		av.set_collider_enabled(av.visible)
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
 	if pid == GameState.local_peer_id:
@@ -333,5 +340,6 @@ func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> v
 	var av: PuppetAvatar = _remote_avatars.get(pid, null)
 	if av != null:
 		av.visible = (p_phase == "casino")
+		av.set_collider_enabled(av.visible)
 		if av.visible:
 			av.push_remote_pose(pos, rot_y)

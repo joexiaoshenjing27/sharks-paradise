@@ -147,6 +147,26 @@ func is_golden_chip_armed_for(machine_id: String) -> bool:
 		return false
 	return golden_chip_machine.is_empty() or golden_chip_machine == machine_id
 
+func has_any_recovery_item() -> bool:
+	if count_item("golden_chip") > 0:
+		return true
+	if golden_chip_armed:
+		if golden_chip_machine.is_empty():
+			return true
+		var gs := get_node_or_null("/root/GameState") if is_inside_tree() else null
+		if gs == null:
+			return true
+		var mdict: Dictionary = gs.get("machines")
+		if mdict.has(golden_chip_machine):
+			return true
+	if count_item("time_machine") > 0 and not snapshots.is_empty():
+		return true
+	if count_item("angels_reel") > 0 and last_loss > 0:
+		return true
+	if count_item("quota_gun") > 0 and (body_effects == null or not body_effects.get_owned_parts().is_empty()):
+		return true
+	return false
+
 # ── Time Machine 60s Rolling Snapshot Buffer ─────────────────────────────────
 func record_snapshot(snap: Dictionary) -> void:
 	var entry := snap.duplicate(true)
@@ -207,7 +227,7 @@ func set_mic_hum_boost(active: bool) -> void:
 ## Order:
 ## 1. Loss (payout < wager): Golden Chip -> Holy Statue -> Insurance -> update last_loss
 ## 2. Win (payout > wager): Gambler's Confidence + Drink + Microphone -> update last_win -> Bonus Draw
-func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3 = Vector3.ZERO, machine_id: String = "") -> Dictionary:
+func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3 = Vector3.ZERO, machine_id: String = "", actual_deduct: int = -1) -> Dictionary:
 	var T: Dictionary = ItemRegistry.TUNING
 	var power: float = get_power_multiplier()
 	var final_payout: int = payout
@@ -221,7 +241,10 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 		if chip_applies:
 			golden_chip_armed = false
 			golden_chip_machine = ""
-			final_payout = wager
+			if actual_deduct >= 0:
+				final_payout = mini(wager, maxi(payout, actual_deduct))
+			else:
+				final_payout = wager
 			notes.append("golden_chip_saved")
 			golden_chip_changed.emit(machine_id, false)
 		else:
@@ -242,6 +265,14 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 		var net_loss: int = maxi(0, wager - final_payout)
 		if net_loss > 0:
 			last_loss = net_loss
+	elif payout == wager:
+		if chip_applies:
+			golden_chip_armed = false
+			golden_chip_machine = ""
+			# Free bet push: return only what was actually deducted (0 for a free bet) so pushes can't mint cash
+			final_payout = actual_deduct if actual_deduct > 0 else 0
+			notes.append("golden_chip_push")
+			golden_chip_changed.emit(machine_id, false)
 	elif payout > wager:
 		var profit: int = payout - wager
 		var extra_mult: float = 1.0
@@ -276,7 +307,7 @@ func apply_bet_modifiers(wager: int, payout: int, won: bool, player_pos: Vector3
 				ticket_drops = 1
 				notes.append("bonus_draw_ticket")
 
-	if chip_applies and won:
+	if chip_applies and golden_chip_armed:
 		golden_chip_armed = false
 		golden_chip_machine = ""
 		golden_chip_changed.emit(machine_id, false)
@@ -334,6 +365,8 @@ func use_item(item_id: String, ctx: Dictionary = {}) -> Dictionary:
 		"devils_reel":
 			if last_win <= 0:
 				return {"ok": false, "consumed": false, "error_key": "item.err.no_win"}
+			if int(ctx.get("bank", 1)) <= 0:
+				return {"ok": false, "consumed": false, "error_key": "keypad.not_enough_money"}
 			var chance: float = minf(float(T["devils_reel_cap"]), float(T["devils_reel_win_chance"]) * power)
 			var hit: bool = rng.next() < chance
 			if hit:
@@ -351,6 +384,8 @@ func use_item(item_id: String, ctx: Dictionary = {}) -> Dictionary:
 			var mid: String = str(ctx.get("machine_id", ""))
 			if mid.is_empty():
 				return {"ok": false, "consumed": false, "error_key": "item.err.need_machine"}
+			if taser_machines.has(mid):
+				return {"ok": false, "consumed": false, "error_key": "keypad.taser_boost"}
 			var mult: float = float(T["taser_max_bet_mult"]) * power
 			taser_machines[mid] = mult
 			res["machine_id"] = mid
@@ -360,8 +395,11 @@ func use_item(item_id: String, ctx: Dictionary = {}) -> Dictionary:
 		"mystery_box":
 			var pool: Array = []
 			for def in ItemRegistry.ITEMS:
-				if str(def["id"]) != "mystery_box":
-					pool.append(str(def["id"]))
+				var did := str(def["id"])
+				if did != "mystery_box" and count_item(did) < int(def.get("max_stack", 10)):
+					pool.append(did)
+			if pool.is_empty():
+				return {"ok": false, "consumed": false, "error_key": "item.err.unknown"}
 			var prize_id: String = str(rng.pick(pool))
 			consume_item_by_uid(uid)
 			var granted := grant_item(prize_id)
@@ -373,6 +411,8 @@ func use_item(item_id: String, ctx: Dictionary = {}) -> Dictionary:
 		"golden_chip":
 			if not in_casino:
 				return {"ok": false, "consumed": false, "error_key": "item.err.casino_only"}
+			if golden_chip_armed:
+				return {"ok": false, "consumed": false, "error_key": "keypad.golden_chip"}
 			var mid: String = str(ctx.get("machine_id", ""))
 			golden_chip_armed = true
 			golden_chip_machine = mid

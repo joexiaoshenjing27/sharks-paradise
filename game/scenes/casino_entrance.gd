@@ -217,10 +217,11 @@ func _build_plaza_and_facade() -> void:
 		Net.request_travel_ready("entrance_to_elevator")
 	)
 
-	# Perimeter invisible walls around plaza so nobody walks off the edge
+	# Perimeter invisible walls around plaza (closed flush against facade at x=±12.8 plus north wall)
 	ColliderUtil.add_box_collider(self, Vector3(36.0, 10.0, 0.8), Vector3(0.0, 5.0, 12.2), 1, "PlazaWallS")
-	ColliderUtil.add_box_collider(self, Vector3(0.8, 10.0, 28.0), Vector3(-14.0, 5.0, 0.0), 1, "PlazaWallW")
-	ColliderUtil.add_box_collider(self, Vector3(0.8, 10.0, 28.0), Vector3( 14.0, 5.0, 0.0), 1, "PlazaWallE")
+	ColliderUtil.add_box_collider(self, Vector3(36.0, 10.0, 0.8), Vector3(0.0, 5.0, -13.0), 1, "PlazaWallN")
+	ColliderUtil.add_box_collider(self, Vector3(1.6, 10.0, 28.0), Vector3(-13.4, 5.0, 0.0), 1, "PlazaWallW")
+	ColliderUtil.add_box_collider(self, Vector3(1.6, 10.0, 28.0), Vector3( 13.4, 5.0, 0.0), 1, "PlazaWallE")
 
 	# Auto-open main doors if returning from casino
 	if GameState.entrance_mode != "arrive":
@@ -379,6 +380,7 @@ func _sync_remote_avatars() -> void:
 		if not bp.is_empty():
 			av.set_body_parts(bool(bp.get("eye", true)), bool(bp.get("mouth", true)), bool(bp.get("body", true)))
 		av.visible = str(pinfo.get("phase", "")) == "casino_entrance"
+		av.set_collider_enabled(av.visible)
 
 func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> void:
 	if pid == GameState.local_peer_id:
@@ -386,5 +388,6 @@ func _on_remote_pose(pid: int, pos: Vector3, rot_y: float, p_phase: String) -> v
 	var av: PuppetAvatar = _remote_avatars.get(pid, null)
 	if av != null:
 		av.visible = (p_phase == "casino_entrance")
+		av.set_collider_enabled(av.visible)
 		if av.visible and not _seated_peers.has(pid):
 			av.push_remote_pose(pos, rot_y)

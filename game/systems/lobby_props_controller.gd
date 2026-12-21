@@ -189,10 +189,16 @@ func buy_checkout_items(current_tickets: int) -> Dictionary:
 		"new_tickets": current_tickets - total_cost,
 	}
 
-func reroll_shop(current_tickets: int, day_seed: String) -> Dictionary:
+func reroll_shop(current_tickets: int, day_seed: String, player: Node = null) -> Dictionary:
 	var cost: int = ItemRegistry.SHOP_REROLL_COST
 	if current_tickets < cost:
 		return {"ok": false, "error_key": "shop.err_no_tickets", "ticket_delta": 0, "new_tickets": current_tickets}
+	if held_shop_slot >= 0 and player != null:
+		if player.has_method("clear_held_item"):
+			player.call("clear_held_item")
+		else:
+			player.set("held_item_type", "")
+			player.set("held_item_scene", "")
 	_reroll_count += 1
 	var fresh := roll_shop_stock(day_seed)
 	return {
@@ -256,6 +262,8 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 				_play_sfx("key_click")
 				toast_requested.emit(tr(str(res["error_key"])))
 		)
+		if _checkout_proxy != null and _checkout_proxy.has_method("set_front_facing"):
+			_checkout_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.10)
 		_checkout_lbl = Label3D.new()
 		_checkout_lbl.font = UiFonts.main_font()
 		_checkout_lbl.font_size = 34
@@ -269,7 +277,7 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 
 	var buy_btn := trailer_root.find_child("BuyButton", true, false) as Node3D
 	if buy_btn != null:
-		InteractProxy.attach(buy_btn, Vector3(0.45, 0.25, 0.35), "shop.buy_btn", func(_p):
+		var buy_proxy := InteractProxy.attach(buy_btn, Vector3(0.45, 0.25, 0.35), "shop.buy_btn", func(_p):
 			var cur_tix: int = int(_ticket_getter.call()) if _ticket_getter.is_valid() else 0
 			var res := buy_checkout_items(cur_tix)
 			if bool(res["ok"]):
@@ -281,6 +289,8 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 				_play_sfx("lose")
 				toast_requested.emit(tr(str(res["error_key"])))
 		)
+		if buy_proxy != null and buy_proxy.has_method("set_front_facing"):
+			buy_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.10)
 		var buy_lbl := Label3D.new()
 		buy_lbl.font = UiFonts.main_font()
 		buy_lbl.font_size = 30
@@ -295,9 +305,9 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 
 	var reroll_btn := trailer_root.find_child("RerollButton", true, false) as Node3D
 	if reroll_btn != null:
-		InteractProxy.attach(reroll_btn, Vector3(0.45, 0.25, 0.35), "shop.reroll_btn", func(_p):
+		var rr_proxy := InteractProxy.attach(reroll_btn, Vector3(0.45, 0.25, 0.35), "shop.reroll_btn", func(p):
 			var cur_tix: int = int(_ticket_getter.call()) if _ticket_getter.is_valid() else 0
-			var res := reroll_shop(cur_tix, day_seed)
+			var res := reroll_shop(cur_tix, day_seed, p)
 			if bool(res["ok"]):
 				if _ticket_delta_cb.is_valid():
 					_ticket_delta_cb.call(int(res["ticket_delta"]), "Shop Reroll")
@@ -307,6 +317,8 @@ func wire_item_trailer(trailer_root: Node3D, day_seed: String, ticket_getter: Ca
 				_play_sfx("lose")
 				toast_requested.emit(tr(str(res["error_key"])))
 		)
+		if rr_proxy != null and rr_proxy.has_method("set_front_facing"):
+			rr_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.10)
 
 	roll_shop_stock(day_seed)
 
@@ -386,10 +398,20 @@ func wire_body_shredder(shredder_root: Node3D, body_effects: BodyPartEffects, ti
 		var r := shredder_root.find_child(rname, true, false) as Node3D
 		if r != null:
 			_shredder_rollers.append(r)
-	InteractProxy.attach(shredder_root, Vector3(2.1, 2.0, 1.7), "lobby.shredder", func(_p):
+	var shred_proxy := InteractProxy.attach(shredder_root, Vector3(2.1, 2.0, 1.7), "lobby.shredder", func(_p):
 		_play_sfx("btn_press")
 		open_shredder_modal()
 	, "", Vector3(0.0, 1.0, 0.0))
+	if shred_proxy != null and shred_proxy.has_method("set_front_facing"):
+		shred_proxy.call("set_front_facing", Vector3(0.0, 0.0, 1.0), 0.15)
+
+func _input(event: InputEvent) -> void:
+	if _shredder_modal != null and _shredder_modal.visible:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var k := event as InputEventKey
+			if k.keycode == KEY_ESCAPE:
+				close_shredder_modal()
+				get_viewport().set_input_as_handled()
 
 func open_shredder_modal() -> void:
 	if _shredder_modal == null:

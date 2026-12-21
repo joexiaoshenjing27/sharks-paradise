@@ -50,6 +50,7 @@ static func start_round(wager: int, _choice: Variant, rng: SeededRNG) -> Diction
 		"wager": wager,
 		"crash_point": crash_point,
 		"crash_time": crash_time,
+		"started_msec": Time.get_ticks_msec(),
 	}
 	var outcome: Dictionary = {}
 	if instant_crash:
@@ -72,7 +73,8 @@ static func step_round(state: Dictionary, action: String, payload: Dictionary, _
 	var crash_time: float = float(s.get("crash_time", 0.0))
 
 	if action == "eject" or action == "cashout":
-		var elapsed: float = float(payload.get("elapsed", 0.0))
+		var fallback_elapsed: float = maxf(0.0, float(Time.get_ticks_msec() - int(s.get("started_msec", Time.get_ticks_msec()))) / 1000.0)
+		var elapsed: float = float(payload.get("elapsed", fallback_elapsed))
 		var live_mult: float = float(payload.get("live_mult", multiplier_at_time(elapsed)))
 		var valid_eject: bool = elapsed < crash_time and live_mult < crash_point
 		var out_e: Dictionary = settle_outcome(wager, crash_point, live_mult if valid_eject else null)
@@ -84,12 +86,20 @@ static func step_round(state: Dictionary, action: String, payload: Dictionary, _
 			"extra_wager": 0,
 		}
 
-	# Timeout / reached crash point
-	var out_c: Dictionary = settle_outcome(wager, crash_point, null)
+	if action == "crash_timeout" or action == "timeout" or action == "crash":
+		var out_c: Dictionary = settle_outcome(wager, crash_point, null)
+		return {
+			"state": s,
+			"step_data": {"action": "crash", "crashed": true, "crash_point": crash_point},
+			"finished": true,
+			"outcome": out_c,
+			"extra_wager": 0,
+		}
+
 	return {
 		"state": s,
-		"step_data": {"action": "crash", "crashed": true, "crash_point": crash_point},
-		"finished": true,
-		"outcome": out_c,
+		"step_data": {},
+		"finished": false,
+		"outcome": {},
 		"extra_wager": 0,
 	}

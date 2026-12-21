@@ -171,19 +171,28 @@ static func step_round(state: Dictionary, action: String, _payload: Dictionary, 
 			"extra_wager": 0,
 		}
 
-	# Default: "stand"
-	var out_s: Dictionary = _finish_dealer_turn(s)
+	if action == "stand":
+		var out_s: Dictionary = _finish_dealer_turn(s)
+		return {
+			"state": s,
+			"step_data": {
+				"action": "stand",
+				"player_cards": p_cards.duplicate(true),
+				"dealer_cards": d_cards.duplicate(true),
+				"hide_hole": false,
+				"player_total": int(evaluate_hand(p_cards)["total"]),
+				"can_double": false,
+			},
+			"finished": true,
+			"outcome": out_s,
+			"extra_wager": 0,
+		}
+
+	# Reject unknown/invalid actions (e.g. second double after hit) without ending the hand
 	return {
 		"state": s,
-		"step_data": {
-			"action": "stand",
-			"player_cards": p_cards.duplicate(true),
-			"dealer_cards": d_cards.duplicate(true),
-			"hide_hole": false,
-			"player_total": int(evaluate_hand(p_cards)["total"]),
-			"can_double": false,
-		},
-		"finished": true,
-		"outcome": out_s,
+		"step_data": {},
+		"finished": false,
+		"outcome": {},
 		"extra_wager": 0,
 	}

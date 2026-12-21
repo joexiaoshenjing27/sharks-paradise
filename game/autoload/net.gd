@@ -64,6 +64,9 @@ var _pit_resetting: bool = false
 # Active authoritative machine rounds (host-owned)
 var _round_counter: int = 0
 var _active_rounds: Dictionary = {} # machine_id -> Dictionary
+var _pending_settle_count: int = 0
+var _bankrupt_ending: bool = false
+var _bankrupt_check_accum: float = 0.0
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_mp_peer_connected)
@@ -79,8 +82,62 @@ func _ready() -> void:
 func _on_casino_timer_expired() -> void:
 	if not GameState.is_authority() or GameState.phase != "casino":
 		return
+	_bankrupt_ending = false
+	# Refund any uncompleted multi-step active rounds cleanly on forced timeout
+	for mid in _active_rounds.keys():
+		var r: Dictionary = _active_rounds[mid]
+		var refund: int = int(r.get("actual_deduct", 0))
+		if refund > 0:
+			GameState.add_balance(refund, "timeout_refund", str(r.get("player_name", "")))
+	_active_rounds.clear()
 	GameState.enter_casino_entrance("return_timeout")
 	_switch_phase_for_all("casino_entrance")
+
+func _has_any_recovery_item() -> bool:
+	if GameState.item_manager == null:
+		return false
+	if GameState.item_manager.has_method("has_any_recovery_item"):
+		return bool(GameState.item_manager.call("has_any_recovery_item"))
+	if GameState.golden_chip_armed or GameState.item_manager.count_item("golden_chip") > 0:
+		return true
+	if GameState.item_manager.count_item("time_machine") > 0 and not GameState.item_manager.snapshots.is_empty():
+		return true
+	if GameState.item_manager.count_item("angels_reel") > 0 and GameState.item_manager.last_loss > 0:
+		return true
+	if GameState.item_manager.count_item("quota_gun") > 0 and (GameState.body_effects == null or not GameState.body_effects.get_owned_parts().is_empty()):
+		return true
+	return false
+
+func _show_hud_toast_all(msg_key: String) -> void:
+	if GameState.network_role == "host":
+		cl_toast.rpc(msg_key)
+	_show_local_toast(msg_key)
+
+func _show_local_toast(msg_key: String) -> void:
+	var cur := get_tree().current_scene
+	if cur != null:
+		var h: Variant = cur.get("hud")
+		if h != null and h.has_method("show_toast"):
+			h.call("show_toast", tr(msg_key), 3.0)
+
+func _check_bankruptcy_end() -> void:
+	if not GameState.is_authority() or GameState.phase != "casino" or _bankrupt_ending:
+		return
+	if GameState.bank > 0:
+		return
+	if not _active_rounds.is_empty() or _pending_settle_count > 0:
+		return
+	if _has_any_recovery_item():
+		return
+	_bankrupt_ending = true
+	_show_hud_toast_all("hud.bankrupt_end")
+	get_tree().create_timer(2.0).timeout.connect(func():
+		if not _bankrupt_ending:
+			return
+		_bankrupt_ending = false
+		if GameState.is_authority() and GameState.phase == "casino" and GameState.bank <= 0 and _active_rounds.is_empty() and _pending_settle_count <= 0 and not _has_any_recovery_item():
+			_on_casino_timer_expired()
+	)
 
 func _assign_unique_color(requested_hex: String, exclude_pid: int = -1) -> String:
 	var used: Dictionary = {}
@@ -218,6 +275,8 @@ func leave_room() -> void:
 	_pit_fallen.clear()
 	_pit_resetting = false
 	_active_rounds.clear()
+	_pending_settle_count = 0
+	_bankrupt_ending = false
 	_out_cand_batches.clear()
 	if _ws != null:
 		_ws.close()
@@ -404,6 +463,13 @@ func _process(delta: float) -> void:
 		if _reconnect_timer <= 0.0:
 			_reconnecting = false
 			host_left.emit()
+
+	# Periodic bankruptcy check in solo & host while on casino floor
+	if GameState.is_authority() and GameState.phase == "casino":
+		_bankrupt_check_accum += delta
+		if _bankrupt_check_accum >= 1.0:
+			_bankrupt_check_accum = 0.0
+			_check_bankruptcy_end()
 
 	# Host periodic authority syncs
 	if GameState.network_role == "host":
@@ -607,6 +673,8 @@ func _on_mp_server_disconnected() -> void:
 
 func _remove_guest(gid: int) -> void:
 	_last_seen_guest.erase(gid)
+	var was_ready_zone := _ready_zone
+	var was_limo_zone := _limo_zone
 	_ready_peers.erase(gid)
 	_limo_seated.erase(gid)
 	_pit_fallen.erase(gid)
@@ -620,6 +688,13 @@ func _remove_guest(gid: int) -> void:
 			_rtc_conns.erase(gid)
 		cl_player_left.rpc(gid)
 		players_changed.emit()
+		# Re-evaluate group gates so disconnects never deadlock Limo, Elevator, or Burial Pit
+		if not was_limo_zone.is_empty() and not _limo_departing_lock:
+			_evaluate_limo_seats(was_limo_zone)
+		if not was_ready_zone.is_empty() and not _ready_peers.is_empty():
+			_evaluate_ready_peers()
+		if GameState.phase == "burial_pit" and not _pit_resetting and not _pit_fallen.is_empty():
+			_evaluate_pit_fallen()
 
 # ==============================================================================
 # PUBLIC REQUEST API (Solo / Host execute directly; Guest sends RPC to Host)
@@ -783,7 +858,8 @@ func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 	var game_type := _game_type_for_machine(machine_id)
 	var min_b := GameState.get_effective_min_bet()
 	var max_b := GameState.get_effective_max_bet(machine_id)
-	var wager := clampi(int(mstate.get("saved_bet", min_b)), min_b, max_b)
+	var eff_min := mini(min_b, GameState.bank) if (GameState.bank > 0 and GameState.bank < min_b) else min_b
+	var wager := clampi(int(mstate.get("saved_bet", eff_min)), eff_min, max_b)
 	var choice: Variant = mstate.get("choice", null)
 
 	if not _is_choice_valid_for_game(game_type, choice):
@@ -791,8 +867,11 @@ func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 		return
 
 	var golden_free: bool = GameState.item_manager != null and GameState.item_manager.is_golden_chip_armed_for(machine_id)
+	# If 0 < bank < min_bet and not using Golden Chip, automatically allow all-in with remaining cash
+	if not golden_free and GameState.bank > 0 and GameState.bank < min_b and wager > GameState.bank:
+		wager = GameState.bank
 	var actual_deduct: int = 0 if golden_free else wager
-	if not golden_free and GameState.bank < wager:
+	if not golden_free and (GameState.bank <= 0 or GameState.bank < wager):
 		_emit_reject(sender_id, machine_id, "keypad.not_enough_money")
 		return
 
@@ -840,7 +919,9 @@ func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 			var auto_out: Dictionary = start_res.get("outcome", {})
 			_active_rounds.erase(machine_id)
 			var auto_dur := 1.05 if game_type == "street_craps" else 0.90
+			_pending_settle_count += 1
 			get_tree().create_timer(auto_dur).timeout.connect(func():
+				_pending_settle_count = maxi(0, _pending_settle_count - 1)
 				_settle_machine_round(machine_id, game_type, sender_id, pname, wager, actual_deduct, int(auto_out.get("payout", 0)), auto_out)
 			)
 		return
@@ -879,7 +960,9 @@ func _auth_press_bet(sender_id: int, machine_id: String) -> void:
 
 	_broadcast_round_start(machine_id, outcome)
 	var payout := int(outcome.get("payout", 0))
+	_pending_settle_count += 1
 	get_tree().create_timer(anim_dur).timeout.connect(func():
+		_pending_settle_count = maxi(0, _pending_settle_count - 1)
 		_settle_machine_round(machine_id, game_type, sender_id, pname, wager, actual_deduct, payout, outcome)
 	)
 
@@ -951,7 +1034,9 @@ func _auth_round_action(sender_id: int, machine_id: String, action_var: Variant)
 		var final_deduct := int(r["actual_deduct"])
 		var oid := int(r["sender_id"])
 		var oname := str(r["player_name"])
+		_pending_settle_count += 1
 		get_tree().create_timer(settle_delay).timeout.connect(func():
+			_pending_settle_count = maxi(0, _pending_settle_count - 1)
 			_settle_machine_round(machine_id, game_type, oid, oname, final_wager, final_deduct, int(out.get("payout", 0)), out)
 		)
 
@@ -983,6 +1068,7 @@ func _settle_machine_round(machine_id: String, game_type: String, owner_id: int,
 	if GameState.network_role == "host":
 		cl_round_end.rpc(machine_id, pname, net_delta, outcome, GameState.to_snapshot())
 	round_ended.emit(machine_id, pname, net_delta, outcome)
+	_check_bankruptcy_end()
 
 func _auth_use_item(sender_id: int, item_id: String, ctx: Dictionary) -> Dictionary:
 	if not GameState.assert_authority("use_item") or GameState.item_manager == null:
@@ -999,10 +1085,16 @@ func _auth_use_item(sender_id: int, item_id: String, ctx: Dictionary) -> Diction
 			GameState.add_balance(bdelta, "item_" + item_id, _player_name_for(sender_id))
 			_broadcast_bank(bdelta, "item_" + item_id, _player_name_for(sender_id))
 		if item_id == "time_machine" and res.has("snapshot"):
+			# Clear in-flight rounds so rewinding cannot double-payout an active round
+			_active_rounds.clear()
+			for mid in GameState.machines.keys():
+				if typeof(GameState.machines[mid]) == TYPE_DICTIONARY and str(GameState.machines[mid].get("round_state", "IDLE")) != "IDLE":
+					GameState.set_machine_round_state(str(mid), "IDLE")
 			GameState.apply_time_machine_rewind(res["snapshot"])
 		if GameState.network_role == "host":
 			cl_snapshot.rpc(GameState.to_snapshot())
 	item_effect_applied.emit(item_id, res)
+	_check_bankruptcy_end()
 	return res
 
 func _auth_shredder_action(sender_id: int, action: String, part_id: String) -> Dictionary:
@@ -1034,7 +1126,10 @@ func _auth_lobby_action(_sender_id: int, action: String) -> void:
 			if GameState.network_role == "host":
 				cl_snapshot.rpc(GameState.to_snapshot())
 		"early_exit":
-			if GameState.is_quota_met():
+			if not _active_rounds.is_empty() or _pending_settle_count > 0:
+				_show_hud_toast_all("casino.finish_active_bets")
+				return
+			if GameState.is_quota_met() or GameState.bank <= 0:
 				GameState.enter_elevator_mode("down")
 			else:
 				# Quota not met: cannot leave early, only enter elevator to switch floors
@@ -1051,6 +1146,11 @@ func _auth_lobby_action(_sender_id: int, action: String) -> void:
 
 func _auth_select_floor(target_floor: int) -> void:
 	if not GameState.assert_authority("select_floor"):
+		return
+	if GameState.phase != "elevator":
+		return
+	var max_fl: int = GameState.get_max_unlocked_floor()
+	if target_floor < 1 or target_floor > max_fl:
 		return
 	GameState.select_floor(target_floor)
 	if GameState.network_role == "host":
@@ -1086,6 +1186,9 @@ func _auth_limo_seat(sender_id: int, zone: String, seated: bool) -> void:
 			_limo_seated[sender_id] = chosen
 	else:
 		_limo_seated.erase(sender_id)
+	_evaluate_limo_seats(zone)
+
+func _evaluate_limo_seats(zone: String) -> void:
 	var total := maxi(1, GameState.players.size())
 	if GameState.network_role == "host":
 		cl_limo_seats.rpc(zone, _limo_seated.duplicate(true), total)
@@ -1131,6 +1234,9 @@ func _auth_pit_fallen(sender_id: int) -> void:
 	if GameState.phase != "burial_pit" or _pit_resetting:
 		return
 	_pit_fallen[sender_id] = true
+	_evaluate_pit_fallen()
+
+func _evaluate_pit_fallen() -> void:
 	var total := maxi(1, GameState.players.size())
 	var count := _pit_fallen.size()
 	var all_in := count >= total
@@ -1149,14 +1255,17 @@ func _auth_pit_fallen(sender_id: int) -> void:
 func _auth_ready(sender_id: int, zone: String) -> void:
 	if not GameState.assert_authority("ready"):
 		return
-	# Strict rule: cannot leave casino early before meeting today's quota
-	if zone == "elevator_to_entrance" and not GameState.is_quota_met():
+	# Strict rule: cannot leave casino early before meeting today's quota (unless bankrupt at $0)
+	if zone == "elevator_to_entrance" and not GameState.is_quota_met() and GameState.bank > 0:
 		return
 	if _ready_zone != zone:
 		_ready_zone = zone
 		_ready_peers.clear()
 		_ready_countdown = -1.0
 	_ready_peers[sender_id] = true
+	_evaluate_ready_peers()
+
+func _evaluate_ready_peers() -> void:
 	var total := maxi(1, GameState.players.size())
 	var count := _ready_peers.size()
 	if count >= total:
@@ -1185,7 +1294,7 @@ func _execute_group_travel() -> void:
 		GameState.enter_casino(resume_day)
 		_switch_phase_for_all("casino")
 	elif z == "elevator_to_entrance":
-		if not GameState.is_quota_met():
+		if not GameState.is_quota_met() and GameState.bank > 0:
 			return
 		GameState.enter_casino_entrance("return_early")
 		_switch_phase_for_all("casino_entrance")
@@ -1197,8 +1306,10 @@ func _switch_phase_for_all(new_phase: String) -> void:
 	_limo_zone = ""
 	_limo_seated.clear()
 	_limo_departing_lock = false
+	_bankrupt_ending = false
 	if new_phase != "casino":
 		_active_rounds.clear()
+		_pending_settle_count = 0
 	for pid in GameState.players.keys():
 		GameState.players[pid]["phase"] = new_phase
 	if GameState.network_role == "host":
@@ -1448,6 +1559,10 @@ func cl_limo_departing(zone: String, next_phase: String) -> void:
 @rpc("authority", "reliable")
 func cl_pit_progress(fallen_count: int, total: int, all_fallen: bool) -> void:
 	pit_progress_changed.emit(fallen_count, total, all_fallen)
+
+@rpc("authority", "reliable")
+func cl_toast(msg_key: String) -> void:
+	_show_local_toast(msg_key)
 
 @rpc("authority", "unreliable")
 func cl_checksum(host_cs: Dictionary) -> void:

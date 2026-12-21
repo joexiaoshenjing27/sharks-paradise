@@ -131,6 +131,7 @@ func on_round_step(step_data: Dictionary) -> void:
 
 func on_round_end(end_data: Dictionary) -> void:
 	_flying = false
+	_timeout_sent = true
 	_crashed = bool(end_data.get("crashed", false))
 	if _flame != null:
 		_flame.visible = false
@@ -154,6 +155,12 @@ func on_round_end(end_data: Dictionary) -> void:
 
 func tick(delta: float, is_active: bool, dist_to_player: float) -> void:
 	if not _flying:
+		if is_active and not _timeout_sent and _crash_time > 0.0:
+			_elapsed += delta
+			if _elapsed >= _crash_time:
+				_timeout_sent = true
+				if _machine != null and _machine.has_method("request_action"):
+					_machine.call("request_action", {"action": "crash_timeout"})
 		if not is_active and dist_to_player > 16.0:
 			return
 		return

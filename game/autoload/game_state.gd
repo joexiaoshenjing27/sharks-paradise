@@ -240,6 +240,12 @@ func enter_burial_pit() -> void:
 func is_quota_met() -> bool:
 	return bank >= quota and bank > 0
 
+func is_bankrupt() -> bool:
+	return bank <= 0
+
+func get_max_unlocked_floor() -> int:
+	return FloorThemes.day_to_floor(day)
+
 func enter_casino(resume_day: bool = false) -> void:
 	if not assert_authority("enter_casino"):
 		return
@@ -366,9 +372,11 @@ func set_machine_saved_bet(machine_id: String, amount: int) -> Dictionary:
 		return {}
 	var min_bet: int = get_effective_min_bet()
 	var max_bet: int = get_effective_max_bet(machine_id)
-	var clamped: int = clampi(amount, min_bet, max_bet)
+	# Allow sub-min_bet all-in when 0 < bank < min_bet so players are never softlocked with unusable cash
+	var eff_min: int = mini(min_bet, bank) if (bank > 0 and bank < min_bet) else min_bet
+	var clamped: int = clampi(amount, eff_min, max_bet)
 	var clamp_note := ""
-	if amount < min_bet:
+	if amount < eff_min:
 		clamp_note = "min"
 	elif amount > max_bet:
 		clamp_note = "max"

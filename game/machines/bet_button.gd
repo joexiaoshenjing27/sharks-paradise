@@ -27,13 +27,14 @@ func _ready() -> void:
 		_lbl.modulate = Color("#FFFFFF")
 		_lbl.outline_size = 4
 		_lbl.outline_modulate = Color("#0F0C18")
-		_lbl.double_sided = false
+		_lbl.double_sided = true
 		_lbl.render_priority = 1
 		_lbl.visibility_range_end = 12.0
 		_lbl.position = Vector3(0.0, 0.030, 0.0)
 		_lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		_btn_mesh.add_child(_lbl)
-		InteractProxy.attach(_btn_mesh, Vector3(0.26, 0.08, 0.16), action_key, func(_p): _press())
+		var bb_proxy := InteractProxy.attach(_btn_mesh, Vector3(0.26, 0.08, 0.16), action_key, func(_p): _press())
+		bb_proxy.set_front_facing(Vector3(0.0, 1.0, 0.0), 0.1)
 	I18n.locale_changed.connect(func(_l): _refresh())
 	_refresh()
 

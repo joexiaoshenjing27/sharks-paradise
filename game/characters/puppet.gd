@@ -241,11 +241,13 @@ func set_seated(seated: bool) -> void:
 	_is_seated = seated
 	if _collider_shape != null:
 		_collider_shape.disabled = seated or not visible
+	if _model != null:
+		_model.position.y = -0.18 if seated else 0.0
 
 
 func set_collider_enabled(enabled: bool) -> void:
 	if _collider_shape != null:
-		_collider_shape.disabled = not enabled
+		_collider_shape.disabled = not enabled or _is_seated
 
 
 func set_display_name(n: String) -> void:

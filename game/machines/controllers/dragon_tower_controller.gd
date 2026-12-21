@@ -15,6 +15,7 @@ var _busted: bool = false
 var _anim_t: float = 0.0
 
 var _tiles: Dictionary = {} # "r_c" -> MeshInstance3D
+var _tile_proxies: Dictionary = {} # "r_c" -> InteractProxy
 var _tile_labels: Dictionary = {} # "r_c" -> Label3D
 var _tile_base_z: Dictionary = {} # "r_c" -> float
 var _tile_target_z: Dictionary = {} # "r_c" -> float
@@ -86,12 +87,13 @@ func _wire_controls() -> void:
 
 			var row_cap := r
 			var col_cap := c
-			InteractProxy.attach(
+			var tproxy := InteractProxy.attach(
 				tnode,
 				Vector3(0.28, 0.18, 0.12),
 				"dt.tile_pick",
 				func(_p): _on_tile_clicked(row_cap, col_cap)
 			)
+			_tile_proxies[key] = tproxy
 
 			var lbl := _make_label(40, 0.0026, 6.5)
 			lbl.position = Vector3(0.0, 0.0, 0.055)
@@ -187,6 +189,9 @@ func apply_choice_visual(choice: Variant) -> void:
 			var t := _tiles.get(key, null) as MeshInstance3D
 			if t != null:
 				t.visible = (c < active_cols)
+			var tp := _tile_proxies.get(key, null) as InteractProxy
+			if tp != null:
+				tp.set_enabled(c < active_cols)
 	_refresh_ladder()
 	_refresh_status()
 

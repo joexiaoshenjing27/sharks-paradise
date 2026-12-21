@@ -168,6 +168,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if held_item_type == "bat":
 			_swing_bat()
 			return
+		# Left-click while holding Taser / Golden Chip prioritizes using it directly
+		if held_item_type == "item:taser" or held_item_type == "item:golden_chip":
+			_use_held_active_item()
+			return
 		_try_interact_or_use()
 	elif event is InputEventKey:
 		var k := event as InputEventKey
@@ -210,9 +214,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_throw_basketball(0.55)
 			else:
 				_use_held_active_item()
-		elif k.keycode >= KEY_1 and k.keycode <= KEY_5:
+		elif k.keycode >= KEY_1 and k.keycode <= KEY_9:
 			_equip_hotbar_slot(k.keycode - KEY_1)
-		elif kc >= KEY_1 and kc <= KEY_5:
+		elif kc >= KEY_1 and kc <= KEY_9:
 			_equip_hotbar_slot(kc - KEY_1)
 
 func _physics_process(delta: float) -> void:
@@ -361,6 +365,8 @@ func _update_hover(blocked: bool) -> void:
 		return
 	var col := _ray.get_collider()
 	var target := _find_interactable(col)
+	if target is InteractProxy and _camera != null and not (target as InteractProxy).is_accessible_from(_camera.global_position):
+		target = null
 	if target != _hovered_node:
 		_hovered_node = target
 		if target != null:
@@ -401,8 +407,8 @@ func _equip_hotbar_slot(slot_idx: int) -> void:
 	var entry: Dictionary = actives[slot_idx]
 	var iid := str(entry["id"])
 	var def := ItemRegistry.get_item(iid)
-	held_item_uid = str(entry["uid"])
 	pickup_item("item:" + iid, str(def.get("model_path", "")))
+	held_item_uid = str(entry["uid"])
 
 func _use_held_active_item() -> void:
 	if not held_item_type.begins_with("item:") or GameState.item_manager == null:
@@ -464,6 +470,9 @@ func _swing_bat() -> void:
 				Audio.play_sfx("win", 0.08)
 
 func pickup_item(item_type: String, visual_path: String) -> void:
+	if not held_item_type.is_empty() and held_item_type != item_type:
+		if held_item_type == "basketball" or held_item_type == "bat" or held_item_type.begins_with("shop_item:"):
+			drop_held_item()
 	held_item_type = item_type
 	held_item_scene = visual_path
 	if _hands != null:
