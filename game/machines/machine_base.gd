@@ -126,7 +126,7 @@ func _ready() -> void:
 	_apply_front_facing_to_proxies(_model)
 
 	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
-	var eff_min_init: int = int(gs.call("get_effective_min_bet")) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
+	var eff_min_init: int = int(gs.call("get_effective_min_bet", machine_id)) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
 	var eff_max_init: int = int(gs.call("get_effective_max_bet", machine_id)) if gs != null else int(fc["max_bet"])
 	var all_m: Dictionary = gs.get("machines") if gs != null else {}
 	var mstate: Dictionary = all_m.get(machine_id, {"saved_bet": eff_min_init, "choice": null, "round_state": "IDLE"})
@@ -222,7 +222,7 @@ func _on_machine_state_changed(mid: String, mstate: Dictionary) -> void:
 	var cfg := _cfg()
 	var fl_num: int = int(gs.get("floor_num")) if gs != null else 1
 	var fc: Dictionary = cfg.call("get_floor_config", fl_num) if cfg != null else {"min_bet": 50, "max_bet": 1000}
-	var eff_min: int = int(gs.call("get_effective_min_bet")) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
+	var eff_min: int = int(gs.call("get_effective_min_bet", machine_id)) if (gs != null and gs.has_method("get_effective_min_bet")) else int(fc["min_bet"])
 	var sb := int(mstate.get("saved_bet", eff_min))
 	choice = mstate.get("choice", choice)
 	var prev_round_state := round_state

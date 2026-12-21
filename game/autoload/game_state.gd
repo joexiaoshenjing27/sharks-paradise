@@ -356,7 +356,40 @@ func get_bet_limits_for_floor(fl: int = -1) -> Dictionary:
 	var use_fl := floor_num if fl <= 0 else fl
 	return compute_bet_limits_for_quota(quota, use_fl)
 
-func get_effective_min_bet() -> int:
+func compute_machine_min_bet(machine_id: String, game_type: String = "", target_quota: int = -1, fl: int = -1) -> int:
+	var use_fl: int = floor_num if fl <= 0 else fl
+	var use_q: int = quota if target_quota <= 0 else target_quota
+	var base_min: int = int(compute_bet_limits_for_quota(use_q, use_fl)["min_bet"])
+	if machine_id.is_empty():
+		return base_min
+	var penny_min: int = 1 if base_min <= 100 else _round_nice_money(float(base_min) * 0.02, 1)
+	var low_min: int = 10 if base_min <= 100 else _round_nice_money(float(base_min) * 0.20, 5)
+	var high_mult: float = 1.5 if game_type in ["slots", "plinko", "keno", "wheel_of_fortune", "duck_race", "hilo", "penguin_cross"] else 2.0
+	var high_min: int = _round_nice_money(float(base_min) * high_mult, 10)
+	var rng := SeededRNG.new("%s::minbet::%s" % [day_seed, machine_id])
+	var r: float = rng.next()
+	if game_type in ["slots", "plinko", "keno", "wheel_of_fortune", "duck_race", "hilo", "penguin_cross"]:
+		if r < 0.30:
+			return penny_min
+		elif r < 0.65:
+			return low_min
+		elif r < 0.90:
+			return base_min
+		return high_min
+	else:
+		if r < 0.15:
+			return penny_min
+		elif r < 0.45:
+			return low_min
+		elif r < 0.85:
+			return base_min
+		return high_min
+
+func get_effective_min_bet(machine_id: String = "") -> int:
+	if not machine_id.is_empty() and machines.has(machine_id):
+		var m: Dictionary = machines[machine_id]
+		if m.has("min_bet") and int(m["min_bet"]) > 0:
+			return int(m["min_bet"])
 	return int(get_bet_limits_for_floor(floor_num)["min_bet"])
 
 func get_effective_max_bet(machine_id: String) -> int:
@@ -370,7 +403,7 @@ func get_effective_max_bet(machine_id: String) -> int:
 func set_machine_saved_bet(machine_id: String, amount: int) -> Dictionary:
 	if not assert_authority("set_machine_saved_bet"):
 		return {}
-	var min_bet: int = get_effective_min_bet()
+	var min_bet: int = get_effective_min_bet(machine_id)
 	var max_bet: int = get_effective_max_bet(machine_id)
 	# Allow sub-min_bet all-in when 0 < bank < min_bet so players are never softlocked with unusable cash
 	var eff_min: int = mini(min_bet, bank) if (bank > 0 and bank < min_bet) else min_bet
@@ -728,21 +761,45 @@ func _roll_shop_stock() -> void:
 func _rebuild_floor_layout_and_machines() -> void:
 	var n: int = maxi(1, players.size())
 	floor_layout = FloorLayout.generate(day_seed, n, floor_num)
-	var min_bet: int = get_effective_min_bet()
+	var base_min: int = int(get_bet_limits_for_floor(floor_num)["min_bet"])
+	var penny_min: int = 1 if base_min <= 100 else _round_nice_money(float(base_min) * 0.02, 1)
+	var low_min: int = 10 if base_min <= 100 else _round_nice_money(float(base_min) * 0.20, 5)
 	machines = {}
+	var has_penny := false
+	var has_low := false
+	var ordered_ids: Array[String] = []
 	for m in floor_layout["machines"]:
 		var mid: String = str(m["id"])
+		var gtype: String = str(m.get("game", ""))
+		var m_min: int = compute_machine_min_bet(mid, gtype)
+		if m_min <= penny_min:
+			has_penny = true
+		elif m_min <= low_min:
+			has_low = true
+		ordered_ids.append(mid)
 		machines[mid] = {
-			"saved_bet": min_bet,
+			"min_bet": m_min,
+			"saved_bet": m_min,
 			"choice": null,
 			"round_state": "IDLE",
 		}
+	# Guarantee every floor has at least one ultra-low penny machine ($1 on F1) and one low-stakes machine ($10 on F1)
+	if not has_penny and ordered_ids.size() >= 1:
+		var first_id: String = ordered_ids[0]
+		machines[first_id]["min_bet"] = penny_min
+		machines[first_id]["saved_bet"] = penny_min
+	if not has_low and ordered_ids.size() >= 2:
+		var second_id: String = ordered_ids[1]
+		machines[second_id]["min_bet"] = low_min
+		machines[second_id]["saved_bet"] = low_min
 
 func _ensure_machine(machine_id: String) -> Dictionary:
 	if machines.has(machine_id):
 		return machines[machine_id]
+	var m_min: int = compute_machine_min_bet(machine_id)
 	return {
-		"saved_bet": get_effective_min_bet(),
+		"min_bet": m_min,
+		"saved_bet": m_min,
 		"choice": null,
 		"round_state": "IDLE",
 	}

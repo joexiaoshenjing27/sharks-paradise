@@ -252,10 +252,16 @@ func _test_game_state() -> void:
 	var lim_high: Dictionary = gs.compute_bet_limits_for_quota(25000, 1)
 	_assert(int(lim_low["min_bet"]) == 50 and int(lim_low["max_bet"]) == 1000, "Day 1 quota=1250 yields clean 50..1000 limits")
 	_assert(int(lim_high["min_bet"]) > int(lim_low["min_bet"]) * 10 and int(lim_high["max_bet"]) > int(lim_low["max_bet"]) * 10, "bet min/max scale dynamically with daily quota")
-	var expected_min: int = gs.get_effective_min_bet()
+	var distinct_mins := {}
+	var lowest_min := 2147483647
 	for mid in gs.machines.keys():
-		_assert(int(gs.machines[mid]["saved_bet"]) == expected_min, "new day resets saved_bet to dynamic quota-based min")
+		var m_min: int = gs.get_effective_min_bet(str(mid))
+		distinct_mins[m_min] = true
+		lowest_min = mini(lowest_min, m_min)
+		_assert(int(gs.machines[mid]["saved_bet"]) == m_min, "new day resets saved_bet to machine's own min_bet")
 		_assert(gs.machines[mid]["choice"] == null, "new day clears choice")
+	_assert(distinct_mins.size() >= 2, "machines on a floor must have varied minimum bets")
+	_assert(lowest_min <= 10, "floor must include ultra-low penny/low-stakes machines (<= $10 on early days), got %d" % lowest_min)
 	print("[OK] GameState authority, snapshot, checksum, settlement verified")
 
 func _test_all_players_elevator_exit() -> void:
