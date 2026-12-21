@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_f2_and_f3_logic()
 	_test_items_shredder_day13()
 	_test_game_state()
+	_test_all_players_elevator_exit()
 	_test_floor_layout()
 	_test_i18n_and_csv()
 
@@ -256,6 +257,61 @@ func _test_game_state() -> void:
 		_assert(int(gs.machines[mid]["saved_bet"]) == expected_min, "new day resets saved_bet to dynamic quota-based min")
 		_assert(gs.machines[mid]["choice"] == null, "new day clears choice")
 	print("[OK] GameState authority, snapshot, checksum, settlement verified")
+
+func _test_all_players_elevator_exit() -> void:
+	var gs := root.get_node_or_null("GameState")
+	var net := root.get_node_or_null("Net")
+	_assert(gs != null and net != null, "GameState and Net autoloads must exist")
+	if gs == null or net == null:
+		return
+
+	# 1. Active round blocks casino_exit even in solo
+	gs.network_role = "solo"
+	gs.start_new_run("Alice")
+	gs.players = {1: {"id": 1, "name": "Alice", "phase": "casino"}}
+	gs.enter_casino(false)
+	net._active_rounds["roulette_1"] = {"game": "roulette"}
+	net._auth_ready(1, "casino_exit")
+	_assert(gs.phase == "casino", "casino_exit must be blocked while active rounds exist")
+	net._active_rounds.clear()
+
+	# 2. Solo casino_exit enters elevator immediately in switch mode (quota unmet)
+	net._auth_ready(1, "casino_exit")
+	_assert(gs.phase == "elevator" and gs.elevator_mode == "switch", "solo casino_exit enters elevator in switch mode when quota unmet")
+
+	# 3. Multiplayer (3 players) casino_exit requires ALL 3 players (even >50% does not start countdown)
+	gs.players = {
+		1: {"id": 1, "name": "Host", "phase": "casino"},
+		2: {"id": 2, "name": "P2", "phase": "casino"},
+		3: {"id": 3, "name": "P3", "phase": "casino"},
+	}
+	gs.bank = gs.quota + 500
+	gs.enter_casino(false)
+	net._auth_ready(1, "casino_exit")
+	_assert(gs.phase == "casino" and net._ready_peers.size() == 1 and net._ready_countdown < 0.0, "1/3 at casino_exit waits without countdown")
+	net._auth_ready(2, "casino_exit")
+	_assert(gs.phase == "casino" and net._ready_peers.size() == 2 and net._ready_countdown < 0.0, "2/3 (>50%) at casino_exit still waits for all players without countdown")
+	# Guest 3 disconnects -> remaining 2/2 are all ready -> transitions immediately to elevator (down mode)
+	net._remove_guest(3)
+	_assert(gs.phase == "elevator" and gs.elevator_mode == "down", "disconnecting unready guest resolves casino_exit to elevator down mode")
+
+	# 4. Multiplayer (3 players) elevator_to_entrance also requires ALL players
+	gs.players = {
+		1: {"id": 1, "name": "Host", "phase": "elevator"},
+		2: {"id": 2, "name": "P2", "phase": "elevator"},
+		3: {"id": 3, "name": "P3", "phase": "elevator"},
+	}
+	gs.enter_elevator_mode("down")
+	net._auth_ready(1, "elevator_to_entrance")
+	net._auth_ready(2, "elevator_to_entrance")
+	_assert(gs.phase == "elevator" and net._ready_peers.size() == 2 and net._ready_countdown < 0.0, "2/3 (>50%) at elevator_to_entrance waits for all players without countdown")
+	net._auth_ready(3, "elevator_to_entrance")
+	_assert(gs.phase == "casino_entrance" and gs.entrance_mode == "return_early", "3/3 at elevator_to_entrance transitions to casino_entrance")
+
+	# Clean up
+	gs.players = {1: {"id": 1, "name": "Alice", "phase": "lobby"}}
+	gs.start_new_run("Alice")
+	print("[OK] All-players casino_exit & elevator_to_entrance gates verified")
 
 func _test_floor_layout() -> void:
 	for fl in range(1, 5):

@@ -447,3 +447,5 @@ elevator.floor_locked,"Floor %d unlocks on Day %d!",第 %d 层将在第 %d 天�
 elevator.floor_locked_tag,Day %d+,第%d天解锁
 casino.finish_active_bets,"Finish active bets before leaving the floor!",请先完成进行中的下注再离开楼层！
 elevator.bankrupt_exit,Exit to Limo (Bankrupt),前往礼宾车（已破产）
+casino.elevator_waiting,Waiting for all players at the elevator (%d/%d),等待全员进入电梯 (%d/%d)
+elevator.waiting_all,Waiting for all players to confirm (%d/%d),等待全员确认离开 (%d/%d)

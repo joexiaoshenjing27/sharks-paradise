@@ -114,6 +114,8 @@ func _show_hud_toast_all(msg_key: String) -> void:
 	_show_local_toast(msg_key)
 
 func _show_local_toast(msg_key: String) -> void:
+	if not is_inside_tree():
+		return
 	var cur := get_tree().current_scene
 	if cur != null:
 		var h: Variant = cur.get("hud")
@@ -686,13 +688,19 @@ func _remove_guest(gid: int) -> void:
 		if _rtc_conns.has(gid):
 			(_rtc_conns[gid] as WebRTCPeerConnection).close()
 			_rtc_conns.erase(gid)
-		cl_player_left.rpc(gid)
+		if GameState.network_role == "host":
+			cl_player_left.rpc(gid)
 		players_changed.emit()
 		# Re-evaluate group gates so disconnects never deadlock Limo, Elevator, or Burial Pit
 		if not was_limo_zone.is_empty() and not _limo_departing_lock:
 			_evaluate_limo_seats(was_limo_zone)
-		if not was_ready_zone.is_empty() and not _ready_peers.is_empty():
-			_evaluate_ready_peers()
+		if not was_ready_zone.is_empty():
+			if not _ready_peers.is_empty():
+				_evaluate_ready_peers()
+			else:
+				_ready_zone = ""
+				_ready_countdown = -1.0
+				_broadcast_ready_state(0, maxi(1, GameState.players.size()), -1.0)
 		if GameState.phase == "burial_pit" and not _pit_resetting and not _pit_fallen.is_empty():
 			_evaluate_pit_fallen()
 
@@ -1113,7 +1121,7 @@ func _auth_shredder_action(sender_id: int, action: String, part_id: String) -> D
 		send_appearance_update()
 	return res
 
-func _auth_lobby_action(_sender_id: int, action: String) -> void:
+func _auth_lobby_action(sender_id: int, action: String) -> void:
 	if not GameState.assert_authority("lobby_action"):
 		return
 	match action:
@@ -1126,15 +1134,7 @@ func _auth_lobby_action(_sender_id: int, action: String) -> void:
 			if GameState.network_role == "host":
 				cl_snapshot.rpc(GameState.to_snapshot())
 		"early_exit":
-			if not _active_rounds.is_empty() or _pending_settle_count > 0:
-				_show_hud_toast_all("casino.finish_active_bets")
-				return
-			if GameState.is_quota_met() or GameState.bank <= 0:
-				GameState.enter_elevator_mode("down")
-			else:
-				# Quota not met: cannot leave early, only enter elevator to switch floors
-				GameState.enter_elevator_mode("switch")
-			_switch_phase_for_all("elevator")
+			_auth_ready(sender_id, "casino_exit")
 		"next_day":
 			GameState.advance_next_day()
 			_switch_phase_for_all(GameState.phase)
@@ -1252,12 +1252,21 @@ func _evaluate_pit_fallen() -> void:
 			_switch_phase_for_all("lobby")
 		)
 
+func _zone_requires_all_players(zone: String) -> bool:
+	return zone == "casino_exit" or zone == "elevator_to_entrance"
+
 func _auth_ready(sender_id: int, zone: String) -> void:
 	if not GameState.assert_authority("ready"):
 		return
 	# Strict rule: cannot leave casino early before meeting today's quota (unless bankrupt at $0)
 	if zone == "elevator_to_entrance" and not GameState.is_quota_met() and GameState.bank > 0:
 		return
+	if zone == "casino_exit":
+		if GameState.phase != "casino":
+			return
+		if not _active_rounds.is_empty() or _pending_settle_count > 0:
+			_show_hud_toast_all("casino.finish_active_bets")
+			return
 	if _ready_zone != zone:
 		_ready_zone = zone
 		_ready_peers.clear()
@@ -1270,32 +1279,57 @@ func _evaluate_ready_peers() -> void:
 	var count := _ready_peers.size()
 	if count >= total:
 		_execute_group_travel()
-	elif float(count) > float(total) * 0.5:
+	elif not _zone_requires_all_players(_ready_zone) and float(count) > float(total) * 0.5:
 		if _ready_countdown < 0.0:
 			_ready_countdown = float(Config.NET["ready_countdown_sec"])
 		_broadcast_ready_state(count, total, _ready_countdown)
 	else:
+		_ready_countdown = -1.0
 		_broadcast_ready_state(count, total, -1.0)
 
 func _execute_group_travel() -> void:
 	var z := _ready_zone
+	var total := maxi(1, GameState.players.size())
+	if z == "casino_exit":
+		if GameState.phase != "casino":
+			_ready_zone = ""
+			_ready_peers.clear()
+			_ready_countdown = -1.0
+			_broadcast_ready_state(0, total, -1.0)
+			return
+		if not _active_rounds.is_empty() or _pending_settle_count > 0:
+			_show_hud_toast_all("casino.finish_active_bets")
+			_broadcast_ready_state(_ready_peers.size(), total, -1.0)
+			return
 	_ready_zone = ""
 	_ready_peers.clear()
 	_ready_countdown = -1.0
-	_broadcast_ready_state(0, maxi(1, GameState.players.size()), -1.0)
 	if z == "lobby_limo":
+		_broadcast_ready_state(0, total, -1.0)
 		GameState.enter_casino_entrance("arrive")
 		_switch_phase_for_all("casino_entrance")
 	elif z == "entrance_to_elevator":
+		_broadcast_ready_state(0, total, -1.0)
 		GameState.enter_elevator_mode("up")
 		_switch_phase_for_all("elevator")
+	elif z == "casino_exit":
+		_broadcast_ready_state(0, total, -1.0)
+		if GameState.is_quota_met() or GameState.bank <= 0:
+			GameState.enter_elevator_mode("down")
+		else:
+			# Quota not met: cannot leave early, only enter elevator to switch floors
+			GameState.enter_elevator_mode("switch")
+		_switch_phase_for_all("elevator")
 	elif z == "elevator_exit":
+		_broadcast_ready_state(total, total, 0.0)
 		var resume_day := (GameState.elevator_mode == "switch")
 		GameState.enter_casino(resume_day)
 		_switch_phase_for_all("casino")
 	elif z == "elevator_to_entrance":
 		if not GameState.is_quota_met() and GameState.bank > 0:
+			_broadcast_ready_state(0, total, -1.0)
 			return
+		_broadcast_ready_state(total, total, 0.0)
 		GameState.enter_casino_entrance("return_early")
 		_switch_phase_for_all("casino_entrance")
 
@@ -1327,7 +1361,8 @@ func _load_phase_scene(p: String) -> void:
 	}
 	if map.has(p):
 		GameState.ui_modal_open = false
-		get_tree().change_scene_to_file(map[p])
+		if is_inside_tree():
+			get_tree().change_scene_to_file(map[p])
 
 func _emit_reject(sender_id: int, machine_id: String, reason_key: String) -> void:
 	if sender_id == GameState.local_peer_id:

@@ -11,6 +11,8 @@ var _fill_light: DirectionalLight3D
 var _exit_door_lbl: Label3D
 var _exit_door_mat: StandardMaterial3D
 var _exit_door_proxy: InteractProxy
+var _exit_ready_count: int = 0
+var _exit_ready_total: int = 1
 var _built_seed: String = ""
 var _built_floor: int = -1
 
@@ -33,6 +35,8 @@ func _ready() -> void:
 		Net.round_ended.connect(_on_round_ended)
 	if Net.has_signal("bet_rejected"):
 		Net.bet_rejected.connect(_on_bet_rejected)
+	if Net.has_signal("ready_state_changed"):
+		Net.ready_state_changed.connect(_on_ready_state)
 	GameState.state_changed.connect(_refresh_exit_door)
 	I18n.locale_changed.connect(func(_l): _refresh_exit_door())
 	_sync_remote_avatars()
@@ -215,9 +219,9 @@ func rebuild_floor() -> void:
 	exit_door.add_child(_exit_door_lbl)
 	_exit_door_proxy = InteractProxy.attach(exit_door, Vector3(2.8, 3.2, 0.5), "casino.elevator_switch_door", func(_p):
 		Audio.play_sfx("door")
-		if not GameState.is_quota_met() and hud != null:
+		if not GameState.is_quota_met() and GameState.bank > 0 and hud != null:
 			hud.show_toast(tr("elevator.cannot_leave_early"))
-		Net.request_lobby_action("early_exit")
+		Net.request_travel_ready("casino_exit")
 	)
 	_refresh_exit_door()
 	_hall_root.add_child(exit_door)
@@ -237,12 +241,22 @@ func _refresh_exit_door() -> void:
 	var key := "casino.exit_door" if met else "casino.elevator_switch_door"
 	var col := Color("#3EE06B") if met else Color("#38BDF8")
 	if _exit_door_lbl != null and is_instance_valid(_exit_door_lbl):
-		_exit_door_lbl.text = tr(key)
+		if _exit_ready_count > 0 and _exit_ready_total > 1:
+			_exit_door_lbl.text = "%s\n(%d / %d)" % [tr(key), _exit_ready_count, _exit_ready_total]
+		else:
+			_exit_door_lbl.text = tr(key)
 	if _exit_door_mat != null:
 		_exit_door_mat.albedo_color = col
 		_exit_door_mat.emission = col
 	if _exit_door_proxy != null and is_instance_valid(_exit_door_proxy):
 		_exit_door_proxy.label_key = key
+
+func _on_ready_state(ready_count: int, total: int, _countdown: float) -> void:
+	_exit_ready_count = ready_count
+	_exit_ready_total = maxi(1, total)
+	_refresh_exit_door()
+	if ready_count > 0 and ready_count < total and hud != null:
+		hud.show_toast(tr("casino.elevator_waiting") % [ready_count, total])
 
 func find_nearest_machine_id(pos: Vector3, max_dist: float = 7.5) -> String:
 	var best_id := ""

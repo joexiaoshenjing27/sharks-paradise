@@ -8,6 +8,10 @@ var _door_r: Node3D
 var _floor_sign: Label3D
 var _floor_btn_meshes: Dictionary = {} # floor_num -> MeshInstance3D
 var _remote_avatars: Dictionary = {}
+var _ready_count: int = 0
+var _ready_total: int = 1
+var _ready_countdown: float = -1.0
+var _doors_opened: bool = false
 
 func _ready() -> void:
 	GameState.phase = "elevator"
@@ -30,6 +34,8 @@ func _ready() -> void:
 		Net.remote_pose_received.connect(_on_remote_pose)
 	if Net.has_signal("players_changed"):
 		Net.players_changed.connect(_sync_remote_avatars)
+	if Net.has_signal("ready_state_changed"):
+		Net.ready_state_changed.connect(_on_ready_state)
 	_sync_remote_avatars()
 
 func _build_environment() -> void:
@@ -73,11 +79,9 @@ func _build_cabin() -> void:
 							hud.show_toast(tr("elevator.cannot_leave_early"))
 						return
 					Audio.play_sfx("door")
-					_animate_doors_open()
 					Net.request_travel_ready("elevator_to_entrance")
 				else:
 					Audio.play_sfx("door")
-					_animate_doors_open()
 					Net.request_travel_ready("elevator_exit")
 			)
 		var fsa := elev.find_child("FloorSignAnchor", true, false) as Node3D
@@ -152,7 +156,6 @@ func _build_cabin() -> void:
 		InteractProxy.attach(lock_btn, Vector3(0.98, 0.24, 0.14), lkey, func(_p):
 			if GameState.bank <= 0 or GameState.is_quota_met():
 				Audio.play_sfx("door")
-				_animate_doors_open()
 				Net.request_travel_ready("elevator_to_entrance")
 				return
 			Audio.play_sfx("lose")
@@ -281,16 +284,35 @@ func _refresh_floor_buttons() -> void:
 
 func _refresh_floor_sign() -> void:
 	if _floor_sign != null:
+		var base_txt := ""
 		if GameState.elevator_mode == "down":
-			_floor_sign.text = tr("elevator.returning_lobby")
+			base_txt = tr("elevator.returning_lobby")
 		elif GameState.elevator_mode == "switch":
 			var fc := Config.get_floor_config(GameState.floor_num)
-			_floor_sign.text = "%s %d — %s\n%s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"])), tr("elevator.switch_floor_sign")]
+			base_txt = "%s %d — %s\n%s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"])), tr("elevator.switch_floor_sign")]
 		else:
 			var fc := Config.get_floor_config(GameState.floor_num)
-			_floor_sign.text = "%s %d — %s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]
+			base_txt = "%s %d — %s" % [tr("hud.floor"), GameState.floor_num, tr(str(fc["name_key"]))]
+		if _ready_count > 0 and _ready_total > 1:
+			var extra := " (%.0fs)" % ceil(_ready_countdown) if _ready_countdown > 0.0 else ""
+			_floor_sign.text = "%s\n(%d / %d)%s" % [base_txt, _ready_count, _ready_total, extra]
+		else:
+			_floor_sign.text = base_txt
+
+func _on_ready_state(ready_count: int, total: int, countdown: float) -> void:
+	_ready_count = ready_count
+	_ready_total = maxi(1, total)
+	_ready_countdown = countdown
+	_refresh_floor_sign()
+	if ready_count >= _ready_total and ready_count > 0:
+		_animate_doors_open()
+	elif ready_count > 0 and ready_count < _ready_total and hud != null:
+		hud.show_toast(tr("elevator.waiting_all") % [ready_count, _ready_total])
 
 func _animate_doors_open() -> void:
+	if _doors_opened:
+		return
+	_doors_opened = true
 	if _door_l != null and _door_r != null:
 		var tw := create_tween()
 		tw.tween_property(_door_l, "position:x", -1.42, 0.55)
