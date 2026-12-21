@@ -25,6 +25,12 @@ var _mqtt_ready: bool = false
 var _mqtt_broker_idx: int = 0
 var _mqtt_ping_timer: float = 0.0
 var _mqtt_connect_timer: float = 0.0
+var _mqtt_reconnect_timer: float = 0.0
+var _guest_offer_sdp: String = ""
+var _guest_got_answer: bool = false
+var _guest_offer_retry_timer: float = 0.0
+var _guest_waiting_turn: bool = false
+var _guest_waiting_turn_timer: float = 0.0
 var _cached_turn_servers: Array = []
 var _cached_turn_expires_ms: int = 0
 var _fetching_turn: bool = false
@@ -35,6 +41,7 @@ var _out_cand_batches: Dictionary = {} # dst -> Array
 var _cand_flush_timer: float = 0.0
 var _rtc_peer: WebRTCMultiplayerPeer = null
 var _rtc_conns: Dictionary = {} # godot_peer_id -> WebRTCPeerConnection
+var _host_answers: Dictionary = {} # godot_peer_id -> String (cached answer SDP)
 var _sig_to_godot: Dictionary = {} # sig_id -> godot_peer_id
 var _godot_to_sig: Dictionary = {} # godot_peer_id -> sig_id
 var _pending_candidates: Dictionary = {} # sig_id -> Array
@@ -287,10 +294,17 @@ func leave_room() -> void:
 	_mqtt_ready = false
 	_mqtt_ping_timer = 0.0
 	_mqtt_connect_timer = 0.0
+	_mqtt_reconnect_timer = 0.0
+	_guest_offer_sdp = ""
+	_guest_got_answer = false
+	_guest_offer_retry_timer = 0.0
+	_guest_waiting_turn = false
+	_guest_waiting_turn_timer = 0.0
 	for pc in _rtc_conns.values():
 		if pc is WebRTCPeerConnection:
 			pc.close()
 	_rtc_conns.clear()
+	_host_answers.clear()
 	_sig_to_godot.clear()
 	_godot_to_sig.clear()
 	_pending_candidates.clear()
@@ -324,7 +338,8 @@ func _connect_signaling(topic: String) -> void:
 	_ws_open = false
 	_mqtt_ready = false
 	_mqtt_ping_timer = 0.0
-	_mqtt_connect_timer = 5.0
+	_mqtt_connect_timer = 6.0
+	_mqtt_reconnect_timer = 0.0
 	_ws.connect_to_url(url)
 
 func _mqtt_encode_str(s: String) -> PackedByteArray:
@@ -421,23 +436,40 @@ func _process(delta: float) -> void:
 					_mqtt_ping_timer = 0.0
 					_ws.send(PackedByteArray([0xC0, 0x00]), WebSocketPeer.WRITE_MODE_BINARY)
 		elif st == WebSocketPeer.STATE_CLOSED:
-			if not _mqtt_ready:
+			var was_ready := _mqtt_ready
+			_ws_open = false
+			_mqtt_ready = false
+			if GameState.network_role in ["host", "guest"] and not _sig_topic.is_empty() and _mqtt_reconnect_timer <= 0.0:
 				var urls: Array = Config.NET.get("signal_mqtt_urls", [])
-				if _mqtt_broker_idx + 1 < urls.size():
-					_mqtt_broker_idx += 1
-					_connect_signaling(_sig_topic)
-				else:
-					_ws_open = false
-			else:
-				_ws_open = false
-				_mqtt_ready = false
-		if not _mqtt_ready and _mqtt_connect_timer > 0.0:
+				if not was_ready and urls.size() > 1:
+					_mqtt_broker_idx = (_mqtt_broker_idx + 1) % urls.size()
+				_mqtt_reconnect_timer = 1.2
+		if not _mqtt_ready and _mqtt_connect_timer > 0.0 and _mqtt_reconnect_timer <= 0.0:
 			_mqtt_connect_timer -= delta
 			if _mqtt_connect_timer <= 0.0:
 				var urls: Array = Config.NET.get("signal_mqtt_urls", [])
-				if _mqtt_broker_idx + 1 < urls.size():
-					_mqtt_broker_idx += 1
-					_connect_signaling(_sig_topic)
+				if urls.size() > 1:
+					_mqtt_broker_idx = (_mqtt_broker_idx + 1) % urls.size()
+				_connect_signaling(_sig_topic)
+	if _mqtt_reconnect_timer > 0.0:
+		_mqtt_reconnect_timer -= delta
+		if _mqtt_reconnect_timer <= 0.0 and GameState.network_role in ["host", "guest"] and not _sig_topic.is_empty():
+			_connect_signaling(_sig_topic)
+
+	# Wait briefly for TURN credentials before sending guest WebRTC offer
+	if _guest_waiting_turn:
+		_guest_waiting_turn_timer -= delta
+		if (not _fetching_turn) or (not _cached_turn_servers.is_empty()) or _guest_waiting_turn_timer <= 0.0:
+			_guest_waiting_turn = false
+			if _joining and GameState.network_role == "guest" and _mqtt_ready:
+				_guest_start_webrtc_offer()
+
+	# Periodically re-send guest OFFER until host ANSWER arrives (recovers from MQTT drops / host reconnects)
+	if _joining and GameState.network_role == "guest" and _mqtt_ready and not _guest_got_answer and not _guest_offer_sdp.is_empty():
+		_guest_offer_retry_timer -= delta
+		if _guest_offer_retry_timer <= 0.0:
+			_guest_offer_retry_timer = 8.0
+			_sig_post("OFFER", _target_host_sig_id, {"sdp": _guest_offer_sdp, "godot_id": GameState.local_peer_id, "name": GameState.local_player_name})
 
 	# Flush batched ICE candidates every 0.15s
 	if not _out_cand_batches.is_empty():
@@ -543,7 +575,14 @@ func _handle_mqtt_frame(pkt: PackedByteArray) -> void:
 					status_changed.emit(tr("coop.status_joined"))
 				elif GameState.network_role == "guest":
 					status_changed.emit(tr("coop.status_looking_room"))
-					_guest_start_webrtc_offer()
+					if not _rtc_conns.has(1):
+						if _fetching_turn and _cached_turn_servers.is_empty():
+							_guest_waiting_turn = true
+							_guest_waiting_turn_timer = 2.5
+						else:
+							_guest_start_webrtc_offer()
+					elif not _guest_got_answer and not _guest_offer_sdp.is_empty():
+						_sig_post("OFFER", _target_host_sig_id, {"sdp": _guest_offer_sdp, "godot_id": GameState.local_peer_id, "name": GameState.local_player_name})
 		elif ptype == 3: # PUBLISH
 			if idx + 2 <= pkt_end:
 				var tlen := (pkt[idx] << 8) | pkt[idx + 1]
@@ -587,6 +626,9 @@ func _guest_start_webrtc_offer() -> void:
 	pc.initialize({"iceServers": _get_active_ice_servers()})
 	pc.session_description_created.connect(func(sdp_type: String, sdp: String):
 		pc.set_local_description(sdp_type, sdp)
+		_guest_offer_sdp = sdp
+		_guest_got_answer = false
+		_guest_offer_retry_timer = 8.0
 		_sig_post("OFFER", _target_host_sig_id, {"sdp": sdp, "godot_id": GameState.local_peer_id, "name": GameState.local_player_name})
 	)
 	pc.ice_candidate_created.connect(func(media: String, index: int, cand_name: String):
@@ -606,10 +648,26 @@ func _host_handle_offer(src_id: String, payload: Dictionary) -> void:
 	var sdp := str(payload.get("sdp", ""))
 	if gid <= 1 or sdp.is_empty():
 		return
+	# Handle duplicate/retry OFFER from the same guest without destroying an active handshake
+	if _rtc_conns.has(gid):
+		var old_pc: Variant = _rtc_conns[gid]
+		if old_pc is WebRTCPeerConnection:
+			var old_conn: WebRTCPeerConnection = old_pc as WebRTCPeerConnection
+			var cst: int = old_conn.get_connection_state()
+			if cst == WebRTCPeerConnection.STATE_NEW or cst == WebRTCPeerConnection.STATE_CONNECTING or cst == WebRTCPeerConnection.STATE_CONNECTED:
+				if _host_answers.has(gid):
+					_sig_post("ANSWER", src_id, {"sdp": str(_host_answers[gid])})
+				return
+			old_conn.close()
+		_rtc_conns.erase(gid)
+		_host_answers.erase(gid)
+		if _rtc_peer != null:
+			_rtc_peer.remove_peer(gid)
 	var pc := WebRTCPeerConnection.new()
 	pc.initialize({"iceServers": _get_active_ice_servers()})
 	pc.session_description_created.connect(func(sdp_type: String, ans_sdp: String):
 		pc.set_local_description(sdp_type, ans_sdp)
+		_host_answers[gid] = ans_sdp
 		_sig_post("ANSWER", src_id, {"sdp": ans_sdp})
 	)
 	pc.ice_candidate_created.connect(func(media: String, index: int, cand_name: String):
@@ -633,7 +691,8 @@ func _guest_handle_answer(payload: Dictionary) -> void:
 		return
 	var sdp := str(payload.get("sdp", ""))
 	var pc: WebRTCPeerConnection = _rtc_conns.get(1, null)
-	if pc != null and not sdp.is_empty():
+	if pc != null and not sdp.is_empty() and not _guest_got_answer:
+		_guest_got_answer = true
 		pc.set_remote_description("answer", sdp)
 		status_changed.emit(tr("coop.status_syncing"))
 

@@ -159,7 +159,7 @@ const NET := {
 	"peerjs_heartbeat_sec": 5.0,
 	"guest_timeout_sec": 10.0,
 	"host_reconnect_sec": 20.0,
-	"join_timeout_sec": 20.0,
+	"join_timeout_sec": 25.0,
 	"rejoin_grace_sec": 120.0,
 	"resync_sec": 5.0,
 	"checksum_sec": 2.0,
